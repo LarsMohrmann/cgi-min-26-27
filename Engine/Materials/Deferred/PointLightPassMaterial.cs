@@ -24,14 +24,14 @@ internal sealed class PointLightPassMaterial : Material
         PointLight light = Light ?? throw new InvalidOperationException("No point light set.");
 
         shader.SetTexture("gColor", gBuffer.ColorTexture, 0);
-        shader.SetTexture("gNormal", gBuffer.NormalShininessTexture, 1);
+        shader.SetTexture("gNormal", gBuffer.NormalTexture, 1);
         shader.SetTexture("gPosition", gBuffer.PositionTexture, 2);
+        shader.SetTexture("gMaterial", gBuffer.MaterialTexture, 3);
         shader.SetVector2("uScreenSize", new Vector2(gBuffer.Width, gBuffer.Height));
 
         shader.SetVector3("uPointLightPosition", light.Position);
         shader.SetFloat("uPointLightRadius", light.Radius);
         shader.SetVector3("uPointLightAmbientColor", light.AmbientColor);
         shader.SetVector3("uPointLightDiffuseColor", light.DiffuseColor);
-        shader.SetVector3("uPointLightSpecularColor", light.SpecularColor);
     }
 }

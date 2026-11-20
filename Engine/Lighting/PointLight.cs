@@ -4,6 +4,8 @@ namespace Engine.Lighting;
 
 // A local light that shines in all directions from one position. Its influence ends at Radius;
 // in deferred rendering it is drawn as a sphere with this radius (the "light volume").
+// The deferred light pass (PBR) uses DiffuseColor as the color of the light (may be greater than 1, it gets
+// weaker with 1 / distance^2) and AmbientColor; SpecularColor is not used there.
 public sealed class PointLight
 {
     private float _radius = 3.0f;

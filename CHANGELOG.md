@@ -4,6 +4,33 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
+## lecture-09
+
+- New: physically based rendering (PBR) in the deferred light pass: the directional
+  light and the point lights use the Cook-Torrance BRDF (GGX distribution, Schlick-GGX
+  geometry with Smith's method, Fresnel-Schlick) instead of Blinn-Phong.
+- New: `GBufferMaterial.Roughness` (0 = smooth … 1 = rough) and
+  `GBufferMaterial.Metalness` (0 = non-metal, 1 = metal). `Shininess` still works,
+  but is marked as obsolete and converted into a roughness.
+- New: `GBuffer.MaterialTexture` (metalness in red, roughness in green) and
+  `GBuffer.NormalTexture`; `NormalShininessTexture` is an obsolete name for it.
+- New: `LightBuffer` (HDR, 16-bit float) and `DeferredRendering.ToneMapToScreen()`
+  with Reinhard tone mapping and gamma correction, plus `Exposure`, `ToneMapping`
+  and `GammaCorrection`. `BeginTransparentPass()` calls `ToneMapToScreen()` itself
+  if it was not called before.
+- New: `Texture.FromColor(r, g, b)` – a texture with a single pixel of one color.
+- **Breaking:** the light passes now draw into the light buffer instead of the
+  screen. If you call `DrawDirectionalLight` / `DrawPointLight` without
+  `BeginTransparentPass()` (as in the example of lecture 7), add
+  `_deferred.ToneMapToScreen();` after the lights, otherwise the screen stays empty.
+- **Breaking (look):** the light colors are now used as radiance: the diffuse part is
+  divided by π and point lights get weaker with 1 / distance² (fading out to 0 at the
+  radius). Existing scenes look darker; use brighter light colors (values > 1 are fine).
+  `SpecularColor` of the lights is not used by the deferred light pass any more.
+- Example: replaced by the PBR spheres (gold, red plastic, marble; roughness 0 … 1;
+  keys T, G, Page up/down, 5 = material texture); the scene graph and octree example
+  is still available in the tag `lecture-08`.
+
 ## lecture-08
 
 - New: scene graph (`Engine/Scenes/`): `SceneNode` (transformation relative to the

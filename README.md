@@ -1,11 +1,11 @@
 # CGI-MIN 26/27
 
-A small starting point for computer graphics with C# and OpenTK: a scene graph
-with deferred rendering of a wall with 1000 objects (some of them transparent) and
-800 moving point lights, a mouse camera and frustum culling with an octree. The
-engine also contains forward materials for plain texturing, wave distortion,
-reflection mapping, Blinn-Phong lighting, normal mapping, cube mapping and
-transparency.
+A small starting point for computer graphics with C# and OpenTK: deferred
+rendering with physically based lighting (PBR, Cook-Torrance BRDF), HDR and tone
+mapping, a scene graph with an octree for frustum culling and a mouse camera. The
+example shows spheres with different roughness and metalness. The engine also
+contains forward materials for plain texturing, wave distortion, reflection
+mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
 
 ## Structure
 
@@ -45,14 +45,19 @@ transparency.
   light). Every material has a `BlendMode` (`Opaque`, `AlphaBlend`, `Additive`); for
   transparent materials the renderer enables blending and disables depth writes.
   The shaders are embedded into `Engine.dll` as `EmbeddedResource`.
-- `Engine/Deferred/` contains deferred rendering: `GBuffer` (framebuffer with
-  three textures: color, world position, normal + shininess, and a depth buffer)
-  and `DeferredRendering` (geometry pass into the G-buffer, then the light pass on
-  the screen: the directional light on a fullscreen quad, every point light on a
-  sphere as light volume with additive blending; `BeginTransparentPass()` copies
-  the depth buffer to the screen for transparent objects drawn afterwards). The matching materials are in
-  `Engine/Materials/Deferred/`: `GBufferMaterial` (color texture, normal map and
-  shininess for the geometry pass) and the internal light pass materials.
+- `Engine/Deferred/` contains deferred rendering with physically based lighting:
+  `GBuffer` (framebuffer with four textures: color, world position, normal,
+  metalness + roughness, and a depth buffer), `LightBuffer` (16-bit float texture
+  in which the light passes add up the light, HDR) and `DeferredRendering`
+  (geometry pass into the G-buffer; light pass into the light buffer: the
+  directional light on a fullscreen quad, every point light on a sphere as light
+  volume with additive blending, both with the Cook-Torrance BRDF;
+  `ToneMapToScreen()` with Reinhard tone mapping and gamma correction;
+  `BeginTransparentPass()` copies the depth buffer to the screen for transparent
+  objects drawn afterwards). The matching materials are in
+  `Engine/Materials/Deferred/`: `GBufferMaterial` (color texture, normal map,
+  `Roughness` and `Metalness` for the geometry pass) and the internal light pass
+  and tone mapping materials.
 - `Engine/Geometry/` contains geometry in main memory, without OpenGL: `Vertex`
   (position, normal, texture coordinate, tangent, bitangent), `MeshData` (vertices
   and triangle indices; it calculates the tangents and bitangents from positions
@@ -61,7 +66,8 @@ transparency.
   geometry from Wavefront .obj files (`v`, `vt`, `vn`, `f`, including polygons and
   faces without UVs or normals) and also returns `MeshData`; `.mtl` files are ignored.
 - `Engine/OpenGL/` contains `Mesh` (vertex and index buffer on the GPU),
-  `Texture` (image as RGBA texture, loaded with StbImageSharp), `CubeTexture`
+  `Texture` (image as RGBA texture, loaded with StbImageSharp, or a single color
+  with `Texture.FromColor`), `CubeTexture`
   (cube map from six images), `ShaderSource`
   (where a shader comes from), `ShaderProgram` (GLSL compilation and uniforms) and
   `OpenGlRenderer` (OpenGL state, shader management and draw call).
@@ -70,12 +76,12 @@ transparency.
   during the build.
 - `CgiMin.sln` loads both projects together.
 
-The example builds a scene graph: a wall with 1000 static objects (cube, stone,
-torus and transparent pyramids) in front of it and a rotating carousel whose planets
-carry moons. The static nodes are sorted into an octree once. The scene is lit by a
-directional light and 800 moving point lights. In `Update` the nodes are moved, the
-world matrices are calculated, and the visible nodes are collected in a render list
-(static nodes via the octree, moving nodes one by one); `Render` only draws them:
+The example shows physically based rendering: three rows of spheres in front of a
+wall, the roughness grows from left (0) to right (1); top = gold (metal), middle =
+red plastic, bottom = marble with a normal map. Every sphere is a node of the scene
+graph with its own `GBufferMaterial`. The scene is lit by a directional light and
+four colored point lights. In `Update` the world matrices are calculated and the
+visible nodes are collected in a render list; `Render` only draws them:
 
 ```csharp
 _scene.Update();                                   // in Update: world matrices
@@ -84,20 +90,28 @@ _scene.CollectVisible(frustum, camera.Position, _renderList);
 _deferred.BeginGeometryPass();                     // in Render: 1. geometry pass
 foreach (SceneNode node in _renderList.Opaque)
     _renderer.Draw(node, camera);
-_deferred.DrawDirectionalLight(camera);            // 2. light pass on the screen
+_deferred.DrawDirectionalLight(camera);            // 2. light pass into the light buffer (HDR)
 foreach (PointLight light in _visibleLights)
     _deferred.DrawPointLight(light, camera);
-_deferred.BeginTransparentPass();                  // 3. transparent objects, back to front
+_deferred.ToneMapToScreen();                       // 3. tone mapping + gamma onto the screen
+_deferred.BeginTransparentPass();                  // 4. transparent objects, back to front
 foreach (SceneNode node in _renderList.Transparent)
     _renderer.Draw(node, camera);
 ```
 
-The window title shows how many nodes and lights are visible and how many visibility
-tests were needed. Keys: right mouse button + mouse = look around, WASD = move,
-Q/E = down/up, Shift = faster, O = octree on/off, 1 = final image, 2/3/4 = color,
-normal and position texture of the G-buffer, Escape = quit. The example of lecture 7
-without scene graph is still available in the tag `lecture-07`, the forward rendering
-example in the tag `lecture-06`. A single mesh can still be drawn with
+With PBR the light colors are the "radiance": values greater than 1 are allowed, the
+tone mapping brings the result into the range of the screen. Textures are stored in
+sRGB; the light pass converts the albedo into linear values, and the gamma correction
+converts the result back. Smooth metals look almost black, because there is no
+environment they could reflect (image based lighting is not part of the engine yet).
+
+Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up,
+Shift = faster, 1 = final image, 2/3/4/5 = color, normal, position and material
+texture of the G-buffer, T = tone mapping on/off, G = gamma correction on/off,
+Page up/down = exposure, Escape = quit. The scene graph and octree example of
+lecture 8 is still available in the tag `lecture-08`, the example of lecture 7 in
+the tag `lecture-07`, the forward rendering example in the tag `lecture-06`.
+A single mesh can still be drawn with
 `renderer.Draw(mesh, material, modelMatrix, camera)`; the camera is not a global
 static class, and materials and cameras do not draw themselves.
 

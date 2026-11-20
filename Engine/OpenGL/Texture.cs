@@ -70,6 +70,13 @@ public sealed class Texture : IDisposable
         return new Texture(image.Width, image.Height, image.Data);
     }
 
+    // A texture with a single pixel of one color (values 0..255), e.g. a plain color for a material
+    // that needs a texture, or a flat normal map: FromColor(128, 128, 255).
+    public static Texture FromColor(byte red, byte green, byte blue, byte alpha = 255)
+    {
+        return new Texture(1, 1, [red, green, blue, alpha]);
+    }
+
     public void Dispose()
     {
         if (_handle == 0) return;

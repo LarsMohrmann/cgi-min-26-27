@@ -4,6 +4,8 @@ namespace Engine.Lighting;
 
 // A light that shines from the same direction everywhere in the scene, like the sun.
 // It has no position; only its direction and its three colors are passed to the shader.
+// The deferred light pass (PBR) uses DiffuseColor as the color of the light ("radiance", may be greater
+// than 1) and AmbientColor; the highlight comes from the BRDF, so SpecularColor is not used there.
 public sealed class DirectionalLight
 {
     private Vector3 _direction = new Vector3(1.0f, 1.0f, 1.0f).Normalized();

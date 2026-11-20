@@ -4,7 +4,7 @@ using Engine.OpenGL;
 namespace Engine.Materials.Deferred;
 
 // Light pass for the directional light: drawn on a fullscreen quad, it reads the G-buffer at every
-// pixel of the screen. The light itself comes from the renderer (OpenGlRenderer.DirectionalLight).
+// pixel of the screen with the Cook-Torrance BRDF (PBR). The light itself comes from the renderer (OpenGlRenderer.DirectionalLight).
 internal sealed class DirectionalLightPassMaterial : Material
 {
     private static readonly ShaderSource Source =
@@ -20,7 +20,8 @@ internal sealed class DirectionalLightPassMaterial : Material
         GBuffer gBuffer = GBuffer ?? throw new InvalidOperationException("No G-buffer set.");
         // all G-buffer textures are passed to the shader
         shader.SetTexture("gColor", gBuffer.ColorTexture, 0);
-        shader.SetTexture("gNormal", gBuffer.NormalShininessTexture, 1);
+        shader.SetTexture("gNormal", gBuffer.NormalTexture, 1);
         shader.SetTexture("gPosition", gBuffer.PositionTexture, 2);
+        shader.SetTexture("gMaterial", gBuffer.MaterialTexture, 3);
     }
 }

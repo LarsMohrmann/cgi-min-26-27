@@ -3,8 +3,9 @@ using Engine.OpenGL;
 namespace Engine.Materials.Deferred;
 
 // Material for the geometry pass of the deferred rendering: instead of a lit color it writes the
-// surface properties into the three G-buffer textures (color, world position, normal + shininess).
-// The normal comes from a normal map, as in the NormalMappingMaterial. The light is added later.
+// surface properties into the G-buffer textures (color, world position, normal, metalness + roughness).
+// The normal comes from a normal map, as in the NormalMappingMaterial. The light is added later
+// by the light pass with physically based rendering (PBR, Cook-Torrance BRDF).
 public sealed class GBufferMaterial : Material
 {
     private static readonly ShaderSource Source =
@@ -12,7 +13,8 @@ public sealed class GBufferMaterial : Material
 
     private Texture _colorTexture;
     private Texture _normalMap;
-    private float _shininess = 64.0f;
+    private float _roughness = 0.5f;
+    private float _metalness;
 
     public GBufferMaterial(Texture colorTexture, Texture normalMap)
     {
@@ -20,6 +22,7 @@ public sealed class GBufferMaterial : Material
         _normalMap = normalMap ?? throw new ArgumentNullException(nameof(normalMap));
     }
 
+    // The surface color ("albedo"); for metals it is also the color of the reflection.
     public Texture ColorTexture
     {
         get => _colorTexture;
@@ -32,11 +35,31 @@ public sealed class GBufferMaterial : Material
         set => _normalMap = value ?? throw new ArgumentNullException(nameof(value));
     }
 
-    // Shininess exponent; it is stored in the G-buffer and used by every light.
+    // 0 = smooth (small, sharp highlight) ... 1 = rough (large, weak highlight)
+    public float Roughness
+    {
+        get => _roughness;
+        set => _roughness = Math.Clamp(value, 0.0f, 1.0f);
+    }
+
+    // 0 = non-metal (dielectric: plastic, stone, wood, ...), 1 = metal; values in between are rarely used
+    public float Metalness
+    {
+        get => _metalness;
+        set => _metalness = Math.Clamp(value, 0.0f, 1.0f);
+    }
+
+    // Until lecture 8 the light pass used Blinn-Phong with a shininess exponent. It is converted into a
+    // roughness, so that older code still works: roughness = sqrt(2 / (shininess + 2)).
+    [Obsolete("Use Roughness (0 = smooth, 1 = rough) and Metalness.")]
     public float Shininess
     {
-        get => _shininess;
-        set => _shininess = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+        get => 2.0f / (_roughness * _roughness) - 2.0f;
+        set
+        {
+            if (value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
+            Roughness = MathF.Sqrt(2.0f / (value + 2.0f));
+        }
     }
 
     protected internal override ShaderSource ShaderSource => Source;
@@ -45,6 +68,7 @@ public sealed class GBufferMaterial : Material
     {
         shader.SetTexture("uColorTexture", ColorTexture, 0);
         shader.SetTexture("uNormalMap", NormalMap, 1);
-        shader.SetFloat("uShininess", Shininess);
+        shader.SetFloat("uRoughness", Roughness);
+        shader.SetFloat("uMetalness", Metalness);
     }
 }
