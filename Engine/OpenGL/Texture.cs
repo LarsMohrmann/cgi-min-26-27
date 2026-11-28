@@ -72,12 +72,18 @@ public sealed class Texture : IDisposable
 
     // Loads an HDR image (Radiance .hdr, e.g. an environment panorama) with floating point values:
     // bright parts like the sun keep values far above 1.0. Stored as 16-bit floats (RGB16F).
-    public static Texture FromHdrFile(string path)
+    public static Texture FromHdrFile(string path) => FromHdrImage(LoadHdrImage(path));
+
+    // The image is flipped like FromFile: the first row is the bottom row.
+    internal static ImageResultFloat LoadHdrImage(string path)
     {
         StbImage.stbi_set_flip_vertically_on_load(1);
         using FileStream stream = File.OpenRead(path);
-        ImageResultFloat image = ImageResultFloat.FromStream(stream, ColorComponents.RedGreenBlue);
+        return ImageResultFloat.FromStream(stream, ColorComponents.RedGreenBlue);
+    }
 
+    internal static Texture FromHdrImage(ImageResultFloat image)
+    {
         var texture = new Texture(image.Width, image.Height);
         GL.BindTexture(TextureTarget.Texture2D, texture._handle);
         GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgb16f, image.Width, image.Height, 0,

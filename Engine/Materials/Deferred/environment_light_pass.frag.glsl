@@ -4,7 +4,7 @@
 uniform sampler2D gColor;       // albedo (sRGB, as in the texture), alpha 0 = no geometry
 uniform sampler2D gNormal;
 uniform sampler2D gPosition;
-uniform sampler2D gMaterial;    // metalness in r, roughness in g
+uniform sampler2D gMaterial;    // metalness in r, roughness in g, ambient occlusion in b
 
 // the maps of the EnvironmentMap
 uniform samplerCube uSky;
@@ -71,5 +71,8 @@ void main()
     vec2 brdf = texture(uBrdfLookup, vec2(NdotV, roughness)).rg;
     vec3 specular = prefilteredColor * (F * brdf.x + brdf.y);
 
-    outColor = vec4((kD * diffuse + specular) * uIntensity, 1.0);
+    // ambient occlusion: creases and gaps receive less light from the environment
+    float occlusion = material.b;
+
+    outColor = vec4((kD * diffuse + specular) * occlusion * uIntensity, 1.0);
 }

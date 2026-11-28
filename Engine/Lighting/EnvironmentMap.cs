@@ -1,5 +1,7 @@
 using Engine.Materials.ImageBasedLighting;
 using Engine.OpenGL;
+using OpenTK.Mathematics;
+using StbImageSharp;
 
 namespace Engine.Lighting;
 
@@ -14,8 +16,10 @@ public sealed class EnvironmentMap : IDisposable
 {
     private float _intensity = 1.0f;
 
-    private EnvironmentMap(CubeTexture sky, CubeTexture irradiance, CubeTexture specular, Texture brdfLookup)
+    private EnvironmentMap(CubeTexture sky, CubeTexture irradiance, CubeTexture specular, Texture brdfLookup,
+                           Vector3 sunDirection)
     {
+        SunDirection = sunDirection;
         Sky = sky;
         Irradiance = irradiance;
         Specular = specular;
@@ -26,6 +30,10 @@ public sealed class EnvironmentMap : IDisposable
     public CubeTexture Irradiance { get; }
     public CubeTexture Specular { get; }
     public Texture BrdfLookup { get; }
+
+    // Direction towards the brightest point of the panorama (usually the sun), e.g. for a
+    // DirectionalLight that fits the environment.
+    public Vector3 SunDirection { get; }
 
     // Brightness factor of the environment light (and of the sky).
     public float Intensity
@@ -39,14 +47,41 @@ public sealed class EnvironmentMap : IDisposable
     public static EnvironmentMap FromHdrFile(string path, int skySize = 512, int irradianceSize = 32,
                                              int specularSize = 256, int specularMipLevels = 6)
     {
-        using Texture panorama = Texture.FromHdrFile(path);
+        ImageResultFloat image = Texture.LoadHdrImage(path);
+        Vector3 sunDirection = FindBrightestDirection(image);
+        using Texture panorama = Texture.FromHdrImage(image);
         using var precomputation = new EnvironmentPrecomputation();
 
         CubeTexture sky = precomputation.PanoramaToCube(panorama, skySize);
         CubeTexture irradiance = precomputation.Irradiance(sky, irradianceSize);
         CubeTexture specular = precomputation.Prefilter(sky, specularSize, specularMipLevels);
         Texture brdfLookup = precomputation.BrdfLookupTexture(256);
-        return new EnvironmentMap(sky, irradiance, specular, brdfLookup);
+        return new EnvironmentMap(sky, irradiance, specular, brdfLookup, sunDirection);
+    }
+
+    // The brightest pixel of the panorama, converted into a direction (the inverse of the mapping in
+    // equirect_to_cube.frag.glsl: x = longitude, y = latitude).
+    private static Vector3 FindBrightestDirection(ImageResultFloat image)
+    {
+        float[] data = image.Data;
+        int brightest = 0;
+        float maxBrightness = -1.0f;
+        for (int i = 0; i < image.Width * image.Height; i++)
+        {
+            float brightness = 0.2126f * data[i * 3] + 0.7152f * data[i * 3 + 1] + 0.0722f * data[i * 3 + 2];
+            if (brightness > maxBrightness)
+            {
+                maxBrightness = brightness;
+                brightest = i;
+            }
+        }
+
+        float u = (brightest % image.Width + 0.5f) / image.Width;
+        float v = (brightest / image.Width + 0.5f) / image.Height;
+        float longitude = (u - 0.5f) * 2.0f * MathF.PI;
+        float latitude = (v - 0.5f) * MathF.PI;
+        return new Vector3(MathF.Cos(latitude) * MathF.Cos(longitude), MathF.Sin(latitude),
+                           MathF.Cos(latitude) * MathF.Sin(longitude));
     }
 
     public void Dispose()

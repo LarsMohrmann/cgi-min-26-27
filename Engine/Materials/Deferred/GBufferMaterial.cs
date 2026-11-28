@@ -15,6 +15,8 @@ public sealed class GBufferMaterial : Material
     private Texture _normalMap;
     private float _roughness = 0.5f;
     private float _metalness;
+    private Texture? _maskMap;
+    private float _occlusionStrength = 1.0f;
 
     public GBufferMaterial(Texture colorTexture, Texture normalMap)
     {
@@ -49,6 +51,24 @@ public sealed class GBufferMaterial : Material
         set => _metalness = Math.Clamp(value, 0.0f, 1.0f);
     }
 
+    // Optional mask map in the format of Unity's standard materials:
+    //   red = metalness, green = ambient occlusion, blue = detail mask (not used), alpha = smoothness.
+    // If it is set, Metalness and Roughness are taken from the texture (roughness = 1 - smoothness)
+    // and the ambient occlusion darkens the environment light in creases and gaps.
+    public Texture? MaskMap
+    {
+        get => _maskMap;
+        set => _maskMap = value;
+    }
+
+    // How much the ambient occlusion of the mask map darkens: 0 = not at all (for mask maps whose
+    // green channel is empty), 1 = fully.
+    public float OcclusionStrength
+    {
+        get => _occlusionStrength;
+        set => _occlusionStrength = Math.Clamp(value, 0.0f, 1.0f);
+    }
+
     // Until lecture 8 the light pass used Blinn-Phong with a shininess exponent. It is converted into a
     // roughness, so that older code still works: roughness = sqrt(2 / (shininess + 2)).
     [Obsolete("Use Roughness (0 = smooth, 1 = rough) and Metalness.")]
@@ -70,5 +90,9 @@ public sealed class GBufferMaterial : Material
         shader.SetTexture("uNormalMap", NormalMap, 1);
         shader.SetFloat("uRoughness", Roughness);
         shader.SetFloat("uMetalness", Metalness);
+        // without mask map any valid texture is bound; the shader does not read it
+        shader.SetTexture("uMaskMap", MaskMap ?? ColorTexture, 2);
+        shader.SetFloat("uHasMaskMap", MaskMap is null ? 0.0f : 1.0f);
+        shader.SetFloat("uOcclusionStrength", OcclusionStrength);
     }
 }

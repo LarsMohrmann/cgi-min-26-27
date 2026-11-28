@@ -4,6 +4,32 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
+## lecture-10
+
+- New: image based lighting. `EnvironmentMap.FromHdrFile(path)` loads an HDR panorama
+  and calculates the cube map, the irradiance map, the prefiltered specular map and the
+  BRDF lookup texture on the GPU; `SunDirection` gives the direction of the sun.
+  `DeferredRendering.DrawEnvironmentLight(environment, camera)` adds the environment
+  light and draws the sky.
+- New: bloom (`BloomThreshold`, `BloomIntensity`; mip chain with 6 levels),
+  `ToneMappingOperator` (Reinhard, Exposure, ACES) and FXAA (`Fxaa`, `EndFrame()`)
+  in `DeferredRendering`.
+- New: `GBufferMaterial.MaskMap` (red = metalness, green = ambient occlusion,
+  alpha = smoothness) and `OcclusionStrength`; the ambient occlusion is stored in the
+  blue channel of `GBuffer.MaterialTexture`.
+- New: `Texture.FromHdrFile`, `Primitives.CreatePlane(size, textureRepeat)`,
+  `ShaderProgram.SetInt`.
+- The light buffer is now cleared in `BeginGeometryPass()`; all light passes add their
+  light (also the directional light), so the order of the lights does not matter.
+- The default tone mapping operator is now `Exposure` (`1 - exp(-c * exposure)`)
+  instead of Reinhard; set `ToneMappingOperator = ToneMappingOperator.Reinhard` for the
+  look of lecture 9.
+- Example: replaced by a steampunk gun and five spheres with mask maps in three HDR
+  environments (polyhaven.com, CC0: `venice_sunset_2k.hdr`, `shanghai_bund_2k.hdr`,
+  `studio_small_09_2k.hdr`), keys N, I, B, M, F. New assets: gun, rusted, sci-fi and
+  stoneworks textures (from the template project) and `steampunk_gun.obj`. The PBR
+  spheres are still available in the tag `lecture-09`.
+
 ## lecture-09
 
 - New: physically based rendering (PBR) in the deferred light pass: the directional

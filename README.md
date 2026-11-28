@@ -1,9 +1,10 @@
 # CGI-MIN 26/27
 
 A small starting point for computer graphics with C# and OpenTK: deferred
-rendering with physically based lighting (PBR, Cook-Torrance BRDF), HDR and tone
-mapping, a scene graph with an octree for frustum culling and a mouse camera. The
-example shows spheres with different roughness and metalness. The engine also
+rendering with physically based lighting (PBR, Cook-Torrance BRDF), image based
+lighting from HDR panoramas, bloom, tone mapping and FXAA, a scene graph with an
+octree for frustum culling and a mouse camera. The example shows a steampunk gun and
+spheres with different materials in three environments. The engine also
 contains forward materials for plain texturing, wave distortion, reflection
 mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
 
@@ -47,17 +48,26 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   The shaders are embedded into `Engine.dll` as `EmbeddedResource`.
 - `Engine/Deferred/` contains deferred rendering with physically based lighting:
   `GBuffer` (framebuffer with four textures: color, world position, normal,
-  metalness + roughness, and a depth buffer), `LightBuffer` (16-bit float texture
-  in which the light passes add up the light, HDR) and `DeferredRendering`
-  (geometry pass into the G-buffer; light pass into the light buffer: the
-  directional light on a fullscreen quad, every point light on a sphere as light
-  volume with additive blending, both with the Cook-Torrance BRDF;
-  `ToneMapToScreen()` with Reinhard tone mapping and gamma correction;
-  `BeginTransparentPass()` copies the depth buffer to the screen for transparent
-  objects drawn afterwards). The matching materials are in
-  `Engine/Materials/Deferred/`: `GBufferMaterial` (color texture, normal map,
-  `Roughness` and `Metalness` for the geometry pass) and the internal light pass
-  and tone mapping materials.
+  metalness + roughness + ambient occlusion, and a depth buffer), `LightBuffer`
+  (16-bit float texture in which the light passes add up the light, HDR) and
+  `DeferredRendering` (geometry pass into the G-buffer; light pass into the light
+  buffer: the directional light and the environment light (IBL, also draws the sky)
+  on a fullscreen quad, every point light on a sphere as light volume, all added with
+  additive blending; `ToneMapToScreen()` with bloom (a chain of smaller and smaller
+  textures, as in Unity and Unreal), tone mapping (`ToneMappingOperator`: Reinhard,
+  Exposure, ACES) and gamma correction; `BeginTransparentPass()` copies the depth
+  buffer for transparent objects drawn afterwards; `EndFrame()` applies FXAA if
+  `Fxaa` is switched on). The matching materials are in `Engine/Materials/Deferred/`:
+  `GBufferMaterial` (color texture, normal map, `Roughness` and `Metalness`, or an
+  optional `MaskMap` in the format of Unity's standard materials: red = metalness,
+  green = ambient occlusion, alpha = smoothness) and the internal light pass and post
+  processing materials.
+- `Engine/Lighting/EnvironmentMap.cs` loads an HDR panorama (`.hdr`) and calculates
+  the maps for image based lighting on the GPU (`Engine/Materials/ImageBasedLighting/`):
+  the panorama as cube map, the diffuse irradiance (Riemann sum over the hemisphere),
+  the specular map with one roughness per mip level (GGX importance sampling) and the
+  BRDF lookup texture. `SunDirection` is the direction of the brightest point of the
+  panorama, e.g. for a matching `DirectionalLight`.
 - `Engine/Geometry/` contains geometry in main memory, without OpenGL: `Vertex`
   (position, normal, texture coordinate, tangent, bitangent), `MeshData` (vertices
   and triangle indices; it calculates the tangents and bitangents from positions
@@ -66,8 +76,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   geometry from Wavefront .obj files (`v`, `vt`, `vn`, `f`, including polygons and
   faces without UVs or normals) and also returns `MeshData`; `.mtl` files are ignored.
 - `Engine/OpenGL/` contains `Mesh` (vertex and index buffer on the GPU),
-  `Texture` (image as RGBA texture, loaded with StbImageSharp, or a single color
-  with `Texture.FromColor`), `CubeTexture`
+  `Texture` (image as RGBA texture, loaded with StbImageSharp, an HDR image with
+  `Texture.FromHdrFile`, or a single color with `Texture.FromColor`), `CubeTexture`
   (cube map from six images), `ShaderSource`
   (where a shader comes from), `ShaderProgram` (GLSL compilation and uniforms) and
   `OpenGlRenderer` (OpenGL state, shader management and draw call).
@@ -76,12 +86,14 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   during the build.
 - `CgiMin.sln` loads both projects together.
 
-The example shows physically based rendering: three rows of spheres in front of a
-wall, the roughness grows from left (0) to right (1); top = gold (metal), middle =
-red plastic, bottom = marble with a normal map. Every sphere is a node of the scene
-graph with its own `GBufferMaterial`. The scene is lit by a directional light and
-four colored point lights. In `Update` the world matrices are calculated and the
-visible nodes are collected in a render list; `Render` only draws them:
+The example shows image based lighting, bloom and FXAA: a steampunk gun and five
+spheres (gold, rusted metal, chrome, sci-fi panels, red plastic) on a stone floor. The
+gun, the rusted metal, the sci-fi panels and the floor use mask maps. Three HDR
+panoramas from polyhaven.com (CC0) can be switched: a sunset in Venice (with a
+directional light from the direction of the sun), Shanghai at night and a photo
+studio. Three colored point lights circle around the gun. In `Update` the world
+matrices are calculated and the visible nodes are collected in a render list;
+`Render` only draws them:
 
 ```csharp
 _scene.Update();                                   // in Update: world matrices
@@ -90,27 +102,30 @@ _scene.CollectVisible(frustum, camera.Position, _renderList);
 _deferred.BeginGeometryPass();                     // in Render: 1. geometry pass
 foreach (SceneNode node in _renderList.Opaque)
     _renderer.Draw(node, camera);
-_deferred.DrawDirectionalLight(camera);            // 2. light pass into the light buffer (HDR)
+_deferred.DrawEnvironmentLight(environment, camera); // 2. light pass into the light buffer (HDR)
+_deferred.DrawDirectionalLight(camera);
 foreach (PointLight light in _visibleLights)
     _deferred.DrawPointLight(light, camera);
-_deferred.ToneMapToScreen();                       // 3. tone mapping + gamma onto the screen
+_deferred.ToneMapToScreen();                       // 3. bloom, tone mapping + gamma
 _deferred.BeginTransparentPass();                  // 4. transparent objects, back to front
 foreach (SceneNode node in _renderList.Transparent)
     _renderer.Draw(node, camera);
+_deferred.EndFrame();                              // 5. FXAA onto the screen
 ```
 
 With PBR the light colors are the "radiance": values greater than 1 are allowed, the
 tone mapping brings the result into the range of the screen. Textures are stored in
 sRGB; the light pass converts the albedo into linear values, and the gamma correction
-converts the result back. Smooth metals look almost black, because there is no
-environment they could reflect (image based lighting is not part of the engine yet).
+converts the result back. The environment light replaces the ambient light.
 
 Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up,
-Shift = faster, 1 = final image, 2/3/4/5 = color, normal, position and material
-texture of the G-buffer, T = tone mapping on/off, G = gamma correction on/off,
-Page up/down = exposure, Escape = quit. The scene graph and octree example of
-lecture 8 is still available in the tag `lecture-08`, the example of lecture 7 in
-the tag `lecture-07`, the forward rendering example in the tag `lecture-06`.
+Shift = faster, N = next environment, I = environment light on/off, B = bloom on/off,
+M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
+F = FXAA on/off, Page up/down = exposure, 1 = final image, 2/3/4/5 = color, normal,
+position and material texture of the G-buffer, Escape = quit. The PBR spheres of
+lecture 9 are still available in the tag `lecture-09`, the scene graph and octree
+example in `lecture-08`, the example of lecture 7 in `lecture-07`, the forward
+rendering example in `lecture-06`.
 A single mesh can still be drawn with
 `renderer.Draw(mesh, material, modelMatrix, camera)`; the camera is not a global
 static class, and materials and cameras do not draw themselves.

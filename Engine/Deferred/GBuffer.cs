@@ -9,7 +9,7 @@ namespace Engine.Deferred;
 //   ColorAttachment0: ColorTexture      surface color (albedo, as in the texture) (RGBA, 8 bits per channel)
 //   ColorAttachment1: PositionTexture   position in world space (RGB, 32-bit float)
 //   ColorAttachment2: NormalTexture     normal in world space (RGBA, 32-bit float)
-//   ColorAttachment3: MaterialTexture   metalness in red, roughness in green (RGBA, 8 bits per channel)
+//   ColorAttachment3: MaterialTexture   metalness in red, roughness in green, ambient occlusion in blue (RGBA8)
 public sealed class GBuffer : IDisposable
 {
     private static readonly DrawBuffersEnum[] DrawBuffers =
@@ -71,10 +71,13 @@ public sealed class GBuffer : IDisposable
     }
 
     // Copies the depth of the G-buffer into the depth buffer of the screen (framebuffer 0).
-    internal void CopyDepthToScreen()
+    internal void CopyDepthToScreen() => CopyDepthTo(0);
+
+    // Copies the depth of the G-buffer into the depth buffer of another framebuffer of the same size.
+    internal void CopyDepthTo(int framebuffer)
     {
         GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, _framebuffer);
-        GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, 0);
+        GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, framebuffer);
         GL.BlitFramebuffer(0, 0, Width, Height, 0, 0, Width, Height, ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }

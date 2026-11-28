@@ -13,8 +13,10 @@ namespace Engine.Deferred;
 //  2. Light pass into the light buffer (HDR), every light adds its part (additive blending):
 //     DrawDirectionalLight() and DrawEnvironmentLight() draw a fullscreen quad that lights every pixel,
 //     DrawPointLight() a sphere as light volume. The environment light also draws the sky.
-//  3. ToneMapToScreen(): tone mapping and gamma correction, from the light buffer onto the screen.
+//  3. ToneMapToScreen(): bloom (optional), tone mapping and gamma correction, from the light buffer onto the
+//     screen - or, with FXAA, into an image that EndFrame() brings onto the screen.
 //  4. Transparent objects: BeginTransparentPass(), then draw them forward, sorted from back to front.
+//  5. EndFrame(): anti-aliasing with FXAA (only if Fxaa is switched on).
 // Effort: number of objects + number of lights (instead of objects * lights in forward rendering).
 // The draw calls go through the OpenGlRenderer, so the camera and the directional light are taken from there.
 public sealed class DeferredRendering : IDisposable
@@ -30,6 +32,10 @@ public sealed class DeferredRendering : IDisposable
     private readonly PointLightPassMaterial _pointLightMaterial = new();
     private readonly EnvironmentLightPassMaterial _environmentLightMaterial = new();
     private readonly ToneMappingMaterial _toneMappingMaterial = new();
+    private readonly BloomBrightPassMaterial _bloomBrightMaterial = new();
+    private readonly BloomDownsampleMaterial _bloomDownsampleMaterial = new();
+    private readonly BloomUpsampleMaterial _bloomUpsampleMaterial = new();
+    private readonly FxaaMaterial _fxaaMaterial = new();
     private readonly GBufferDebugMaterial _debugMaterial = new();
 
     // has the light buffer of this frame already been brought onto the screen?
@@ -38,6 +44,12 @@ public sealed class DeferredRendering : IDisposable
     // has the environment light of this frame drawn the sky (instead of the background color)?
     private bool _skyDrawn;
 
+    // bloom: a chain of smaller and smaller textures (1/2, 1/4, 1/8, ... of the screen size)
+    private List<RenderTarget> _bloomMips;
+
+    // with FXAA the tone mapping renders into this image (and the transparent objects), EndFrame() reads it
+    private RenderTarget _image;
+
     public DeferredRendering(OpenGlRenderer renderer, int width, int height)
     {
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
@@ -45,6 +57,7 @@ public sealed class DeferredRendering : IDisposable
         _lightVolume = new Mesh(Primitives.CreateSphere(1.0f));
         GBuffer = new GBuffer(width, height);
         LightBuffer = new LightBuffer(width, height);
+        (_bloomMips, _image) = CreatePostProcessingTargets(width, height, BloomLevels);
     }
 
     public GBuffer GBuffer { get; private set; }
@@ -60,14 +73,30 @@ public sealed class DeferredRendering : IDisposable
     public bool ToneMapping { get; set; } = true;
     public bool GammaCorrection { get; set; } = true;
 
+    // Which curve brings the HDR values into the range of the screen.
+    public ToneMappingOperator ToneMappingOperator { get; set; } = ToneMappingOperator.Exposure;
+
+    // Bloom: colors brighter than the threshold glow. Intensity 0 = no bloom.
+    public float BloomThreshold { get; set; } = 1.0f;
+    public float BloomIntensity { get; set; }
+
+    // Number of steps of the bloom chain (1/2 ... 1/64 of the screen size): more steps = wider glow.
+    // Fixed when the buffers are created (constructor, Resize).
+    public const int BloomLevels = 6;
+
+    // Anti-aliasing with FXAA; if switched on, call EndFrame() at the end of Render.
+    public bool Fxaa { get; set; }
+
     // The buffers must have the size of the screen; call this whenever the window size changes.
     public void Resize(int width, int height)
     {
         if (width <= 0 || height <= 0) return;
         GBuffer.Dispose();
         LightBuffer.Dispose();
+        DisposePostProcessingTargets();
         GBuffer = new GBuffer(width, height);
         LightBuffer = new LightBuffer(width, height);
+        (_bloomMips, _image) = CreatePostProcessingTargets(width, height, BloomLevels);
     }
 
     // 1. Geometry pass: all following draw calls render into the G-buffer.
@@ -76,6 +105,7 @@ public sealed class DeferredRendering : IDisposable
     {
         _toneMapped = false;
         _skyDrawn = false;
+        SetFullViewport();
         LightBuffer.Bind();
         GL.ClearColor(0, 0, 0, 0);
         GL.Clear(ClearBufferMask.ColorBufferBit);
@@ -136,12 +166,18 @@ public sealed class DeferredRendering : IDisposable
         _renderer.Draw(_lightVolume, _pointLightMaterial, model, camera);
     }
 
-    // 3. The light buffer holds linear HDR values (also greater than 1). Tone mapping brings them into the
-    //    range 0..1, gamma correction converts them for the screen (sRGB). Drawn on a fullscreen quad.
+    // 3. The light buffer holds linear HDR values (also greater than 1). Bloom lets the bright parts glow,
+    //    tone mapping brings the values into the range 0..1, gamma correction converts them for the screen
+    //    (sRGB). Drawn on a fullscreen quad - onto the screen, or into the image for FXAA.
     public void ToneMapToScreen()
     {
-        BeginScreenPass();
+        if (BloomIntensity > 0) DrawBloom();
+
+        BeginScreenPass(Fxaa ? _image.Framebuffer : 0);
         _toneMappingMaterial.LightBuffer = LightBuffer;
+        _toneMappingMaterial.BloomTexture = _bloomMips[0].ColorTexture;
+        _toneMappingMaterial.BloomIntensity = BloomIntensity;
+        _toneMappingMaterial.Operator = ToneMappingOperator;
         _toneMappingMaterial.GBuffer = GBuffer;
         _toneMappingMaterial.BackgroundColor = BackgroundColor;
         _toneMappingMaterial.UseBackgroundColor = !_skyDrawn;
@@ -162,7 +198,11 @@ public sealed class DeferredRendering : IDisposable
         // code from lecture 8 calls this directly after the lights
         if (!_toneMapped) ToneMapToScreen();
 
-        GBuffer.CopyDepthToScreen();
+        // with FXAA the transparent objects are drawn into the image, so that their edges are smoothed too
+        int target = Fxaa ? _image.Framebuffer : 0;
+        GBuffer.CopyDepthTo(target);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, target);
+        SetFullViewport();
 
         GL.Disable(EnableCap.Blend);
         GL.Enable(EnableCap.DepthTest);
@@ -170,13 +210,87 @@ public sealed class DeferredRendering : IDisposable
         GL.CullFace(TriangleFace.Back);
     }
 
+    // 5. Anti-aliasing: FXAA reads the finished image and writes the smoothed image onto the screen.
+    //    Does nothing if Fxaa is switched off (then the image is already on the screen).
+    public void EndFrame()
+    {
+        if (!Fxaa || !_toneMapped) return;
+
+        BeginScreenPass(0);
+        _fxaaMaterial.Texture = _image.ColorTexture;
+        _renderer.Draw(_fullscreenQuad, _fxaaMaterial, Matrix4.Identity, ScreenCamera);
+    }
+
     // Debug view: shows one G-buffer texture instead of the lit image.
     public void ShowGBufferTexture(Texture texture, Camera camera)
     {
-        BeginScreenPass();
+        BeginScreenPass(0);
         _debugMaterial.Texture = texture;
         _renderer.Draw(_fullscreenQuad, _debugMaterial, Matrix4.Identity, camera);
     }
+
+    // Bloom with a chain of smaller and smaller textures ("mip chain", as in Unity and Unreal):
+    //  1. the bright parts into the largest step (half the screen size),
+    //  2. down: every step is made from the next larger one (13 samples),
+    //  3. up: every step is enlarged and added to the next larger one (tent filter, additive blending).
+    // The result is in the largest step. A wide glow costs about as much as one pass in half size,
+    // because every step has only a quarter of the pixels of the step before.
+    private void DrawBloom()
+    {
+        GL.Disable(EnableCap.Blend);
+        GL.Disable(EnableCap.DepthTest);
+        GL.Disable(EnableCap.CullFace);
+
+        // 1. bright parts
+        _bloomMips[0].Bind();
+        _bloomBrightMaterial.HdrTexture = LightBuffer.HdrTexture;
+        _bloomBrightMaterial.Threshold = BloomThreshold;
+        _renderer.Draw(_fullscreenQuad, _bloomBrightMaterial, Matrix4.Identity, ScreenCamera);
+
+        // 2. down
+        for (int i = 1; i < _bloomMips.Count; i++)
+        {
+            _bloomMips[i].Bind();
+            _bloomDownsampleMaterial.Texture = _bloomMips[i - 1].ColorTexture;
+            _bloomDownsampleMaterial.KarisAverage = i == 1;
+            _renderer.Draw(_fullscreenQuad, _bloomDownsampleMaterial, Matrix4.Identity, ScreenCamera);
+        }
+
+        // 3. up, added to the larger step
+        GL.Enable(EnableCap.Blend);
+        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
+        for (int i = _bloomMips.Count - 1; i > 0; i--)
+        {
+            _bloomMips[i - 1].Bind();
+            _bloomUpsampleMaterial.Texture = _bloomMips[i].ColorTexture;
+            _renderer.Draw(_fullscreenQuad, _bloomUpsampleMaterial, Matrix4.Identity, ScreenCamera);
+        }
+        GL.Disable(EnableCap.Blend);
+        SetFullViewport();
+    }
+
+    private static (List<RenderTarget>, RenderTarget) CreatePostProcessingTargets(int width, int height, int bloomLevels)
+    {
+        var mips = new List<RenderTarget>();
+        int w = width, h = height;
+        for (int i = 0; i < bloomLevels; i++)
+        {
+            w = Math.Max(w / 2, 1);
+            h = Math.Max(h / 2, 1);
+            mips.Add(new RenderTarget(w, h, PixelInternalFormat.Rgba16f, false));
+        }
+        return (mips, new RenderTarget(width, height, PixelInternalFormat.Rgba8, true));
+    }
+
+    private void DisposePostProcessingTargets()
+    {
+        foreach (RenderTarget mip in _bloomMips)
+            mip.Dispose();
+        _image.Dispose();
+    }
+
+    // The full-screen passes use the size of the screen (the bloom passes use half the size).
+    private void SetFullViewport() => GL.Viewport(0, 0, GBuffer.Width, GBuffer.Height);
 
     // Fullscreen light passes: additive blending into the light buffer, no depth test, no culling.
     private void BeginFullscreenLightPass()
@@ -188,10 +302,12 @@ public sealed class DeferredRendering : IDisposable
         GL.Disable(EnableCap.CullFace);
     }
 
-    // Back to the screen: clear it and draw without depth test and culling (the G-buffer already has the depth).
-    private void BeginScreenPass()
+    // Back to the screen (or the image for FXAA): clear it and draw without depth test and culling
+    // (the G-buffer already has the depth).
+    private void BeginScreenPass(int framebuffer)
     {
-        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, framebuffer);
+        SetFullViewport();
         GL.ClearColor(BackgroundColor.X, BackgroundColor.Y, BackgroundColor.Z, 1.0f);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
@@ -204,6 +320,7 @@ public sealed class DeferredRendering : IDisposable
     {
         GBuffer.Dispose();
         LightBuffer.Dispose();
+        DisposePostProcessingTargets();
         _fullscreenQuad.Dispose();
         _lightVolume.Dispose();
     }

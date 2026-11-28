@@ -4,7 +4,7 @@
 uniform sampler2D gColor;       // albedo (sRGB, as in the texture), alpha 0 = no geometry
 uniform sampler2D gNormal;
 uniform sampler2D gPosition;
-uniform sampler2D gMaterial;    // metalness in r, roughness in g
+uniform sampler2D gMaterial;    // metalness in r, roughness in g, ambient occlusion in b
 
 // set by the renderer: camera position and the directional light
 uniform vec3 uCameraPosition;
@@ -114,7 +114,7 @@ void main()
     vec3 color = cookTorrance(N, V, uLightDirection, albedo, metalness, roughness) * radiance;
 
     // very simple ambient light (without image based lighting)
-    color += uLightAmbientColor * albedo;
+    color += uLightAmbientColor * albedo * material.b;    // b = ambient occlusion
 
     // linear HDR value, written into the light buffer; tone mapping and gamma come at the end
     outColor = vec4(color, 1.0);

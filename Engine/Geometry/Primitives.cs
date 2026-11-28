@@ -101,4 +101,22 @@ public static class Primitives
 
         return new MeshData(vertices.ToArray(), indices.ToArray());
     }
+
+    // A flat square in the XZ plane (normal +Y), centered at the origin. The texture is repeated
+    // textureRepeat times along each side, e.g. for a floor.
+    public static MeshData CreatePlane(float size = 1.0f, float textureRepeat = 1.0f)
+    {
+        if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+        float h = size / 2.0f;
+        float t = textureRepeat;
+        Vertex[] vertices =
+        [
+            new(new Vector3(-h, 0,  h), Vector3.UnitY, new Vector2(0, 0)),
+            new(new Vector3( h, 0,  h), Vector3.UnitY, new Vector2(t, 0)),
+            new(new Vector3( h, 0, -h), Vector3.UnitY, new Vector2(t, t)),
+            new(new Vector3(-h, 0, -h), Vector3.UnitY, new Vector2(0, t))
+        ];
+        uint[] indices = [0, 1, 2, 0, 2, 3];   // counter-clockwise when viewed from above
+        return new MeshData(vertices, indices);
+    }
 }

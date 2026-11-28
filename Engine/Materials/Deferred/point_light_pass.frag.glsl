@@ -4,7 +4,7 @@
 uniform sampler2D gColor;       // albedo (sRGB, as in the texture), alpha 0 = no geometry
 uniform sampler2D gNormal;
 uniform sampler2D gPosition;
-uniform sampler2D gMaterial;    // metalness in r, roughness in g
+uniform sampler2D gMaterial;    // metalness in r, roughness in g, ambient occlusion in b
 
 // screen size in pixels, to calculate the texture coordinate from gl_FragCoord
 uniform vec2 uScreenSize;
@@ -129,7 +129,7 @@ void main()
 
     vec3 radiance = uPointLightDiffuseColor * attenuation;
     vec3 color = cookTorrance(N, V, L, albedo, metalness, roughness) * radiance;
-    color += uPointLightAmbientColor * albedo * attenuation;
+    color += uPointLightAmbientColor * albedo * attenuation * material.b;
 
     // the light buffer is blended additively (One, One): every light adds its part
     outColor = vec4(color, 1.0);
