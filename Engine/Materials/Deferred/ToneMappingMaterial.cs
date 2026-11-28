@@ -15,6 +15,7 @@ internal sealed class ToneMappingMaterial : Material
     public LightBuffer? LightBuffer { get; set; }
     public GBuffer? GBuffer { get; set; }
     public Vector3 BackgroundColor { get; set; }
+    public bool UseBackgroundColor { get; set; } = true;
     public float Exposure { get; set; } = 1.0f;
     public bool ToneMapping { get; set; } = true;
     public bool GammaCorrection { get; set; } = true;
@@ -29,6 +30,7 @@ internal sealed class ToneMappingMaterial : Material
         shader.SetTexture("uHdrTexture", lightBuffer.HdrTexture, 0);
         shader.SetTexture("gColor", gBuffer.ColorTexture, 1);
         shader.SetVector3("uBackgroundColor", BackgroundColor);
+        shader.SetFloat("uUseBackgroundColor", UseBackgroundColor ? 1.0f : 0.0f);
         shader.SetFloat("uExposure", Exposure);
         shader.SetFloat("uToneMapping", ToneMapping ? 1.0f : 0.0f);
         shader.SetFloat("uGammaCorrection", GammaCorrection ? 1.0f : 0.0f);

@@ -6,6 +6,7 @@ uniform sampler2D uHdrTexture;
 uniform sampler2D gColor;
 
 uniform vec3 uBackgroundColor;
+uniform float uUseBackgroundColor;  // 0 = the light buffer already has a sky (environment light)
 uniform float uExposure;
 uniform float uToneMapping;      // 1 = on, 0 = off (only cut off at 1.0)
 uniform float uGammaCorrection;  // 1 = on, 0 = off
@@ -15,7 +16,7 @@ out vec4 outColor;
 
 void main()
 {
-    if (texture(gColor, uv).a == 0.0)
+    if (uUseBackgroundColor > 0.5 && texture(gColor, uv).a == 0.0)
     {
         outColor = vec4(uBackgroundColor, 1.0);
         return;

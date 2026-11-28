@@ -10,8 +10,9 @@ namespace Engine.Deferred;
 // Deferred rendering with physically based lighting (PBR):
 //  1. Geometry pass: BeginGeometryPass(), then draw all objects with a GBufferMaterial.
 //     Nothing is lit yet; color, position, normal, metalness and roughness of every pixel end up in the G-buffer.
-//  2. Light pass into the light buffer (HDR): DrawDirectionalLight() draws a fullscreen quad that lights
-//     every pixel, then DrawPointLight() adds each point light (a sphere as light volume, additive blending).
+//  2. Light pass into the light buffer (HDR), every light adds its part (additive blending):
+//     DrawDirectionalLight() and DrawEnvironmentLight() draw a fullscreen quad that lights every pixel,
+//     DrawPointLight() a sphere as light volume. The environment light also draws the sky.
 //  3. ToneMapToScreen(): tone mapping and gamma correction, from the light buffer onto the screen.
 //  4. Transparent objects: BeginTransparentPass(), then draw them forward, sorted from back to front.
 // Effort: number of objects + number of lights (instead of objects * lights in forward rendering).
@@ -27,11 +28,15 @@ public sealed class DeferredRendering : IDisposable
 
     private readonly DirectionalLightPassMaterial _directionalLightMaterial = new();
     private readonly PointLightPassMaterial _pointLightMaterial = new();
+    private readonly EnvironmentLightPassMaterial _environmentLightMaterial = new();
     private readonly ToneMappingMaterial _toneMappingMaterial = new();
     private readonly GBufferDebugMaterial _debugMaterial = new();
 
     // has the light buffer of this frame already been brought onto the screen?
     private bool _toneMapped;
+
+    // has the environment light of this frame drawn the sky (instead of the background color)?
+    private bool _skyDrawn;
 
     public DeferredRendering(OpenGlRenderer renderer, int width, int height)
     {
@@ -66,9 +71,15 @@ public sealed class DeferredRendering : IDisposable
     }
 
     // 1. Geometry pass: all following draw calls render into the G-buffer.
+    //    The light buffer is cleared here, the light passes only add to it.
     public void BeginGeometryPass()
     {
         _toneMapped = false;
+        _skyDrawn = false;
+        LightBuffer.Bind();
+        GL.ClearColor(0, 0, 0, 0);
+        GL.Clear(ClearBufferMask.ColorBufferBit);
+
         GBuffer.Bind();
         GL.ClearColor(0, 0, 0, 0);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -80,21 +91,32 @@ public sealed class DeferredRendering : IDisposable
         GL.CullFace(TriangleFace.Back);
     }
 
-    // 2a. Light pass, directional light: a fullscreen quad into the light buffer (cleared before).
+    // 2a. Light pass, directional light: a fullscreen quad, added to the light buffer.
     public void DrawDirectionalLight(Camera camera)
     {
-        LightBuffer.Bind();
-        GL.ClearColor(0, 0, 0, 0);
-        GL.Clear(ClearBufferMask.ColorBufferBit);
-        GL.Disable(EnableCap.Blend);
-        GL.Disable(EnableCap.DepthTest);
-        GL.Disable(EnableCap.CullFace);
-
+        BeginFullscreenLightPass();
         _directionalLightMaterial.GBuffer = GBuffer;
         _renderer.Draw(_fullscreenQuad, _directionalLightMaterial, Matrix4.Identity, camera);
     }
 
-    // 2b. Light pass, point light: the sphere around the light is drawn into the light buffer with
+    // 2b. Light pass, environment (image based lighting): a fullscreen quad, added to the light buffer.
+    //     Pixels without geometry get the sky of the environment instead of the background color.
+    public void DrawEnvironmentLight(EnvironmentMap environment, Camera camera)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(camera);
+
+        BeginFullscreenLightPass();
+        _environmentLightMaterial.GBuffer = GBuffer;
+        _environmentLightMaterial.Environment = environment;
+        // screen position -> world position: the inverse of view * projection
+        Matrix4 viewProjection = camera.ViewMatrix * camera.GetProjectionMatrix((float)GBuffer.Width / GBuffer.Height);
+        _environmentLightMaterial.InverseViewProjection = viewProjection.Inverted();
+        _renderer.Draw(_fullscreenQuad, _environmentLightMaterial, Matrix4.Identity, camera);
+        _skyDrawn = true;
+    }
+
+    // 2c. Light pass, point light: the sphere around the light is drawn into the light buffer with
     // additive blending, so every light adds its part (BlendingFactor.One, BlendingFactor.One).
     public void DrawPointLight(PointLight light, Camera camera)
     {
@@ -122,6 +144,7 @@ public sealed class DeferredRendering : IDisposable
         _toneMappingMaterial.LightBuffer = LightBuffer;
         _toneMappingMaterial.GBuffer = GBuffer;
         _toneMappingMaterial.BackgroundColor = BackgroundColor;
+        _toneMappingMaterial.UseBackgroundColor = !_skyDrawn;
         _toneMappingMaterial.Exposure = Exposure;
         _toneMappingMaterial.ToneMapping = ToneMapping;
         _toneMappingMaterial.GammaCorrection = GammaCorrection;
@@ -153,6 +176,16 @@ public sealed class DeferredRendering : IDisposable
         BeginScreenPass();
         _debugMaterial.Texture = texture;
         _renderer.Draw(_fullscreenQuad, _debugMaterial, Matrix4.Identity, camera);
+    }
+
+    // Fullscreen light passes: additive blending into the light buffer, no depth test, no culling.
+    private void BeginFullscreenLightPass()
+    {
+        LightBuffer.Bind();
+        GL.Enable(EnableCap.Blend);
+        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
+        GL.Disable(EnableCap.DepthTest);
+        GL.Disable(EnableCap.CullFace);
     }
 
     // Back to the screen: clear it and draw without depth test and culling (the G-buffer already has the depth).

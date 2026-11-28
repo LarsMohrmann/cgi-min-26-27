@@ -69,6 +69,9 @@ public sealed class ShaderProgram : IDisposable
     public void SetFloat(string name, float value) =>
         GL.Uniform1(GetUniformLocation(name), value);
 
+    public void SetInt(string name, int value) =>
+        GL.Uniform1(GetUniformLocation(name), value);
+
     // Binds the texture to a texture unit and passes the unit number to the sampler uniform.
     public void SetTexture(string name, Texture texture, int unit)
     {

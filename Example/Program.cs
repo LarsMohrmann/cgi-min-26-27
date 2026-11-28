@@ -30,13 +30,14 @@ internal static class Program
     }
 }
 
-// Physically based rendering (PBR) with deferred rendering:
-//  - three rows of spheres in front of a wall, the roughness grows from left (0) to right (1):
+// Physically based rendering (PBR) with image based lighting (IBL) and deferred rendering:
+//  - three rows of spheres above a floor, the roughness grows from left (0) to right (1):
 //    top = gold (metal), middle = red plastic (non-metal), bottom = blue marble with a normal map (non-metal),
+//  - the environment (an HDR panorama) lights the scene and is drawn as sky,
 //  - one directional light and four colored point lights that circle in front of the spheres.
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
-// 1 = final image, 2/3/4/5 = color/normal/position/material G-buffer, T = tone mapping on/off,
-// G = gamma correction on/off, Page up/down = exposure, Escape = quit.
+// 1 = final image, 2/3/4/5 = color/normal/position/material G-buffer, I = environment light on/off,
+// T = tone mapping on/off, G = gamma correction on/off, Page up/down = exposure, Escape = quit.
 internal sealed class ExampleWindow : Application
 {
     private const int Columns = 7;
@@ -44,6 +45,8 @@ internal sealed class ExampleWindow : Application
     private OpenGlRenderer? _renderer;
     private DeferredRendering? _deferred;
     private MouseCamera? _mouseCamera;
+    private EnvironmentMap? _environment;
+    private bool _environmentLight = true;
 
     // meshes
     private Mesh? _wall;
@@ -78,16 +81,20 @@ internal sealed class ExampleWindow : Application
         VSync = VSyncMode.On;
         _renderer = new OpenGlRenderer();
         _deferred = new DeferredRendering(_renderer, FramebufferSize.X, FramebufferSize.Y);
-        _mouseCamera = new MouseCamera(new Vector3(0, 0, 7.5f));
+        _mouseCamera = new MouseCamera(new Vector3(0, 0.5f, 7.5f));
         _mouseCamera.Camera.FieldOfViewDegrees = 60.0f;
 
+        // the environment: an HDR panorama (polyhaven.com, CC0); the maps for IBL are calculated on the GPU
+        _environment = EnvironmentMap.FromHdrFile(Asset("venice_sunset_2k.hdr"));
+
         // with PBR the light color is the "radiance": values greater than 1 are fine (HDR),
-        // the tone mapping brings the result into the range of the screen
+        // the tone mapping brings the result into the range of the screen.
+        // The environment replaces the ambient light, so AmbientColor is 0.
         _renderer.DirectionalLight = new DirectionalLight
         {
             Direction = new Vector3(-0.6f, 0.7f, 0.9f),
-            AmbientColor = new Vector3(0.03f, 0.03f, 0.03f),
-            DiffuseColor = new Vector3(2.2f, 2.1f, 2.0f)
+            AmbientColor = Vector3.Zero,
+            DiffuseColor = new Vector3(1.5f, 1.3f, 1.1f)
         };
 
         // meshes
@@ -103,9 +110,14 @@ internal sealed class ExampleWindow : Application
         _stoneNormalMap = Texture.FromFile(Asset("stone_normal.png"));
         _brickNormalMap = Texture.FromFile(Asset("brick_normal.png"));
 
-        // the wall behind the spheres
-        var wallMaterial = new GBufferMaterial(_checkerTexture, _brickNormalMap) { Roughness = 0.8f };
-        _scene.Add(new SceneNode("Wall", _wall, wallMaterial) { Scale = new Vector3(40.0f) });
+        // the floor below the spheres (the wall model, turned by 90 degrees)
+        var floorMaterial = new GBufferMaterial(_checkerTexture, _brickNormalMap) { Roughness = 0.7f };
+        _scene.Add(new SceneNode("Floor", _wall, floorMaterial)
+        {
+            Position = new Vector3(0, -2.2f, 0),
+            Rotation = Quaternion.FromAxisAngle(Vector3.UnitX, -MathF.PI / 2),
+            Scale = new Vector3(12.0f)
+        });
 
         // three rows of spheres; every sphere has its own material with a different roughness
         SceneNode spheres = _scene.Add(new SceneNode("Spheres") { Position = new Vector3(0, 0, 1.5f) });
@@ -148,6 +160,7 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.D3)) _displayMode = 2;
         if (KeyboardState.IsKeyPressed(Keys.D4)) _displayMode = 3;
         if (KeyboardState.IsKeyPressed(Keys.D5)) _displayMode = 4;
+        if (KeyboardState.IsKeyPressed(Keys.I)) _environmentLight = !_environmentLight;
         if (KeyboardState.IsKeyPressed(Keys.T)) _deferred!.ToneMapping = !_deferred.ToneMapping;
         if (KeyboardState.IsKeyPressed(Keys.G)) _deferred!.GammaCorrection = !_deferred.GammaCorrection;
         if (KeyboardState.IsKeyDown(Keys.PageUp)) _deferred!.Exposure *= 1.0f + deltaTime;
@@ -174,7 +187,8 @@ internal sealed class ExampleWindow : Application
         }
 
         string[] modes = ["final image", "color buffer", "normal buffer", "position buffer", "material buffer"];
-        Title = $"PBR — {modes[_displayMode]} (keys 1-5) — " +
+        Title = $"PBR + IBL — {modes[_displayMode]} (keys 1-5) — " +
+                $"environment light {(_environmentLight ? "on" : "off")} (I), " +
                 $"tone mapping {(_deferred!.ToneMapping ? "on" : "off")} (T), " +
                 $"gamma {(_deferred.GammaCorrection ? "on" : "off")} (G), " +
                 $"exposure {_deferred.Exposure:0.00} (Page up/down)";
@@ -193,6 +207,8 @@ internal sealed class ExampleWindow : Application
         switch (_displayMode)
         {
             case 0:
+                if (_environmentLight)
+                    _deferred.DrawEnvironmentLight(_environment!, camera);
                 _deferred.DrawDirectionalLight(camera);
                 foreach (PointLight light in _visibleLights)
                     _deferred.DrawPointLight(light, camera);
@@ -222,6 +238,7 @@ internal sealed class ExampleWindow : Application
 
     protected override void Shutdown()
     {
+        _environment?.Dispose();
         _wall?.Dispose();
         _sphere?.Dispose();
         _goldTexture?.Dispose();
