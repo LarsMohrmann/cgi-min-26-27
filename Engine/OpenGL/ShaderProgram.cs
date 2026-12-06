@@ -72,6 +72,15 @@ public sealed class ShaderProgram : IDisposable
     public void SetInt(string name, int value) =>
         GL.Uniform1(GetUniformLocation(name), value);
 
+    // Binds a texture array (e.g. the depth textures of a CascadedShadowMap) to a texture unit.
+    internal void SetTextureArray(string name, int handle, int unit)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(unit);
+        GL.ActiveTexture(TextureUnit.Texture0 + unit);
+        GL.BindTexture(TextureTarget.Texture2DArray, handle);
+        GL.Uniform1(GetUniformLocation(name), unit);
+    }
+
     // Binds the texture to a texture unit and passes the unit number to the sampler uniform.
     public void SetTexture(string name, Texture texture, int unit)
     {

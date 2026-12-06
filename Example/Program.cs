@@ -30,16 +30,18 @@ internal static class Program
     }
 }
 
-// Physically based rendering with image based lighting, HDR, bloom, tone mapping and FXAA:
+// Physically based rendering with image based lighting, shadows, emission, HDR, bloom, tone mapping and FXAA:
 //  - a steampunk gun and five spheres with different materials on a stone floor; the gun, the rusted metal,
 //    the sci-fi panels and the floor use mask maps (metalness, ambient occlusion, smoothness from a texture),
-//  - the environment (an HDR panorama) lights the scene and is drawn as sky; two environments: a sunset in
+//    the sci-fi panels have glowing lines (emission map),
+//  - the environment (an HDR panorama) lights the scene and is drawn as sky; three environments: a sunset in
 //    Venice, Shanghai at night and a photo studio (key N),
-//  - a directional light from the direction of the sun in the panorama (only by day) and three colored point lights.
+//  - a directional light with cascaded shadow maps (not at night) and three colored point lights with
+//    glowing bulbs (emission; they neither cast nor receive shadows).
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
-// 1 = final image, 2/3/4/5 = color/normal/position/material G-buffer, N = next environment, I = environment light on/off,
+// 1 = final image, 2-6 = color/normal/position/material/emission G-buffer, N = next environment, I = environment light on/off,
 // B = bloom on/off, M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
-// F = FXAA on/off, Page up/down = exposure, Escape = quit.
+// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Escape = quit.
 internal sealed class ExampleWindow : Application
 {
     private const float BloomIntensity = 0.06f;
@@ -70,8 +72,14 @@ internal sealed class ExampleWindow : Application
     private readonly RenderList _renderList = new();
     private SceneNode? _gunNode;
 
+    // shadows of the directional light: three cascades, and the shadow casters of each cascade
+    private CascadedShadowMap? _shadows;
+    private readonly RenderList[] _shadowCasters = [new(), new(), new()];
+    private bool _shadowsEnabled = true;
+
     // point lights (not part of the scene graph)
     private readonly List<PointLight> _pointLights = new();
+    private readonly List<SceneNode> _bulbs = new();
     private readonly List<PointLight> _visibleLights = new();
 
     // 0 = final image, 1 = color buffer, 2 = normal buffer, 3 = position buffer, 4 = material buffer
@@ -100,7 +108,7 @@ internal sealed class ExampleWindow : Application
         _environments.Add(new EnvironmentSetup("Shanghai at night",
             EnvironmentMap.FromHdrFile(Asset("shanghai_bund_2k.hdr")), Vector3.Zero, 0.8f));
         _environments.Add(new EnvironmentSetup("Studio",
-            EnvironmentMap.FromHdrFile(Asset("studio_small_09_2k.hdr")), Vector3.Zero, 1.0f));
+            EnvironmentMap.FromHdrFile(Asset("studio_small_09_2k.hdr")), new Vector3(1.2f, 1.2f, 1.2f), 1.0f));
         ApplyEnvironment();
 
         // meshes
@@ -116,7 +124,8 @@ internal sealed class ExampleWindow : Application
         var rusted = new GBufferMaterial(LoadTexture("rusted_albedo.png"), LoadTexture("rusted_normal.png"))
             { MaskMap = LoadTexture("rusted_mask.png") };
         var scifi = new GBufferMaterial(LoadTexture("scifi_albedo.png"), LoadTexture("scifi_normal.png"))
-            { MaskMap = LoadTexture("scifi_mask.png"), OcclusionStrength = 0.0f };
+            { MaskMap = LoadTexture("scifi_mask.png"), OcclusionStrength = 0.0f,
+              EmissionMap = LoadTexture("scifi_emission.png"), EmissionColor = new Vector3(0.2f, 0.7f, 1.0f), EmissionStrength = 12.0f };
 
         // materials with constant values: plain colors are textures with a single pixel
         Texture flatNormalMap = Track(Texture.FromColor(128, 128, 255));
@@ -125,7 +134,11 @@ internal sealed class ExampleWindow : Application
         var redPlastic = new GBufferMaterial(Track(Texture.FromColor(180, 20, 20)), flatNormalMap) { Metalness = 0.0f, Roughness = 0.35f };
 
         // the scene
-        _scene.Add(new SceneNode("Floor", _floor, stoneworks));
+        // the floor receives shadows, but does not cast any (nothing is below it)
+        _scene.Add(new SceneNode("Floor", _floor, stoneworks) { CastShadows = false });
+
+        // cascades end at 5, 14 and 40 units in front of the camera
+        _shadows = new CascadedShadowMap([5.0f, 14.0f, 40.0f], 2048);
         _gunNode = _scene.Add(new SceneNode("Gun", _gun, gunMaterial) { Position = new Vector3(0, 1.7f, 0.8f), Scale = new Vector3(3.0f) });
 
         (string Name, GBufferMaterial Material, float X, float Z)[] spheres =
@@ -139,16 +152,31 @@ internal sealed class ExampleWindow : Application
         // three colored point lights circle low above the floor
         Vector3[] lightColors = [new(1.0f, 0.35f, 0.15f), new(0.2f, 0.5f, 1.0f), new(0.4f, 1.0f, 0.4f)];
         foreach (Vector3 color in lightColors)
+        {
             _pointLights.Add(new PointLight { DiffuseColor = color * 12.0f, Radius = 4.0f });
+
+            // a small glowing bulb where the light is: it emits light (bloom), but is no light source itself.
+            // A bulb neither casts nor receives shadows - it would only throw a shadow of itself.
+            var bulbMaterial = new GBufferMaterial(Track(Texture.FromColor(40, 40, 40)), flatNormalMap)
+                { EmissionColor = color, EmissionStrength = 15.0f };
+            _bulbs.Add(_scene.Add(new SceneNode("Bulb", _sphere, bulbMaterial)
+                { Scale = new Vector3(0.08f), CastShadows = false, ReceiveShadows = false }));
+        }
     }
 
     // The directional light comes from the sun of the panorama, so that the highlights fit the sky.
     // The environment replaces the ambient light, so AmbientColor is 0.
     private void ApplyEnvironment()
     {
+        // The sun of the sunset is almost at the horizon: its shadows would be very long and faint.
+        // For clearly visible shadows the direction of the sun is kept, but it is raised to at least ~40 degrees.
+        Vector3 sun = Environment.Map.SunDirection;
+        var horizontal = new Vector3(sun.X, 0, sun.Z).Normalized();
+        Vector3 direction = sun.Y < 0.65f ? (horizontal * 0.76f + Vector3.UnitY * 0.65f) : sun;
+
         _renderer!.DirectionalLight = new DirectionalLight
         {
-            Direction = Environment.Map.SunDirection,
+            Direction = direction,
             AmbientColor = Vector3.Zero,
             DiffuseColor = Environment.SunColor
         };
@@ -183,6 +211,7 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.D3)) _displayMode = 2;
         if (KeyboardState.IsKeyPressed(Keys.D4)) _displayMode = 3;
         if (KeyboardState.IsKeyPressed(Keys.D5)) _displayMode = 4;
+        if (KeyboardState.IsKeyPressed(Keys.D6)) _displayMode = 5;
         if (KeyboardState.IsKeyPressed(Keys.N))
         {
             _currentEnvironment = (_currentEnvironment + 1) % _environments.Count;
@@ -194,6 +223,7 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.T)) deferred.ToneMapping = !deferred.ToneMapping;
         if (KeyboardState.IsKeyPressed(Keys.G)) deferred.GammaCorrection = !deferred.GammaCorrection;
         if (KeyboardState.IsKeyPressed(Keys.F)) deferred.Fxaa = !deferred.Fxaa;
+        if (KeyboardState.IsKeyPressed(Keys.H)) _shadowsEnabled = !_shadowsEnabled;
         if (KeyboardState.IsKeyDown(Keys.PageUp)) deferred.Exposure *= 1.0f + deltaTime;
         if (KeyboardState.IsKeyDown(Keys.PageDown)) deferred.Exposure /= 1.0f + deltaTime;
 
@@ -209,6 +239,11 @@ internal sealed class ExampleWindow : Application
         Frustum frustum = _renderer!.GetFrustum(camera);
         _scene.CollectVisible(frustum, camera.Position, _renderList);
 
+        // shadows: the light view of every cascade, then the objects inside it (they may be outside the camera view)
+        _shadows!.Update(camera, _renderer.DirectionalLight.Direction, _renderer.AspectRatio);
+        for (int i = 0; i < _shadows.CascadeCount; i++)
+            _scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
+
         // the point lights circle around the gun
         _visibleLights.Clear();
         for (int i = 0; i < _pointLights.Count; i++)
@@ -216,17 +251,19 @@ internal sealed class ExampleWindow : Application
             float angle = _elapsedTime * 0.5f + i * 2.0f * MathF.PI / _pointLights.Count;
             PointLight light = _pointLights[i];
             light.Position = new Vector3(MathF.Cos(angle) * 3.2f, 0.5f, MathF.Sin(angle) * 3.2f);
+            _bulbs[i].Position = light.Position;
             if (frustum.SphereInFrustum(light.Position, light.Radius))
                 _visibleLights.Add(light);
         }
 
-        string[] modes = ["final image", "color", "normal", "position", "material"];
-        Title = $"IBL, bloom, FXAA — {modes[_displayMode]} (1-5) — " +
+        string[] modes = ["final image", "color", "normal", "position", "material", "emission"];
+        Title = $"Shadows, emission — {modes[_displayMode]} (1-6) — " +
                 $"{Environment.Name} (N) {(_environmentLight ? "on" : "off")} (I), " +
                 $"bloom {(deferred.BloomIntensity > 0 ? "on" : "off")} (B), " +
                 $"tone mapping {(deferred.ToneMapping ? deferred.ToneMappingOperator.ToString() : "off")} (M/T), " +
                 $"gamma {(deferred.GammaCorrection ? "on" : "off")} (G), " +
                 $"FXAA {(deferred.Fxaa ? "on" : "off")} (F), " +
+                $"shadows {(_shadowsEnabled ? "on" : "off")} (H), " +
                 $"exposure {deferred.Exposure:0.00} (Page up/down)";
     }
 
@@ -235,6 +272,14 @@ internal sealed class ExampleWindow : Application
         Camera camera = _mouseCamera!.Camera;
 
         // 1. geometry pass: all opaque objects into the G-buffer
+        // 0. shadow maps: the shadow casters of each cascade, seen from the light
+        bool shadows = _shadowsEnabled && Environment.SunColor != Vector3.Zero;
+        if (shadows)
+        {
+            for (int i = 0; i < _shadows!.CascadeCount; i++)
+                _deferred!.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
+        }
+
         _deferred!.BeginGeometryPass();
         foreach (SceneNode node in _renderList.Opaque)
             _renderer!.Draw(node, camera);
@@ -245,7 +290,7 @@ internal sealed class ExampleWindow : Application
             case 0:
                 if (_environmentLight)
                     _deferred.DrawEnvironmentLight(Environment.Map, camera);
-                _deferred.DrawDirectionalLight(camera);
+                _deferred.DrawDirectionalLight(camera, shadows ? _shadows : null);
                 foreach (PointLight light in _visibleLights)
                     _deferred.DrawPointLight(light, camera);
 
@@ -269,14 +314,18 @@ internal sealed class ExampleWindow : Application
             case 3:
                 _deferred.ShowGBufferTexture(_deferred.GBuffer.PositionTexture, camera);
                 break;
-            default:
+            case 4:
                 _deferred.ShowGBufferTexture(_deferred.GBuffer.MaterialTexture, camera);
+                break;
+            default:
+                _deferred.ShowGBufferTexture(_deferred.GBuffer.EmissionTexture, camera);
                 break;
         }
     }
 
     protected override void Shutdown()
     {
+        _shadows?.Dispose();
         foreach (EnvironmentSetup environment in _environments)
             environment.Map.Dispose();
         _floor?.Dispose();

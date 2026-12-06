@@ -34,6 +34,11 @@ public class SceneNode
     // Their parents must not move either.
     public bool IsStatic { get; set; }
 
+    // Shadows of the directional light (CascadedShadowMap), as in Unity: whether this node is drawn into
+    // the shadow map, and whether shadows are drawn onto it. Small or far objects often do not need both.
+    public bool CastShadows { get; set; } = true;
+    public bool ReceiveShadows { get; set; } = true;
+
     public SceneNode? Parent { get; private set; }
     public IReadOnlyList<SceneNode> Children => _children;
 

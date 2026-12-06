@@ -4,7 +4,17 @@
 uniform sampler2D gColor;       // albedo (sRGB, as in the texture), alpha 0 = no geometry
 uniform sampler2D gNormal;
 uniform sampler2D gPosition;
-uniform sampler2D gMaterial;    // metalness in r, roughness in g, ambient occlusion in b
+uniform sampler2D gMaterial;    // metalness in r, roughness in g, ambient occlusion in b, receives shadows in a
+
+// shadows (CascadedShadowMap); uCascadeCount = 0: no shadows
+uniform sampler2DArrayShadow uShadowMap;   // one depth texture per cascade
+uniform int uCascadeCount;
+uniform mat4 uCascadeViewProjection[4];    // world position -> light view of each cascade
+uniform float uCascadeSplits[4];           // where each cascade ends (distance along the view direction)
+uniform float uCascadeTexelSize[4];        // size of one shadow map texel in world units
+uniform float uShadowTexelSize;            // 1 / resolution of the shadow map
+uniform float uNormalOffset;               // in texels, against shadow acne
+uniform vec3 uCameraForward;
 
 // set by the renderer: camera position and the directional light
 uniform vec3 uCameraPosition;
@@ -92,6 +102,41 @@ vec3 cookTorrance(vec3 N, vec3 V, vec3 L, vec3 albedo, float metalness, float ro
     return (diffuse + specular) * NdotL;
 }
 
+// 1 = lit, 0 = in shadow (values in between at the edges)
+float shadowVisibility(vec3 worldPosition, vec3 N)
+{
+    if (uCascadeCount == 0) return 1.0;
+
+    // which cascade? the distance along the view direction of the camera
+    float depth = dot(worldPosition - uCameraPosition, uCameraForward);
+    int cascade = -1;
+    for (int i = 0; i < uCascadeCount; i++)
+    {
+        if (depth < uCascadeSplits[i])
+        {
+            cascade = i;
+            break;
+        }
+    }
+    if (cascade < 0) return 1.0;    // further away than the last cascade: no shadow
+
+    // move the position a little along the normal, so that a surface does not shadow itself ("acne")
+    vec3 position = worldPosition + N * uNormalOffset * uCascadeTexelSize[cascade];
+
+    // into the light view of the cascade: -1..1 -> 0..1 (texture coordinate and depth)
+    vec4 lightSpace = vec4(position, 1.0) * uCascadeViewProjection[cascade];
+    vec3 coord = lightSpace.xyz / lightSpace.w * 0.5 + 0.5;
+    if (coord.z > 1.0) return 1.0;
+
+    // PCF: 3 x 3 comparisons around the point, averaged - softer edges. Each texture() already
+    // compares with the stored depth (sampler...Shadow) and filters the four neighbors.
+    float visibility = 0.0;
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            visibility += texture(uShadowMap, vec4(coord.xy + vec2(x, y) * uShadowTexelSize, float(cascade), coord.z));
+    return visibility / 9.0;
+}
+
 void main()
 {
     // surface color from the G-buffer; alpha 0 = no geometry, the background stays as it is
@@ -107,11 +152,15 @@ void main()
     float roughness = max(material.g, 0.05);    // roughness 0 would give an infinitely small highlight
 
     // view vector is the camera position - the position in world space
-    vec3 V = normalize(uCameraPosition - texture(gPosition, uv).rgb);
+    vec3 worldPosition = texture(gPosition, uv).rgb;
+    vec3 V = normalize(uCameraPosition - worldPosition);
+
+    // shadow: only for surfaces that receive shadows (material.a), only the direct light is blocked
+    float visibility = mix(1.0, shadowVisibility(worldPosition, N), material.a);
 
     // the directional light has the same radiance everywhere
     vec3 radiance = uLightDiffuseColor;
-    vec3 color = cookTorrance(N, V, uLightDirection, albedo, metalness, roughness) * radiance;
+    vec3 color = cookTorrance(N, V, uLightDirection, albedo, metalness, roughness) * radiance * visibility;
 
     // very simple ambient light (without image based lighting)
     color += uLightAmbientColor * albedo * material.b;    // b = ambient occlusion

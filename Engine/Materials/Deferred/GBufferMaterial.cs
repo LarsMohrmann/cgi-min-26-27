@@ -1,4 +1,5 @@
 using Engine.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Engine.Materials.Deferred;
 
@@ -17,6 +18,7 @@ public sealed class GBufferMaterial : Material
     private float _metalness;
     private Texture? _maskMap;
     private float _occlusionStrength = 1.0f;
+    private Texture? _emissionMap;
 
     public GBufferMaterial(Texture colorTexture, Texture normalMap)
     {
@@ -69,6 +71,22 @@ public sealed class GBufferMaterial : Material
         set => _occlusionStrength = Math.Clamp(value, 0.0f, 1.0f);
     }
 
+    // Light the surface emits itself, e.g. a lamp, a screen or glowing lines: color * strength, values
+    // greater than 1 are fine (HDR, they glow with bloom). Black = no emission. Emitting surfaces do not
+    // light other objects; for that a light source is needed.
+    public Vector3 EmissionColor { get; set; } = Vector3.Zero;
+
+    // Brightness factor for the emission: EmissionColor * EmissionStrength ends up in the HDR light buffer.
+    // Values well above 1 make the surface glow with bloom.
+    public float EmissionStrength { get; set; } = 1.0f;
+
+    // Optional: where the surface emits (white = full EmissionColor, black = nothing).
+    public Texture? EmissionMap
+    {
+        get => _emissionMap;
+        set => _emissionMap = value;
+    }
+
     // Until lecture 8 the light pass used Blinn-Phong with a shininess exponent. It is converted into a
     // roughness, so that older code still works: roughness = sqrt(2 / (shininess + 2)).
     [Obsolete("Use Roughness (0 = smooth, 1 = rough) and Metalness.")]
@@ -94,5 +112,8 @@ public sealed class GBufferMaterial : Material
         shader.SetTexture("uMaskMap", MaskMap ?? ColorTexture, 2);
         shader.SetFloat("uHasMaskMap", MaskMap is null ? 0.0f : 1.0f);
         shader.SetFloat("uOcclusionStrength", OcclusionStrength);
+        shader.SetVector3("uEmissionColor", EmissionColor * EmissionStrength);
+        shader.SetTexture("uEmissionMap", EmissionMap ?? ColorTexture, 3);
+        shader.SetFloat("uHasEmissionMap", EmissionMap is null ? 0.0f : 1.0f);
     }
 }

@@ -2,18 +2,21 @@ using Engine.Geometry;
 using Engine.Lighting;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
+using Engine.Scenes;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 
 namespace Engine.Deferred;
 
 // Deferred rendering with physically based lighting (PBR):
+//  0. Shadows (optional): DrawShadowMap() for every cascade of a CascadedShadowMap.
 //  1. Geometry pass: BeginGeometryPass(), then draw all objects with a GBufferMaterial.
 //     Nothing is lit yet; color, position, normal, metalness and roughness of every pixel end up in the G-buffer.
 //  2. Light pass into the light buffer (HDR), every light adds its part (additive blending):
 //     DrawDirectionalLight() and DrawEnvironmentLight() draw a fullscreen quad that lights every pixel,
 //     DrawPointLight() a sphere as light volume. The environment light also draws the sky.
-//  3. ToneMapToScreen(): bloom (optional), tone mapping and gamma correction, from the light buffer onto the
+//  3. ToneMapToScreen(): the emission of the G-buffer is added to the light buffer, then bloom (optional),
+//     tone mapping and gamma correction, from the light buffer onto the
 //     screen - or, with FXAA, into an image that EndFrame() brings onto the screen.
 //  4. Transparent objects: BeginTransparentPass(), then draw them forward, sorted from back to front.
 //  5. EndFrame(): anti-aliasing with FXAA (only if Fxaa is switched on).
@@ -36,6 +39,11 @@ public sealed class DeferredRendering : IDisposable
     private readonly BloomDownsampleMaterial _bloomDownsampleMaterial = new();
     private readonly BloomUpsampleMaterial _bloomUpsampleMaterial = new();
     private readonly FxaaMaterial _fxaaMaterial = new();
+    private readonly ShadowCasterMaterial _shadowCasterMaterial = new();
+    private readonly EmissionPassMaterial _emissionMaterial = new();
+
+    // a shadow map with a single texel, bound when there are no shadows (the shader needs a valid texture)
+    private readonly CascadedShadowMap _noShadows = new([1.0f], 1);
     private readonly GBufferDebugMaterial _debugMaterial = new();
 
     // has the light buffer of this frame already been brought onto the screen?
@@ -121,11 +129,51 @@ public sealed class DeferredRendering : IDisposable
         GL.CullFace(TriangleFace.Back);
     }
 
-    // 2a. Light pass, directional light: a fullscreen quad, added to the light buffer.
-    public void DrawDirectionalLight(Camera camera)
+    // 0. Shadows: draws the shadow casters into the depth texture of one cascade, seen from the light.
+    //    Only nodes with CastShadows and an opaque material; call CascadedShadowMap.Update in Update before.
+    public void DrawShadowMap(CascadedShadowMap shadows, int cascade, IEnumerable<SceneNode> casters)
     {
+        ArgumentNullException.ThrowIfNull(shadows);
+        ArgumentNullException.ThrowIfNull(casters);
+
+        shadows.Bind(cascade);
+        GL.Clear(ClearBufferMask.DepthBufferBit);
+        GL.Disable(EnableCap.Blend);
+        GL.Enable(EnableCap.DepthTest);
+        GL.DepthMask(true);
+        GL.Enable(EnableCap.CullFace);
+        GL.CullFace(TriangleFace.Back);
+        // against shadow acne: surfaces that are steep to the light get a larger depth offset
+        GL.Enable(EnableCap.PolygonOffsetFill);
+        // "pancaking": casters in front of the near plane of the light camera are not cut off, their depth is
+        // clamped to the near plane - they still cast shadows, without a longer depth range
+        GL.Enable(EnableCap.DepthClamp);
+        GL.PolygonOffset(shadows.SlopeBias, shadows.SlopeBias);
+
+        _shadowCasterMaterial.LightViewProjection = shadows.GetViewProjection(cascade);
+        foreach (SceneNode node in casters)
+        {
+            if (!node.CastShadows || node.Mesh is null || node.Material is null || node.Material.IsTransparent) continue;
+            _renderer.Draw(node.Mesh, _shadowCasterMaterial, node.WorldMatrix, ScreenCamera);
+        }
+
+        GL.Disable(EnableCap.PolygonOffsetFill);
+        GL.Disable(EnableCap.DepthClamp);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        SetFullViewport();
+    }
+
+    // 2a. Light pass, directional light: a fullscreen quad, added to the light buffer.
+    //     With a shadow map, surfaces that receive shadows are compared with its depth textures.
+    public void DrawDirectionalLight(Camera camera, CascadedShadowMap? shadows = null)
+    {
+        ArgumentNullException.ThrowIfNull(camera);
+
         BeginFullscreenLightPass();
         _directionalLightMaterial.GBuffer = GBuffer;
+        _directionalLightMaterial.Shadows = shadows;
+        _directionalLightMaterial.ShadowTexture = _noShadows;
+        _directionalLightMaterial.CameraForward = (camera.Target - camera.Position).Normalized();
         _renderer.Draw(_fullscreenQuad, _directionalLightMaterial, Matrix4.Identity, camera);
     }
 
@@ -171,6 +219,7 @@ public sealed class DeferredRendering : IDisposable
     //    (sRGB). Drawn on a fullscreen quad - onto the screen, or into the image for FXAA.
     public void ToneMapToScreen()
     {
+        DrawEmission();
         if (BloomIntensity > 0) DrawBloom();
 
         BeginScreenPass(Fxaa ? _image.Framebuffer : 0);
@@ -227,6 +276,15 @@ public sealed class DeferredRendering : IDisposable
         BeginScreenPass(0);
         _debugMaterial.Texture = texture;
         _renderer.Draw(_fullscreenQuad, _debugMaterial, Matrix4.Identity, camera);
+    }
+
+    // Emission: the light the surfaces emit themselves (G-buffer) is added to the light buffer, before the
+    // bloom - so bright emitting surfaces glow.
+    private void DrawEmission()
+    {
+        BeginFullscreenLightPass();
+        _emissionMaterial.GBuffer = GBuffer;
+        _renderer.Draw(_fullscreenQuad, _emissionMaterial, Matrix4.Identity, ScreenCamera);
     }
 
     // Bloom with a chain of smaller and smaller textures ("mip chain", as in Unity and Unreal):
@@ -321,6 +379,7 @@ public sealed class DeferredRendering : IDisposable
         GBuffer.Dispose();
         LightBuffer.Dispose();
         DisposePostProcessingTargets();
+        _noShadows.Dispose();
         _fullscreenQuad.Dispose();
         _lightVolume.Dispose();
     }

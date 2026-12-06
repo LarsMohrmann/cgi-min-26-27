@@ -15,6 +15,9 @@ public sealed class OpenGlRenderer : IDisposable
 
     private DirectionalLight _directionalLight = new();
 
+    // set while a scene node is drawn (SceneNode.ReceiveShadows), passed to shaders that use uReceiveShadows
+    private bool _receiveShadows = true;
+
     // The light of the scene; it is passed to every shader that uses the uLight... uniforms.
     public DirectionalLight DirectionalLight
     {
@@ -37,6 +40,9 @@ public sealed class OpenGlRenderer : IDisposable
         GL.Viewport(0, 0, width, height);
         _aspectRatio = (float)width / height;
     }
+
+    // Width / height of the screen (set by Resize).
+    public float AspectRatio => _aspectRatio;
 
     // The view frustum of the camera with the current aspect ratio, for visibility tests.
     // It has to be recalculated whenever the camera moves or rotates.
@@ -62,6 +68,7 @@ public sealed class OpenGlRenderer : IDisposable
         if (shader.HasUniform("uView")) shader.SetMatrix4("uView", camera.ViewMatrix);
         if (shader.HasUniform("uProjection")) shader.SetMatrix4("uProjection", camera.GetProjectionMatrix(_aspectRatio));
         if (shader.HasUniform("uCameraPosition")) shader.SetVector3("uCameraPosition", camera.Position);
+        if (shader.HasUniform("uReceiveShadows")) shader.SetFloat("uReceiveShadows", _receiveShadows ? 1.0f : 0.0f);
         SetLightUniforms(shader);
 
         // Transparent materials: blending on and no depth writes, so that objects behind them
@@ -97,7 +104,15 @@ public sealed class OpenGlRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(node);
         if (node.Mesh is null || node.Material is null)
             throw new ArgumentException("The node has no mesh or no material.", nameof(node));
-        Draw(node.Mesh, node.Material, node.WorldMatrix, camera);
+        _receiveShadows = node.ReceiveShadows;
+        try
+        {
+            Draw(node.Mesh, node.Material, node.WorldMatrix, camera);
+        }
+        finally
+        {
+            _receiveShadows = true;
+        }
     }
 
     // Only shaders that use lighting declare these uniforms; all others are left untouched.

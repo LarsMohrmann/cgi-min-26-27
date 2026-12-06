@@ -26,8 +26,18 @@ public sealed class Frustum
 
     private readonly Plane[] _planes = new Plane[6];
 
+    // 0 = all six planes are tested; 1 = the near plane (index 0) is skipped
+    private readonly int _firstPlane;
+
     // The planes are calculated "back" from the combined view-projection matrix
     // (view * projection, OpenTK row vectors: M14 + M11 = 4th column + 1st column, …).
+    // includeNearPlane = false: everything in front of the near plane counts as inside, e.g. for the shadow
+    // casters of a CascadedShadowMap (with depth clamping they still cast shadows from there).
+    public Frustum(Matrix4 viewProjection, bool includeNearPlane) : this(viewProjection)
+    {
+        _firstPlane = includeNearPlane ? 0 : 1;
+    }
+
     public Frustum(Matrix4 viewProjection)
     {
         Matrix4 mat = viewProjection;
@@ -96,7 +106,7 @@ public sealed class Frustum
     // Is the sphere completely or partly inside the frustum?
     public bool SphereInFrustum(Vector3 center, float radius)
     {
-        for (int i = 0; i < _planes.Length; i++)
+        for (int i = _firstPlane; i < _planes.Length; i++)
         {
             if (SignedDistanceToPoint(i, center) < -radius)
                 return false;
@@ -109,7 +119,7 @@ public sealed class Frustum
     // is outside, the whole box is outside. (Used for the areas of the octree.)
     public bool BoxInFrustum(Vector3 min, Vector3 max)
     {
-        for (int i = 0; i < _planes.Length; i++)
+        for (int i = _firstPlane; i < _planes.Length; i++)
         {
             Vector3 normal = _planes[i].Normal;
             var corner = new Vector3(
