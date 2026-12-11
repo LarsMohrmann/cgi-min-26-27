@@ -66,6 +66,9 @@ public sealed class ShaderProgram : IDisposable
     public void SetVector3(string name, Vector3 value) =>
         GL.Uniform3(GetUniformLocation(name), value.X, value.Y, value.Z);
 
+    public void SetVector4(string name, Vector4 value) =>
+        GL.Uniform4(GetUniformLocation(name), value.X, value.Y, value.Z, value.W);
+
     public void SetFloat(string name, float value) =>
         GL.Uniform1(GetUniformLocation(name), value);
 
@@ -143,6 +146,9 @@ public sealed class ShaderProgram : IDisposable
     public void Dispose()
     {
         if (_handle == 0) return;
+        // A program that is still active is only marked for deletion. Unbind it, so that it is really
+        // deleted now (the renderer activates its program before every draw call anyway).
+        if (GL.GetInteger(GetPName.CurrentProgram) == _handle) GL.UseProgram(0);
         GL.DeleteProgram(_handle);
         _handle = 0;
     }

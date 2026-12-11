@@ -6,6 +6,7 @@ using Engine.Lighting;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
 using Engine.Scenes;
+using Engine.UI;
 using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
@@ -20,7 +21,7 @@ internal static class Program
         var windowSettings = new NativeWindowSettings
         {
             ClientSize = new Vector2i(1280, 720),
-            Title = "OpenTK — image based lighting, bloom and FXAA",
+            Title = "OpenTK — text and UI",
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core
         };
@@ -41,7 +42,9 @@ internal static class Program
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
 // 1 = final image, 2-6 = color/normal/position/material/emission G-buffer, N = next environment, I = environment light on/off,
 // B = bloom on/off, M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
-// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Escape = quit.
+// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Tab = UI on/off, Escape = quit.
+// UI (lecture 12): a settings panel at the right edge, a title, the frame rate and the names of the
+// spheres, in canvas units: the layout stays the same at every resolution and aspect ratio.
 internal sealed class ExampleWindow : Application
 {
     private const float BloomIntensity = 0.06f;
@@ -85,6 +88,15 @@ internal sealed class ExampleWindow : Application
     // 0 = final image, 1 = color buffer, 2 = normal buffer, 3 = position buffer, 4 = material buffer
     private int _displayMode;
     private float _elapsedTime;
+
+    // UI: 1080 canvas units high, whatever the window size (see Canvas)
+    private readonly Canvas _canvas = new(1920, 1080);
+    private SpriteBatch? _spriteBatch;
+    private Font? _font;
+    private Ui? _ui;
+    private bool _showUi = true;
+    private float _framesPerSecond;
+    private readonly List<SceneNode> _sphereNodes = new();
 
     public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings)
         : base(gameSettings, windowSettings) { }
@@ -147,7 +159,7 @@ internal sealed class ExampleWindow : Application
             ("Sci-fi", scifi, 4.2f, -1.0f), ("Plastic", redPlastic, 1.2f, -3.5f)
         ];
         foreach ((string name, GBufferMaterial material, float x, float z) in spheres)
-            _scene.Add(new SceneNode(name, _sphere, material) { Position = new Vector3(x, 0.7f, z), Scale = new Vector3(0.7f) });
+            _sphereNodes.Add(_scene.Add(new SceneNode(name, _sphere, material) { Position = new Vector3(x, 0.7f, z), Scale = new Vector3(0.7f) }));
 
         // three colored point lights circle low above the floor
         Vector3[] lightColors = [new(1.0f, 0.35f, 0.15f), new(0.2f, 0.5f, 1.0f), new(0.4f, 1.0f, 0.4f)];
@@ -162,6 +174,24 @@ internal sealed class ExampleWindow : Application
             _bulbs.Add(_scene.Add(new SceneNode("Bulb", _sphere, bulbMaterial)
                 { Scale = new Vector3(0.08f), CastShadows = false, ReceiveShadows = false }));
         }
+
+        InitializeUi();
+    }
+
+    // The UI: a font (distance field atlas from a TrueType file) and two 9-slice graphics.
+    private void InitializeUi()
+    {
+        _spriteBatch = new SpriteBatch();
+        _font = Font.FromFile(Asset("fonts/Roboto-Regular.ttf"));
+        Texture panel = LoadTexture("ui_panel.png");
+        Texture button = LoadTexture("ui_button.png");
+        panel.SetClampToEdge();
+        button.SetClampToEdge();
+        _ui = new Ui(_font, new UiSkin
+        {
+            Panel = new NineSlice(panel, 16),       // 16 pixels: the rounded corners and the border
+            Button = new NineSlice(button, 12)
+        });
     }
 
     // The directional light comes from the sun of the panorama, so that the highlights fit the sky.
@@ -197,6 +227,7 @@ internal sealed class ExampleWindow : Application
     {
         _renderer!.Resize(width, height);
         _deferred!.Resize(width, height);
+        _canvas.Resize(width, height);
     }
 
     // Animation, scene update and visibility test change the state; Render only draws.
@@ -226,6 +257,7 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.H)) _shadowsEnabled = !_shadowsEnabled;
         if (KeyboardState.IsKeyDown(Keys.PageUp)) deferred.Exposure *= 1.0f + deltaTime;
         if (KeyboardState.IsKeyDown(Keys.PageDown)) deferred.Exposure /= 1.0f + deltaTime;
+        if (KeyboardState.IsKeyPressed(Keys.Tab)) _showUi = !_showUi;
 
         // right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster
         _mouseCamera!.Update(KeyboardState, MouseState, deltaTime);
@@ -256,15 +288,94 @@ internal sealed class ExampleWindow : Application
                 _visibleLights.Add(light);
         }
 
-        string[] modes = ["final image", "color", "normal", "position", "material", "emission"];
-        Title = $"Shadows, emission — {modes[_displayMode]} (1-6) — " +
-                $"{Environment.Name} (N) {(_environmentLight ? "on" : "off")} (I), " +
-                $"bloom {(deferred.BloomIntensity > 0 ? "on" : "off")} (B), " +
-                $"tone mapping {(deferred.ToneMapping ? deferred.ToneMappingOperator.ToString() : "off")} (M/T), " +
-                $"gamma {(deferred.GammaCorrection ? "on" : "off")} (G), " +
-                $"FXAA {(deferred.Fxaa ? "on" : "off")} (F), " +
-                $"shadows {(_shadowsEnabled ? "on" : "off")} (H), " +
-                $"exposure {deferred.Exposure:0.00} (Page up/down)";
+        // the UI is built in Update (it handles the mouse); Render only draws what was collected
+        if (deltaTime > 0) _framesPerSecond = MathHelper.Lerp(_framesPerSecond, 1.0f / deltaTime, 0.05f);
+        if (_showUi) UpdateUi(camera, frustum);
+    }
+
+    // Immediate mode UI: every frame the whole UI is described again. All rectangles are in canvas
+    // units (1080 high) and anchored at the edges of the canvas or of their panel.
+    private void UpdateUi(Camera camera, Frustum frustum)
+    {
+        Ui ui = _ui!;
+        DeferredRendering deferred = _deferred!;
+        var shadowed = new TextStyle { OutlineWidth = 0.12f, ShadowOffset = new Vector2(3, 4) };
+
+        ui.Begin(_canvas, MouseState, ClientSize);
+
+        // title at the top center, frame rate at the top left
+        ui.Label(UiRect.At(Anchor.Top, new Vector2(900, 80), new Vector2(0, 20)), "Text and UI",
+            TextAlign.Center, 64, style: shadowed);
+        ui.Label(UiRect.At(Anchor.TopLeft, new Vector2(400, 40), new Vector2(24, 20)),
+            $"{_framesPerSecond:0} fps, {_spriteBatch!.DrawCalls} UI draw calls", style: shadowed);
+
+        // the names of the spheres follow them: 3D position -> canvas position, text centered above
+        foreach (SceneNode sphere in _sphereNodes)
+        {
+            Vector3 top = sphere.Position + new Vector3(0, 0.95f, 0);
+            if (!frustum.SphereInFrustum(sphere.Position, 0.7f)) continue;
+            if (_canvas.WorldToCanvas(top, camera) is not Vector2 position) continue;
+            ui.Label(UiRect.AtPosition(position, new Vector2(300, 36), new Vector2(0.5f, 1.0f)), sphere.Name,
+                TextAlign.Center, 30, style: new TextStyle { OutlineWidth = 0.2f });
+        }
+
+        // the settings panel at the right edge; its rows are placed relative to the panel
+        const float rowHeight = 46, rowStep = 56, side = 22;
+        float y = 18;
+        ui.BeginPanel(UiRect.At(Anchor.TopRight, new Vector2(440, 710), new Vector2(24, 24)));
+        ui.Label(UiRect.Row(y, rowHeight, side), "Rendering", TextAlign.Center, 34);
+        y += rowStep + 6;
+
+        if (ui.Button(UiRect.Row(y, rowHeight, side), Environment.Name))
+        {
+            _currentEnvironment = (_currentEnvironment + 1) % _environments.Count;
+            ApplyEnvironment();
+        }
+        y += rowStep;
+        ui.Toggle(UiRect.Row(y, rowHeight, side), "Environment light", ref _environmentLight);
+        y += rowStep;
+
+        // properties cannot be passed with ref: copy, change, write back
+        float exposure = deferred.Exposure;
+        if (ui.Slider(UiRect.Row(y, rowHeight, side), "Exposure", ref exposure, 0.1f, 3.0f)) deferred.Exposure = exposure;
+        y += rowStep;
+        float bloom = deferred.BloomIntensity;
+        if (ui.Slider(UiRect.Row(y, rowHeight, side), "Bloom", ref bloom, 0.0f, 0.2f, "0.000")) deferred.BloomIntensity = bloom;
+        y += rowStep;
+
+        if (ui.Button(UiRect.Row(y, rowHeight, side), $"Tone mapping: {deferred.ToneMappingOperator}"))
+            deferred.ToneMappingOperator = (ToneMappingOperator)(((int)deferred.ToneMappingOperator + 1) % 3);
+        y += rowStep;
+        bool toneMapping = deferred.ToneMapping;
+        if (ui.Toggle(UiRect.Row(y, rowHeight, side), "Tone mapping", ref toneMapping)) deferred.ToneMapping = toneMapping;
+        y += rowStep;
+        bool gamma = deferred.GammaCorrection;
+        if (ui.Toggle(UiRect.Row(y, rowHeight, side), "Gamma correction", ref gamma)) deferred.GammaCorrection = gamma;
+        y += rowStep;
+        bool fxaa = deferred.Fxaa;
+        if (ui.Toggle(UiRect.Row(y, rowHeight, side), "FXAA", ref fxaa)) deferred.Fxaa = fxaa;
+        y += rowStep;
+        ui.Toggle(UiRect.Row(y, rowHeight, side), "Shadows", ref _shadowsEnabled);
+        y += rowStep;
+
+        // buttons with relative anchors: three per row, each takes a third of the width
+        string[] views = ["Final", "Color", "Normal", "Position", "Material", "Emission"];
+        for (int i = 0; i < views.Length; i++)
+        {
+            int column = i % 3;
+            float top = y + i / 3 * rowStep;
+            var rect = new UiRect(new Vector2(column / 3.0f, 0), new Vector2((column + 1) / 3.0f, 0),
+                new Vector2(column == 0 ? side : 4, top), new Vector2(column == 2 ? -side : -4, top + rowHeight));
+            if (ui.Button(rect, views[i])) _displayMode = i;
+        }
+        ui.EndPanel();
+
+        // a hint at the bottom center
+        ui.Label(UiRect.At(Anchor.Bottom, new Vector2(1400, 40), new Vector2(0, 20)),
+            "Right mouse button: look around   ·   WASD, Q/E: move   ·   Tab: hide UI",
+            TextAlign.Center, 24, new Vector4(1, 1, 1, 0.8f), shadowed);
+
+        ui.End();
     }
 
     protected override void Render()
@@ -321,10 +432,20 @@ internal sealed class ExampleWindow : Application
                 _deferred.ShowGBufferTexture(_deferred.GBuffer.EmissionTexture, camera);
                 break;
         }
+
+        // 6. UI on top of the finished image (after FXAA: not tone mapped, not blurred)
+        if (_showUi)
+        {
+            _spriteBatch!.Begin(_canvas);
+            _ui!.Draw(_spriteBatch);
+            _spriteBatch.End();
+        }
     }
 
     protected override void Shutdown()
     {
+        _spriteBatch?.Dispose();
+        _font?.Dispose();
         _shadows?.Dispose();
         foreach (EnvironmentSetup environment in _environments)
             environment.Map.Dispose();
