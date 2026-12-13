@@ -4,6 +4,36 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
+## lecture-12
+
+- New: text and UI in `Engine/UI/`, drawn after `DeferredRendering.EndFrame()`
+  (not tone mapped, not blurred by FXAA):
+  - `Canvas`: positions and sizes in canvas units instead of pixels. With the default
+    `MatchWidthOrHeight = 1` the canvas is always `ReferenceHeight` (1080) units high,
+    the width follows the aspect ratio. Call `canvas.Resize(width, height)` in
+    `FramebufferResized`. `WindowToCanvas` converts the mouse position,
+    `WorldToCanvas` a 3D position (e.g. for names above objects).
+  - `UiRect` and `Anchor`: position relative to the parent rectangle
+    (`AnchorMin`, `AnchorMax` relative, `OffsetMin`, `OffsetMax` in canvas units), with
+    the helpers `At`, `AtPosition`, `Relative`, `Fill` and `Row`.
+  - `SpriteBatch`: `Begin(canvas)`, `Draw`, `DrawRectangle`, `DrawNineSlice`,
+    `DrawText`, `End()`; quads with the same texture are drawn in one draw call
+    (`DrawCalls`).
+  - `Font.FromFile(path)`: a TrueType font as signed distance field atlas
+    (characters 32-255, with kerning), `MeasureText`; `TextStyle` for outline and
+    shadow. New package: StbTrueTypeSharp.
+  - `NineSlice`: stretchable frames with fixed corners.
+  - `Ui`: immediate mode UI with `BeginPanel`/`EndPanel`, `Label`, `Image`, `Button`,
+    `Toggle`, `Slider`; `Begin`/`End` in `Update`, `Draw(spriteBatch)` in `Render`.
+- New: `Texture.FromPixels`, `Texture.SetClampToEdge()`, `ShaderProgram.SetVector4`.
+- Fix: `ShaderProgram.Dispose()` unbinds the program first if it is still active.
+  Before, a shader compiled after `EnvironmentMap.FromHdrFile` could get the number of
+  a deleted program, and the first object of the geometry pass was missing.
+- Example: a settings panel (environment, exposure, bloom, tone mapping, gamma,
+  FXAA, shadows, G-buffer views), a title, the frame rate and the names of the
+  spheres; Tab hides the UI. New assets: `fonts/Roboto-Regular.ttf` (Apache 2.0),
+  `ui_panel.png`, `ui_button.png`.
+
 ## lecture-10
 
 - New: image based lighting. `EnvironmentMap.FromHdrFile(path)` loads an HDR panorama

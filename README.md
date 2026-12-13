@@ -81,6 +81,15 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   (cube map from six images), `ShaderSource`
   (where a shader comes from), `ShaderProgram` (GLSL compilation and uniforms) and
   `OpenGlRenderer` (OpenGL state, shader management and draw call).
+- `Engine/UI/` contains 2D drawing on top of the 3D image: `Canvas` (UI surface in
+  canvas units instead of pixels, like Unity's Canvas Scaler: by default always 1080
+  units high, the width follows the aspect ratio), `UiRect` and `Anchor` (position
+  relative to the parent with anchors and offsets, like Unity's RectTransform),
+  `SpriteBatch` (collects textured quads and draws them with few draw calls:
+  sprites, `NineSlice` graphics and text), `Font` (TrueType font loaded with
+  StbTrueTypeSharp into a signed distance field atlas; text stays sharp at every
+  size, `TextStyle` adds outline and shadow) and `Ui` (immediate mode UI: panels,
+  labels, buttons, toggles, sliders; built in `Update`, drawn in `Render`).
 - `Example/` is the executable OpenTK application and references `Engine`.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
@@ -218,4 +227,6 @@ requests, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-The code is licensed under the [MIT License](LICENSE).
+The code is licensed under the [MIT License](LICENSE). The font
+`Example/Assets/fonts/Roboto-Regular.ttf` is licensed under the Apache License 2.0
+(see `Example/Assets/fonts/NOTICE.txt`).
