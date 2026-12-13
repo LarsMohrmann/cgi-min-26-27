@@ -34,6 +34,30 @@ Changes that can break your own code are marked with **Breaking**.
   spheres; Tab hides the UI. New assets: `fonts/Roboto-Regular.ttf` (Apache 2.0),
   `ui_panel.png`, `ui_button.png`.
 
+## lecture-11
+
+- New: cascaded shadow mapping for the directional light. `CascadedShadowMap(splitDistances,
+  resolution)` holds one depth texture per cascade (layers of a texture array);
+  `Update(camera, lightDirection, aspectRatio)` in `Update` calculates the light view of every
+  cascade (bounding sphere around its part of the camera frustum, moved in steps of whole texels
+  against shimmering). Collect the casters per cascade with
+  `scene.CollectVisible(shadows.GetFrustum(i), ...)`, draw them in `Render` with
+  `DeferredRendering.DrawShadowMap(shadows, i, casters)` and pass the shadow map to
+  `DrawDirectionalLight(camera, shadows)`. Settings: `CasterDistance`, `SlopeBias`,
+  `NormalOffset`; soft edges with 3 x 3 PCF; casters in front of the light camera still cast
+  shadows (depth clamping).
+- New: `SceneNode.CastShadows` and `SceneNode.ReceiveShadows` (both `true` by default).
+- New: emission. `GBufferMaterial.EmissionColor`, `EmissionStrength` and `EmissionMap`; the G-buffer
+  has a fifth texture `GBuffer.EmissionTexture` (16-bit float), which `ToneMapToScreen()` adds to
+  the light buffer before the bloom.
+- New: `Frustum(viewProjection, includeNearPlane)`, `OpenGlRenderer.AspectRatio`.
+- **Breaking** (only for your own G-buffer shaders): the alpha of `gMaterial` now says whether the
+  surface receives shadows (use the uniform `uReceiveShadows`, set by the renderer), and the
+  shader has to write the emission to `layout(location = 4) out vec4 gEmission` (zero for none).
+- Example: three shadow cascades (H = shadows on / off), glowing bulbs at the point lights, glowing
+  lines on the sci-fi sphere (new asset `scifi_emission.png`), key 6 = emission texture of the
+  G-buffer.
+
 ## lecture-10
 
 - New: image based lighting. `EnvironmentMap.FromHdrFile(path)` loads an HDR panorama
