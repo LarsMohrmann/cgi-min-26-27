@@ -4,6 +4,16 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
+## Unreleased (branch `ai-tools`)
+
+- New: project `Engine.AI` (optional) with `Screenshot`, `SceneDump` and `AgentOptions`: an AI
+  agent or a script can save a frame as PNG and the scene as JSON, without a visible window
+  (`--screenshot`, `--dump`, `--view`, `--size`, `--frame`, `--no-ui`). New package in this
+  project: StbImageWriteSharp.
+- New: `Texture.Name` (set by `FromFile` and `FromColor`) and `Mesh.Name` for debug output.
+- Fix (example): the glowing bulbs were drawn one frame behind their lights, because they were
+  moved after `Scene.Update()`.
+
 ## lecture-12
 
 - New: text and UI in `Engine/UI/`, drawn after `DeferredRendering.EndFrame()`

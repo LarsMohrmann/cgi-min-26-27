@@ -1,4 +1,5 @@
 using Engine;
+using Engine.AI;
 using Engine.Deferred;
 using Engine.Geometry;
 using Engine.Geometry.Loaders;
@@ -16,18 +17,43 @@ namespace Example;
 
 internal static class Program
 {
-    private static void Main()
+    // Names for --view, in the order of the keys 1 to 6
+    private static readonly string[] Views = ["final", "color", "normal", "position", "material", "emission"];
+
+    private static int Main(string[] args)
     {
+        AgentOptions options;
+        try
+        {
+            options = AgentOptions.Parse(args, Views);
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            Console.Error.WriteLine(AgentOptions.Usage(Views));
+            return 2;
+        }
+
         var windowSettings = new NativeWindowSettings
         {
-            ClientSize = new Vector2i(1280, 720),
+            ClientSize = new Vector2i(options.Width, options.Height),
+            // a capture needs no visible window; without a border it can be larger than the monitor
+            StartVisible = !options.HasCapture,
+            WindowBorder = options.HasCapture ? WindowBorder.Hidden : WindowBorder.Resizable,
             Title = "OpenTK — text and UI",
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core
         };
 
-        using var window = new ExampleWindow(GameWindowSettings.Default, windowSettings);
+        using var window = new ExampleWindow(GameWindowSettings.Default, windowSettings, options);
+        if (options.HasCapture && window.FramebufferSize != windowSettings.ClientSize)
+        {
+            Console.Error.WriteLine($"The image size {options.Width}x{options.Height} is not possible here " +
+                                    $"(the window became {window.FramebufferSize.X}x{window.FramebufferSize.Y}).");
+            return 1;
+        }
         window.Run();
+        return 0;
     }
 }
 
@@ -45,6 +71,8 @@ internal static class Program
 // F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Tab = UI on/off, Escape = quit.
 // UI (lecture 12): a settings panel at the right edge, a title, the frame rate and the names of the
 // spheres, in canvas units: the layout stays the same at every resolution and aspect ratio.
+// Command line (see Engine.AI): --screenshot out.png --view normal --dump scene.json captures a frame
+// without a visible window, so that an AI agent can look at the scene.
 internal sealed class ExampleWindow : Application
 {
     private const float BloomIntensity = 0.06f;
@@ -98,8 +126,17 @@ internal sealed class ExampleWindow : Application
     private float _framesPerSecond;
     private readonly List<SceneNode> _sphereNodes = new();
 
-    public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings)
-        : base(gameSettings, windowSettings) { }
+    // what an AI agent wants to see (command line)
+    private readonly AgentOptions _options;
+    private int _frame;
+
+    public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings, AgentOptions options)
+        : base(gameSettings, windowSettings)
+    {
+        _options = options;
+        _displayMode = options.View;
+        _showUi = options.ShowUi;
+    }
 
     protected override void Initialize()
     {
@@ -124,9 +161,9 @@ internal sealed class ExampleWindow : Application
         ApplyEnvironment();
 
         // meshes
-        _floor = new Mesh(Primitives.CreatePlane(80.0f, 26.0f));
-        _sphere = new Mesh(Primitives.CreateSphere(1.0f, 48, 96));
-        _gun = new Mesh(ObjLoader.Load(Asset("steampunk_gun.obj")));
+        _floor = new Mesh(Primitives.CreatePlane(80.0f, 26.0f)) { Name = "plane" };
+        _sphere = new Mesh(Primitives.CreateSphere(1.0f, 48, 96)) { Name = "sphere" };
+        _gun = new Mesh(ObjLoader.Load(Asset("steampunk_gun.obj"))) { Name = "steampunk_gun.obj" };
 
         // materials with mask maps (red = metalness, green = ambient occlusion, alpha = smoothness)
         var stoneworks = new GBufferMaterial(LoadTexture("stoneworks_albedo.png"), LoadTexture("stoneworks_normal.png"))
@@ -233,6 +270,10 @@ internal sealed class ExampleWindow : Application
     // Animation, scene update and visibility test change the state; Render only draws.
     protected override void Update(float deltaTime)
     {
+        // everything is captured: the program ends by itself
+        _frame++;
+        if (_options.HasCapture && _frame > _options.Frame) Close();
+
         _elapsedTime += deltaTime;
         DeferredRendering deferred = _deferred!;
 
@@ -266,7 +307,15 @@ internal sealed class ExampleWindow : Application
         // the gun turns slowly
         _gunNode!.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, _elapsedTime * 0.3f);
 
-        // world matrices and visible nodes
+        // the point lights and their bulbs circle around the gun
+        for (int i = 0; i < _pointLights.Count; i++)
+        {
+            float angle = _elapsedTime * 0.5f + i * 2.0f * MathF.PI / _pointLights.Count;
+            _pointLights[i].Position = new Vector3(MathF.Cos(angle) * 3.2f, 0.5f, MathF.Sin(angle) * 3.2f);
+            _bulbs[i].Position = _pointLights[i].Position;
+        }
+
+        // world matrices and visible nodes; all nodes have to be moved before
         _scene.Update();
         Frustum frustum = _renderer!.GetFrustum(camera);
         _scene.CollectVisible(frustum, camera.Position, _renderList);
@@ -276,14 +325,10 @@ internal sealed class ExampleWindow : Application
         for (int i = 0; i < _shadows.CascadeCount; i++)
             _scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
 
-        // the point lights circle around the gun
+        // only the lights whose volume is in view
         _visibleLights.Clear();
-        for (int i = 0; i < _pointLights.Count; i++)
+        foreach (PointLight light in _pointLights)
         {
-            float angle = _elapsedTime * 0.5f + i * 2.0f * MathF.PI / _pointLights.Count;
-            PointLight light = _pointLights[i];
-            light.Position = new Vector3(MathF.Cos(angle) * 3.2f, 0.5f, MathF.Sin(angle) * 3.2f);
-            _bulbs[i].Position = light.Position;
             if (frustum.SphereInFrustum(light.Position, light.Radius))
                 _visibleLights.Add(light);
         }
@@ -439,6 +484,35 @@ internal sealed class ExampleWindow : Application
             _spriteBatch!.Begin(_canvas);
             _ui!.Draw(_spriteBatch);
             _spriteBatch.End();
+        }
+
+        if (_options.HasCapture && _frame == _options.Frame) Capture(camera);
+    }
+
+    // Saves the finished image and the scene description for an AI agent.
+    private void Capture(Camera camera)
+    {
+        if (_options.ScreenshotPath is not null)
+            Screenshot.SavePng(_options.ScreenshotPath, FramebufferSize.X, FramebufferSize.Y);
+        if (_options.DumpPath is null) return;
+
+        string json = new SceneDump
+        {
+            Scene = _scene,
+            Camera = camera,
+            RenderList = _renderList,
+            Width = FramebufferSize.X,
+            Height = FramebufferSize.Y,
+            Environment = Environment.Name,
+            DirectionalLight = _renderer!.DirectionalLight,
+            PointLights = _pointLights,
+            Rendering = _deferred
+        }.ToJson();
+        if (_options.DumpPath == "-") Console.WriteLine(json);
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_options.DumpPath))!);
+            File.WriteAllText(_options.DumpPath, json);
         }
     }
 

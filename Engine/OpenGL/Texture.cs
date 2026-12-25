@@ -12,6 +12,9 @@ public sealed class Texture : IDisposable
     public int Width { get; }
     public int Height { get; }
 
+    // Where the texture comes from (file name or color), for debug output; may be null.
+    public string? Name { get; set; }
+
     internal int Handle
     {
         get
@@ -67,7 +70,7 @@ public sealed class Texture : IDisposable
         StbImage.stbi_set_flip_vertically_on_load(1);
         using FileStream stream = File.OpenRead(path);
         ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
-        return new Texture(image.Width, image.Height, image.Data);
+        return new Texture(image.Width, image.Height, image.Data) { Name = Path.GetFileName(path) };
     }
 
     // Loads an HDR image (Radiance .hdr, e.g. an environment panorama) with floating point values:
@@ -147,7 +150,7 @@ public sealed class Texture : IDisposable
     // that needs a texture, or a flat normal map: FromColor(128, 128, 255).
     public static Texture FromColor(byte red, byte green, byte blue, byte alpha = 255)
     {
-        return new Texture(1, 1, [red, green, blue, alpha]);
+        return new Texture(1, 1, [red, green, blue, alpha]) { Name = $"color({red}, {green}, {blue}, {alpha})" };
     }
 
     public void Dispose()

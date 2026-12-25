@@ -15,6 +15,9 @@ public sealed class Mesh : IDisposable
     internal int VertexArray => _vertexArray;
     public int IndexCount { get; }
 
+    // Name for debug output, e.g. the file name; may be null.
+    public string? Name { get; set; }
+
     // Radius of a sphere around the local origin that contains the whole mesh (see MeshData).
     public float BoundingRadius { get; }
 

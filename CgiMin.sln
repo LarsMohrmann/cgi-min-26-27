@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Engine", "Engine\Engine.csp
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Example", "Example\Example.csproj", "{C45D1C15-68B1-4746-8DE3-F6EC5575F909}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Engine.AI", "Engine.AI\Engine.AI.csproj", "{94E604AB-F542-4270-B7DF-04C96956DFF8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,5 +22,9 @@ Global
 		{C45D1C15-68B1-4746-8DE3-F6EC5575F909}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C45D1C15-68B1-4746-8DE3-F6EC5575F909}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C45D1C15-68B1-4746-8DE3-F6EC5575F909}.Release|Any CPU.Build.0 = Release|Any CPU
+		{94E604AB-F542-4270-B7DF-04C96956DFF8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{94E604AB-F542-4270-B7DF-04C96956DFF8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{94E604AB-F542-4270-B7DF-04C96956DFF8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{94E604AB-F542-4270-B7DF-04C96956DFF8}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

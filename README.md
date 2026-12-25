@@ -90,10 +90,15 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   StbTrueTypeSharp into a signed distance field atlas; text stays sharp at every
   size, `TextStyle` adds outline and shadow) and `Ui` (immediate mode UI: panels,
   labels, buttons, toggles, sliders; built in `Update`, drawn in `Render`).
-- `Example/` is the executable OpenTK application and references `Engine`.
+- `Engine.AI/` (optional, the engine does not need it) lets an AI agent or a script look
+  at a program: `Screenshot` saves the image as PNG, `SceneDump` describes the scene as
+  JSON (nodes, materials, lights, camera and the pixel at which every node is),
+  `AgentOptions` reads the command line options for both (see "Looking at the scene
+  without a window").
+- `Example/` is the executable OpenTK application and references `Engine` and `Engine.AI`.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
-- `CgiMin.sln` loads both projects together.
+- `CgiMin.sln` loads all projects together.
 
 The example shows image based lighting, bloom and FXAA: a steampunk gun and five
 spheres (gold, rusted metal, chrome, sci-fi panels, red plastic) on a stone floor. The
@@ -184,6 +189,22 @@ In Visual Studio Code, open the **repository folder** and confirm that you trust
 it. `Ctrl+Shift+B` builds both projects; `F5` with the configuration
 "Example (OpenTK)" starts the example. `Engine` is a library and is not run on
 its own.
+
+## Looking at the scene without a window
+
+For AI agents, scripts and tests the example can capture a frame without a visible window:
+
+```
+dotnet run --project Example -- --screenshot out.png --dump scene.json
+dotnet run --project Example -- --screenshot normals.png --view normal --no-ui
+```
+
+`--view` is `final`, `color`, `normal`, `position`, `material` or `emission`, `--size
+1920x1080` sets the image size, `--frame 10` captures a later frame and `--dump -` writes the
+JSON to the console. In the dump, `screen` is the pixel of the screenshot at which the center
+of a node is; `inFrustum` means that the node is in the view, but it can still be hidden
+behind another one. The animation runs in real time, so two captures are not exactly
+the same.
 
 ## Your own project
 
