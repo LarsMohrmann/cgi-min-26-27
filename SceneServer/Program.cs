@@ -14,6 +14,8 @@ internal static class Program
         Builds and changes 3D scenes for a small OpenGL engine. A scene is a JSON file; every change is checked and saved.
         Work in a loop: open_scene, change something (set_scene, set_material, set_node), then look at it with screenshot.
         Do not assume that a change looks right: check it in the image, also from other camera positions.
+        Objects can move (spin, move) and take part in the physics (body): check that with simulate and with
+        screenshot at a later time.
         dump_scene tells which pixel of the screenshot belongs to which node. list_assets shows the usable files,
         get_format all properties. Units are meters, y is up, the ground is usually at y = 0.
         """;

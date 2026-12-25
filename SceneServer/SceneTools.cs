@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using Engine.AI;
 using ModelContextProtocol;
@@ -52,7 +54,7 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
     [McpServerTool(Name = "get_scene", ReadOnly = true), Description("The current content of the open scene file.")]
     public Task<string> GetScene() => Run(() => Task.FromResult(Load().ToText()));
 
-    [McpServerTool(Name = "set_scene"), Description("Changes environment, camera, rendering, directionalLight, pointLights or meshes. " + PatchHelp + "Lists like pointLights are replaced completely.")]
+    [McpServerTool(Name = "set_scene"), Description("Changes environment, camera, rendering, directionalLight, pointLights, gravity or meshes. " + PatchHelp + "Lists like pointLights are replaced completely.")]
     public Task<string> SetScene([Description("e.g. { \"environment\": \"sky.hdr\", \"camera\": { \"position\": [0, 2, 6] } }")] JsonObject changes) => Edit(scene =>
     {
         foreach (string list in new[] { "nodes", "materials" })
@@ -72,7 +74,7 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         return new JsonObject { [name] = material.DeepClone() };
     });
 
-    [McpServerTool(Name = "set_node"), Description("Creates an object of the scene or changes an existing one. " + PatchHelp + "The material has to exist.")]
+    [McpServerTool(Name = "set_node"), Description("Creates an object of the scene or changes an existing one: mesh, material, position, rotationDegrees, scale, spin, move, light, body (physics). " + PatchHelp + "The material has to exist.")]
     public Task<string> SetNode(
         [Description("Unique name of the node")] string name,
         [Description("e.g. { \"mesh\": \"sphere\", \"material\": \"gold\", \"position\": [0, 1, 0] }")] JsonObject changes,
@@ -113,24 +115,44 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         [Description("final (default), or a debug view: color, normal, position, material (red = metalness, green = roughness, blue = occlusion), emission")] string view = "final",
         [Description("Width in pixels, 64 to 2048")] int width = 1280,
         [Description("Height in pixels, 64 to 2048")] int height = 720,
+        [Description("The moment in seconds after the start, 0 to 120: spin, move and the physics have run until then")] double time = 0,
         [Description("[x, y, z], default: the camera of the scene")] float[]? cameraPosition = null,
         [Description("[x, y, z] the camera looks at, default: the camera of the scene")] float[]? cameraTarget = null) => Run(async () =>
     {
         int index = Array.IndexOf(SceneRenderer.Views, view);
         if (index < 0) throw new ArgumentException($"Unknown view '{view}'. Possible: {string.Join(", ", SceneRenderer.Views)}.");
         CheckSize(width, height);
+        CheckTime(time);
         SceneFile scene = Load();
         (Vector3? position, Vector3? target) = CameraFor(scene, cameraPosition, cameraTarget);
-        return ImageContentBlock.FromBytes(await renderThread.Screenshot(scene, width, height, index, position, target), "image/jpeg");
+        return ImageContentBlock.FromBytes(await renderThread.Screenshot(scene, width, height, index, time, position, target), "image/jpeg");
     });
 
     [McpServerTool(Name = "dump_scene", ReadOnly = true), Description("Describes the drawn scene as JSON: world positions, sizes, whether a node is in the view (inFrustum, it can still be hidden) and its pixel in a screenshot of the same size and camera (screen).")]
-    public Task<string> DumpScene(int width = 1280, int height = 720, float[]? cameraPosition = null, float[]? cameraTarget = null) => Run(async () =>
+    public Task<string> DumpScene(int width = 1280, int height = 720, double time = 0, float[]? cameraPosition = null, float[]? cameraTarget = null) => Run(async () =>
     {
         CheckSize(width, height);
+        CheckTime(time);
         SceneFile scene = Load();
         (Vector3? position, Vector3? target) = CameraFor(scene, cameraPosition, cameraTarget);
-        return await renderThread.Dump(scene, width, height, position, target);
+        return await renderThread.Dump(scene, width, height, time, position, target);
+    });
+
+    [McpServerTool(Name = "simulate", ReadOnly = true), Description("Runs spin, move and the physics from the start and returns the world position of every moving node over time. Use it to check whether something falls, rolls and stops as planned. The scene file does not change.")]
+    public Task<string> Simulate(
+        [Description("How long, up to 120")] double seconds = 5,
+        [Description("Seconds between two positions; at most 100 positions")] double interval = 0.5) => Run(async () =>
+    {
+        CheckTime(seconds);
+        if (!(interval > 0) || seconds / interval > 100) throw new ArgumentException("interval has to be greater than 0 and at least seconds / 100.");
+        double[] times = Enumerable.Range(0, (int)Math.Floor(seconds / interval + 1e-6) + 1).Select(i => Math.Round(i * interval, 4)).ToArray();
+        Dictionary<string, List<Vector3>> positions = await renderThread.Simulate(Load(), times);
+
+        var text = new StringBuilder("time in s: " + string.Join("  ", times.Select(t => t.ToString(CultureInfo.InvariantCulture))) + "\n");
+        foreach ((string name, List<Vector3> path) in positions.Where(p => p.Value.Exists(v => Vector3.Distance(v, p.Value[0]) > 0.001f)))
+            text.Append(CultureInfo.InvariantCulture, $"{name}: {string.Join("  ", path.Select(v => FormattableString.Invariant($"[{v.X:0.##}, {v.Y:0.##}, {v.Z:0.##}]")))}\n");
+        text.Append("not moved: " + string.Join(", ", positions.Where(p => p.Value.TrueForAll(v => Vector3.Distance(v, p.Value[0]) <= 0.001f)).Select(p => p.Key)));
+        return text.ToString();
     });
 
     // ----- helpers ------------------------------------------------------------------------------------
@@ -210,6 +232,11 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
     private static void CheckSize(int width, int height)
     {
         if (width is < 64 or > 2048 || height is < 64 or > 2048) throw new ArgumentException("Width and height have to be from 64 to 2048.");
+    }
+
+    private static void CheckTime(double seconds)
+    {
+        if (!(seconds >= 0 && seconds <= 120)) throw new ArgumentException("The time has to be from 0 to 120 seconds.");
     }
 
     private static (Vector3?, Vector3?) CameraFor(SceneFile scene, float[]? position, float[]? target)

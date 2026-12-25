@@ -144,6 +144,13 @@
       },
       "description": "Materials by name."
     },
+    "gravity": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "For nodes with a body, in m/s². Default: [0, -9.81, 0]"
+    },
     "nodes": {
       "type": ["array", "null"],
       "items": {
@@ -178,6 +185,78 @@
           },
           "castShadows": { "type": ["boolean", "null"], "description": "Default: true" },
           "receiveShadows": { "type": ["boolean", "null"], "description": "Default: true" },
+          "spin": {
+            "type": ["object", "null"],
+            "properties": {
+              "degreesPerSecond": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Rotation per second around the x, y and z axis of the node, in addition to rotationDegrees."
+              }
+            },
+            "required": ["degreesPerSecond"],
+            "additionalProperties": false,
+            "description": "Turns the node all the time."
+          },
+          "move": {
+            "type": ["object", "null"],
+            "properties": {
+              "points": {
+                "type": "array",
+                "description": "The points the node moves to one after the other in straight lines, starting at its position."
+              },
+              "speed": { "type": ["number", "null"], "description": "In meters per second. Default: 1" },
+              "mode": {
+                "enum": ["PingPong", "Loop", "Once", null],
+                "description": "PingPong = the same way back, Loop = from the last point straight to the start, Once = stops at the end. Default: PingPong"
+              }
+            },
+            "required": ["points"],
+            "additionalProperties": false,
+            "description": "Moves the node along a path."
+          },
+          "light": {
+            "type": ["object", "null"],
+            "properties": {
+              "color": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Color and brightness, may be greater than 1. Default: [10, 10, 10]"
+              },
+              "radius": { "type": ["number", "null"], "description": "Distance at which the light ends. Default: 4" }
+            },
+            "additionalProperties": false,
+            "description": "A point light at the origin of the node, it moves together with it."
+          },
+          "body": {
+            "type": ["object", "null"],
+            "properties": {
+              "type": {
+                "enum": ["Fixed", "Dynamic"],
+                "description": "Dynamic = falls and is pushed by others. Fixed = ground, walls and, together with spin or move, things like elevators."
+              },
+              "mass": { "type": ["number", "null"], "description": "Only for Dynamic: in kilograms. Default: 1" },
+              "friction": { "type": ["number", "null"], "description": "0 = ice, 1 = rubber. Default: 0.5" },
+              "bounciness": {
+                "type": ["number", "null"],
+                "description": "Part of the speed that is left after an impact, 0 to 1. The larger value of two objects counts. Default: 0"
+              },
+              "velocity": {
+                "type": "array",
+                "items": { "type": "number" },
+                "minItems": 3,
+                "maxItems": 3,
+                "description": "Only for Dynamic: speed at the start in m/s. Default: [0, 0, 0]"
+              }
+            },
+            "required": ["type"],
+            "additionalProperties": false,
+            "description": "Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; an .obj file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull)."
+          },
           "children": {
             "type": ["array", "null"],
             "items": { "$ref": "#/properties/nodes/items" },

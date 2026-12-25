@@ -25,21 +25,38 @@ internal sealed class RenderThread : IDisposable
 
     public void Stop() => _work.CompleteAdding();
 
-    // The scene as JPEG image; view is an index into SceneRenderer.Views.
-    public Task<byte[]> Screenshot(SceneFile file, int width, int height, int view, Vector3? cameraPosition, Vector3? cameraTarget) =>
+    // The scene as JPEG image, 'time' seconds after the start; view is an index into SceneRenderer.Views.
+    public Task<byte[]> Screenshot(SceneFile file, int width, int height, int view, double time, Vector3? cameraPosition, Vector3? cameraTarget) =>
         Invoke(() =>
         {
-            (BuiltScene scene, Camera camera) = Prepare(file, width, height, cameraPosition, cameraTarget);
+            (BuiltScene scene, Camera camera) = Prepare(file, width, height, time, cameraPosition, cameraTarget);
             _renderer!.Render(scene, camera, view);
             return Engine.AI.Screenshot.ToJpeg(width, height);
         });
 
     // The scene as JSON, with the same camera and size as a screenshot
-    public Task<string> Dump(SceneFile file, int width, int height, Vector3? cameraPosition, Vector3? cameraTarget) =>
+    public Task<string> Dump(SceneFile file, int width, int height, double time, Vector3? cameraPosition, Vector3? cameraTarget) =>
         Invoke(() =>
         {
-            (BuiltScene scene, Camera camera) = Prepare(file, width, height, cameraPosition, cameraTarget);
-            return _renderer!.Dump(scene, camera).ToJson();
+            (BuiltScene scene, Camera camera) = Prepare(file, width, height, time, cameraPosition, cameraTarget);
+            return _renderer!.Dump(scene, camera, time).ToJson();
+        });
+
+    // Runs the scene without drawing it: where is every node at the given times (in ascending order)?
+    public Task<Dictionary<string, List<Vector3>>> Simulate(SceneFile file, IReadOnlyList<double> times) =>
+        Invoke(() =>
+        {
+            CreateWindow(64, 64);       // loading meshes needs OpenGL
+            BuiltScene scene = _builder!.Build(file);
+            using var simulation = new SceneSimulation(scene);
+            var positions = scene.Nodes.ToDictionary(n => n.Value.Name, _ => new List<Vector3>());
+            foreach (double time in times)
+            {
+                simulation.Advance(time - simulation.Time);
+                scene.Update();
+                foreach (var (node, data) in scene.Nodes) positions[data.Name].Add(node.WorldPosition);
+            }
+            return positions;
         });
 
     private Task<T> Invoke<T>(Func<T> function)
@@ -53,23 +70,26 @@ internal sealed class RenderThread : IDisposable
         return result.Task;
     }
 
-    private (BuiltScene, Camera) Prepare(SceneFile file, int width, int height, Vector3? position, Vector3? target)
+    private void CreateWindow(int width, int height)
     {
-        if (_window is null)
+        if (_window is not null) return;
+        _window = new NativeWindow(new NativeWindowSettings
         {
-            _window = new NativeWindow(new NativeWindowSettings
-            {
-                ClientSize = new Vector2i(width, height),
-                StartVisible = false,
-                WindowBorder = WindowBorder.Hidden,     // can be larger than the monitor
-                APIVersion = new Version(3, 3),
-                Profile = ContextProfile.Core
-            });
-            _window.MakeCurrent();
-            _renderer = new SceneRenderer(width, height);
-            _builder = new SceneBuilder();
-        }
-        if (_window.ClientSize != new Vector2i(width, height))
+            ClientSize = new Vector2i(width, height),
+            StartVisible = false,
+            WindowBorder = WindowBorder.Hidden,     // can be larger than the monitor
+            APIVersion = new Version(3, 3),
+            Profile = ContextProfile.Core
+        });
+        _window.MakeCurrent();
+        _renderer = new SceneRenderer(width, height);
+        _builder = new SceneBuilder();
+    }
+
+    private (BuiltScene, Camera) Prepare(SceneFile file, int width, int height, double time, Vector3? position, Vector3? target)
+    {
+        CreateWindow(width, height);
+        if (_window!.ClientSize != new Vector2i(width, height))
         {
             _window.ClientSize = new Vector2i(width, height);
             _window.ProcessEvents(0);
@@ -79,6 +99,7 @@ internal sealed class RenderThread : IDisposable
         _renderer!.Resize(width, height);
 
         BuiltScene scene = _builder!.Build(file);
+        using (var simulation = new SceneSimulation(scene)) simulation.Advance(time);
         var camera = new Camera(Vector3.Zero, -Vector3.UnitZ);
         SceneBuilder.ApplyCamera(file.Data.Camera, camera);
         camera.LookAt(position ?? camera.Position, target ?? camera.Target);

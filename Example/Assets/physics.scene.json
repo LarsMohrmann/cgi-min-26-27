@@ -1,0 +1,44 @@
+{
+  "$schema": "scene.schema.json",
+  "environment": "venice_sunset_2k.hdr",
+  "camera": { "position": [0, 4, 11], "target": [0, 1.4, 0], "fieldOfViewDegrees": 50 },
+  "directionalLight": { "directionToLight": [0.5, 0.8, 0.5], "color": [2, 1.6, 1.2] },
+  "meshes": {
+    "ground": { "type": "Plane", "size": 40, "textureRepeat": 14 }
+  },
+  "materials": {
+    "stoneworks": { "colorTexture": "stoneworks_albedo.png", "normalMap": "stoneworks_normal.png", "maskMap": "stoneworks_mask.png", "occlusionStrength": 0 },
+    "wood": { "colorTexture": "wood_box.png", "roughness": 0.6 },
+    "rusted": { "file": "rusted.material.json" },
+    "gold": { "color": [1, 0.765, 0.333], "metalness": 1, "roughness": 0.2 },
+    "rubber": { "color": [0.75, 0.08, 0.08], "roughness": 0.4 },
+    "glow": { "color": [0.1, 0.1, 0.1], "emissionColor": [0.2, 0.6, 1], "emissionStrength": 6 }
+  },
+  "nodes": [
+    { "name": "Ground", "mesh": "ground", "material": "stoneworks", "castShadows": false, "body": { "type": "Fixed" } },
+
+    // a heavy ball rolls down the ramp and hits the tower
+    {
+      "name": "Ramp", "mesh": "cube", "material": "rusted",
+      "position": [-5, 1.2, 0], "rotationDegrees": [0, 0, -25], "scale": [5, 0.2, 2], "body": { "type": "Fixed" }
+    },
+    { "name": "Heavy ball", "mesh": "sphere", "material": "gold", "position": [-6.3, 2.6, 0], "scale": [0.5, 0.5, 0.5], "body": { "type": "Dynamic", "mass": 20 } },
+    { "name": "Box 1", "mesh": "cube", "material": "wood", "position": [0.5, 0.5, -0.55], "body": { "type": "Dynamic", "mass": 2 } },
+    { "name": "Box 2", "mesh": "cube", "material": "wood", "position": [0.5, 0.5, 0.55], "body": { "type": "Dynamic", "mass": 2 } },
+    { "name": "Box 3", "mesh": "cube", "material": "wood", "position": [0.5, 1.5, 0], "body": { "type": "Dynamic", "mass": 2 } },
+    { "name": "Box 4", "mesh": "cube", "material": "wood", "position": [0.5, 2.5, 0], "rotationDegrees": [0, 20, 0], "body": { "type": "Dynamic", "mass": 2 } },
+
+    // stops the ball: round objects have no rolling resistance and would roll on forever
+    { "name": "Wall", "mesh": "cube", "material": "rusted", "position": [6.5, 0.5, 0], "scale": [0.3, 1, 3], "body": { "type": "Fixed" } },
+
+    // an elevator with a passenger
+    {
+      "name": "Elevator", "mesh": "cube", "material": "glow",
+      "position": [3, 0.3, -3.5], "scale": [1.6, 0.2, 1.6], "castShadows": true, "light": { "color": [1, 3, 6], "radius": 3 },
+      "move": { "points": [[3, 2.5, -3.5]], "speed": 0.8 }, "body": { "type": "Fixed", "friction": 1 }
+    },
+    { "name": "Monkey", "mesh": "monkey-smooth.obj", "material": "rusted", "position": [3, 1.2, -3.5], "scale": [0.6, 0.6, 0.6], "body": { "type": "Dynamic" } },
+
+    { "name": "Bouncing ball", "mesh": "sphere", "material": "rubber", "position": [2, 4, 2.5], "scale": [0.3, 0.3, 0.3], "body": { "type": "Dynamic", "bounciness": 0.8 } }
+  ]
+}

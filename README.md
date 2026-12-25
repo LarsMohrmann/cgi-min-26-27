@@ -90,6 +90,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   StbTrueTypeSharp into a signed distance field atlas; text stays sharp at every
   size, `TextStyle` adds outline and shadow) and `Ui` (immediate mode UI: panels,
   labels, buttons, toggles, sliders; built in `Update`, drawn in `Render`).
+- `Engine.Physics/` (optional) contains `PhysicsWorld`: rigid body physics for scene nodes with
+  the library BepuPhysics 2 (see "Physics").
 - `Engine.AI/` (optional, the engine does not need it) lets an AI agent or a script look
   at a program: `Screenshot` saves the image as PNG, `SceneDump` describes the scene as
   JSON (nodes, materials, lights, camera and the pixel at which every node is),
@@ -217,10 +219,30 @@ The time does not run in real time here, but in fixed steps (`Application.Step`)
 command always leads to the same image on the same computer. Another graphics card or driver
 can calculate single pixels slightly differently.
 
+## Physics
+
+`Engine.Physics` also works without scene files. Add a reference to the project, then:
+
+```csharp
+_physics.AddFixed(floor, new Collider.Box(new Vector3(20, 1, 20)) { Offset = new Vector3(0, -0.5f, 0) });
+_physics.AddDynamic(ball, new Collider.Sphere(0.5f), mass: 2, bounciness: 0.6f);
+_physics.AddMoved(elevator, new Collider.Box(new Vector3(2, 0.2f, 2)));   // you move it, it pushes others
+
+protected override void FixedUpdate(float fixedDeltaTime)
+{
+    _physics.Step(fixedDeltaTime);
+    _physics.ApplyPoses();      // writes position and rotation into the dynamic nodes
+}
+```
+
+`_physics` is a `PhysicsWorld`; call `Dispose` at the end. The nodes must hang directly below the root
+of the scene. Collider sizes include the scale of the node. `Collider.ConvexHull` takes the points
+of any mesh, `Collider.Triangles` its exact triangles (only for objects that are not dynamic).
+
 ## Scenes as JSON files
 
 A scene can also be described in a file instead of in code; `Example/Assets/steampunk.scene.json`
-is the scene of the example (without the animation):
+is the scene of the example:
 
 ```json
 {
@@ -247,6 +269,11 @@ dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --screen
 - The first command opens a window. Save the scene file, a material file or an image, and the
   change appears immediately. If the file has an error, the last working scene stays and the
   message is shown.
+- Nodes can move: `"spin": { "degreesPerSecond": [0, 45, 0] }` turns a node, `"move": { "points":
+  [[0, 3, 0]], "speed": 1 }` moves it along a path, `"light": { "color": [5, 3, 1] }` attaches a
+  point light and `"body": { "type": "Dynamic", "mass": 2 }` hands it over to the physics.
+  `Example/Assets/physics.scene.json` shows all of them. In the viewer, R restarts, P pauses and
+  . moves the time by one step; `--time 3` captures the state after three seconds.
 - `--check` only checks the file, without graphics, and lists all problems.
 - All options of the section above work as well (`--screenshot`, `--dump`, `--view`, ...).
 - File names are relative to the folder of the scene file.
@@ -255,7 +282,7 @@ dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --screen
   there, write it again with `SceneViewer --schema Example/Assets/scene.schema.json`.
 
 In your own program: `new SceneBuilder().Build(SceneFile.Load(path))` gives you the `Scene`, the
-lights and the environment.
+lights and the environment, `new SceneSimulation(scene)` moves it (`Advance(deltaTime)`).
 
 ## Building scenes with an AI assistant
 
@@ -270,6 +297,7 @@ lights and the environment.
 | `remove_node`, `remove_material` | remove something |
 | `screenshot` | image of the scene, also as G-buffer view or from another camera position |
 | `dump_scene` | the drawn scene as JSON, with the pixel at which every node is |
+| `simulate` | where every moving node is over time (movement and physics) |
 
 Claude Code finds the server through the file `.mcp.json` in this folder and asks whether it may
 use it. Build the solution first:

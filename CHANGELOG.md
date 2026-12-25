@@ -10,8 +10,12 @@ Changes that can break your own code are marked with **Breaking**.
   agent or a script can save a frame as PNG and the scene as JSON, without a visible window
   (`--screenshot`, `--dump`, `--view`, `--size`, `--time`, `--no-ui`). New package in this
   project: StbImageWriteSharp.
+- New: project `Engine.Physics` (optional) with `PhysicsWorld` and `Collider`: rigid bodies for scene
+  nodes. New package in this project: BepuPhysics.
+- New: movement in scene files: `spin`, `move`, `light` and `body` (physics) of a node and `gravity`,
+  `SceneSimulation` in `Engine.AI`, example `physics.scene.json`.
 - New: program `SceneServer`, an MCP server with which AI assistants build scene files and look at
-  them (`open_scene`, `set_node`, `set_material`, `screenshot`, ...), and `.mcp.json` for Claude
+  them (`open_scene`, `set_node`, `set_material`, `screenshot`, `simulate`, ...), and `.mcp.json` for Claude
   Code. New packages in this project: ModelContextProtocol, Microsoft.Extensions.Hosting.
 - New: scenes and materials as JSON files. `SceneFile` (load, check, save, JSON schema) and
   `SceneBuilder` (makes a `Scene`, only loads changed files again) in `Engine.AI`, and the program

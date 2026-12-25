@@ -42,7 +42,7 @@ public sealed class SceneRenderer : IDisposable
         _renderer.DirectionalLight = scene.DirectionalLight;
         SceneBuilder.ApplyRendering(scene.File.Data.Rendering, _deferred);
 
-        scene.Scene.Update();
+        scene.Update();
         Frustum frustum = _renderer.GetFrustum(camera);
         scene.Scene.CollectVisible(frustum, camera.Position, _renderList);
 

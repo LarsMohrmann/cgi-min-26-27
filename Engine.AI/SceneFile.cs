@@ -151,7 +151,8 @@ public sealed class SceneFile
         foreach ((string name, MaterialData? material) in Data.Materials ?? [])
             CheckMaterial($"materials.{name}", name, material);
 
-        CheckNodes("nodes", Data.Nodes, new HashSet<string>());
+        if (Data.Gravity?.Length > 1000) _errors.Add("gravity: more than 1000 m/s² is not possible.");
+        CheckNodes("nodes", Data.Nodes, new HashSet<string>(), isChild: false);
     }
 
     private void CheckMaterial(string where, string name, MaterialData? material)
@@ -190,7 +191,7 @@ public sealed class SceneFile
         CheckFile($"{where}.emissionMap", material.EmissionMap, ".png", ".jpg", ".jpeg", ".tga", ".bmp");
     }
 
-    private void CheckNodes(string list, List<NodeData>? nodes, HashSet<string> names)
+    private void CheckNodes(string list, List<NodeData>? nodes, HashSet<string> names, bool isChild)
     {
         for (int i = 0; i < (nodes?.Count ?? 0); i++)
         {
@@ -210,9 +211,45 @@ public sealed class SceneFile
                 _errors.Add($"{where}: unknown material '{material}'{Names(Data.Materials?.Keys)}.");
             if (node.Scale is Vector3 s && (s.X == 0 || s.Y == 0 || s.Z == 0))
                 _errors.Add($"{where}: no value of scale may be 0.");
-            CheckNodes($"{list}[{i}].children", node.Children, names);
+            CheckBehavior(where, node, isChild);
+            CheckNodes($"{list}[{i}].children", node.Children, names, isChild: true);
         }
     }
+
+    private void CheckBehavior(string where, NodeData node, bool isChild)
+    {
+        CheckColor($"{where}.light.color", node.Light?.Color, 1e6f);
+        CheckRange($"{where}.light.radius", node.Light?.Radius, 0.001f, 1e6f);
+
+        if (node.Move is MoveData move)
+        {
+            CheckRange($"{where}.move.speed", move.Speed, 0.001f, 1000);
+            Vector3 start = node.Position ?? Vector3.Zero;
+            if (move.Points.TrueForAll(p => p == start)) _errors.Add($"{where}.move: points needs at least one point that is not the position of the node.");
+        }
+
+        if (node.Body is not BodyData body) return;
+        bool dynamic = body.Type == BodyTypeData.Dynamic;
+        CheckRange($"{where}.body.mass", body.Mass, 0.001f, 1e6f);
+        CheckRange($"{where}.body.friction", body.Friction, 0, 10);
+        CheckRange($"{where}.body.bounciness", body.Bounciness, 0, 1);
+        if (body.Velocity?.Length > 1000) _errors.Add($"{where}.body.velocity: more than 1000 m/s is not possible.");
+        if (node.Mesh is null) _errors.Add($"{where}: a body needs a mesh, its shape is taken from it.");
+        if (isChild) _errors.Add($"{where}: a child cannot have a body, only nodes directly in nodes.");
+        if (!dynamic && (body.Mass is not null || body.Velocity is not null))
+            _errors.Add($"{where}: mass and velocity are only possible for a Dynamic body.");
+        if (dynamic && (node.Spin is not null || node.Move is not null))
+            _errors.Add($"{where}: a Dynamic body is moved by the physics, spin and move are only possible for Fixed.");
+
+        MeshTypeData? type = MeshType(node.Mesh);
+        if (dynamic && type == MeshTypeData.Plane) _errors.Add($"{where}: a plane can only be Fixed, use a flat cube.");
+        if (type == MeshTypeData.Sphere && node.Scale is Vector3 s && (MathF.Abs(s.X) != MathF.Abs(s.Y) || MathF.Abs(s.X) != MathF.Abs(s.Z)))
+            _errors.Add($"{where}: the physics knows only round spheres, all three values of scale have to be the same.");
+    }
+
+    // null for an .obj file
+    internal MeshTypeData? MeshType(string? mesh) => mesh is null ? null
+        : Data.Meshes?.GetValueOrDefault(mesh)?.Type ?? (IsBuiltIn(mesh) ? Enum.Parse<MeshTypeData>(mesh, ignoreCase: true) : null);
 
     internal static bool IsBuiltIn(string mesh) => mesh is "cube" or "sphere" or "plane";
 

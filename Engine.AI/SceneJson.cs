@@ -86,6 +86,8 @@ internal static class SceneJson
             message = "The file is empty.";
         else if (Regex.Match(message, @"^Duplicate property '(.+?)'") is { Success: true } twice)
             message = $"The property '{twice.Groups[1].Value}' is there twice.";
+        else if (message.Contains("allow setting null values"))
+            message = "Must not be null.";
         else if (Regex.Match(message, @"missing required properties including: (.+)$") is { Success: true } missing)
             message = $"Missing: {missing.Groups[1].Value}";
         else if (Regex.Match(message, @"could not be converted to (.+?)\.?$") is { Success: true } wrong)
@@ -103,8 +105,8 @@ internal static class SceneJson
 
     private static string Expected(string typeName)
     {
-        foreach (Type type in new[] { typeof(ToneMappingData), typeof(MeshTypeData) })
-            if (typeName.Contains(type.FullName!)) return "one of: " + string.Join(", ", Enum.GetNames(type));
+        foreach (Type type in typeof(SceneData).Assembly.GetTypes())
+            if (type.IsEnum && typeName.Contains(type.FullName!)) return "one of: " + string.Join(", ", Enum.GetNames(type));
         if (typeName.Contains("System.Collections.Generic.List")) return "a list [ ... ]";
         if (typeName.Contains("System.Collections.Generic.Dictionary")) return "an object { \"name\": ... }";
         if (typeName.Contains("Single")) return "a number";

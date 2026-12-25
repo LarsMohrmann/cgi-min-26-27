@@ -27,6 +27,9 @@ public sealed class SceneData
     [Description("Materials by name.")]
     public Dictionary<string, MaterialData>? Materials { get; set; }
 
+    [Description("For nodes with a body, in m/s². Default: [0, -9.81, 0]")]
+    public Vector3? Gravity { get; set; }
+
     [Description("The objects of the scene.")]
     public List<NodeData>? Nodes { get; set; }
 }
@@ -130,6 +133,55 @@ public sealed record MaterialData
     public string? EmissionMap { get; set; }
 }
 
+public sealed record SpinData
+{
+    [Description("Rotation per second around the x, y and z axis of the node, in addition to rotationDegrees.")]
+    public required Vector3 DegreesPerSecond { get; set; }
+}
+
+public enum MoveModeData { PingPong, Loop, Once }
+
+public sealed record MoveData
+{
+    [Description("The points the node moves to one after the other in straight lines, starting at its position.")]
+    public required List<Vector3> Points { get; set; }
+
+    [Description("In meters per second. Default: 1")]
+    public float? Speed { get; set; }
+
+    [Description("PingPong = the same way back, Loop = from the last point straight to the start, Once = stops at the end. Default: PingPong")]
+    public MoveModeData? Mode { get; set; }
+}
+
+public sealed record NodeLightData
+{
+    [Description("Color and brightness, may be greater than 1. Default: [10, 10, 10]")]
+    public Vector3? Color { get; set; }
+
+    [Description("Distance at which the light ends. Default: 4")]
+    public float? Radius { get; set; }
+}
+
+public enum BodyTypeData { Fixed, Dynamic }
+
+public sealed record BodyData
+{
+    [Description("Dynamic = falls and is pushed by others. Fixed = ground, walls and, together with spin or move, things like elevators.")]
+    public required BodyTypeData Type { get; set; }
+
+    [Description("Only for Dynamic: in kilograms. Default: 1")]
+    public float? Mass { get; set; }
+
+    [Description("0 = ice, 1 = rubber. Default: 0.5")]
+    public float? Friction { get; set; }
+
+    [Description("Part of the speed that is left after an impact, 0 to 1. The larger value of two objects counts. Default: 0")]
+    public float? Bounciness { get; set; }
+
+    [Description("Only for Dynamic: speed at the start in m/s. Default: [0, 0, 0]")]
+    public Vector3? Velocity { get; set; }
+}
+
 public sealed record NodeData
 {
     [Description("Unique name of the object.")]
@@ -155,6 +207,18 @@ public sealed record NodeData
 
     [Description("Default: true")]
     public bool? ReceiveShadows { get; set; }
+
+    [Description("Turns the node all the time.")]
+    public SpinData? Spin { get; set; }
+
+    [Description("Moves the node along a path.")]
+    public MoveData? Move { get; set; }
+
+    [Description("A point light at the origin of the node, it moves together with it.")]
+    public NodeLightData? Light { get; set; }
+
+    [Description("Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; an .obj file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull).")]
+    public BodyData? Body { get; set; }
 
     [Description("Nodes that move together with this one.")]
     public List<NodeData>? Children { get; set; }

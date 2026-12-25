@@ -4,6 +4,7 @@ using Engine.Geometry.Loaders;
 using Engine.Lighting;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
+using Engine.Physics;
 using Engine.Scenes;
 using OpenTK.Mathematics;
 
@@ -18,6 +19,22 @@ public sealed class BuiltScene
     public required DirectionalLight DirectionalLight { get; init; }
     public required IReadOnlyList<PointLight> PointLights { get; init; }
     public required bool Shadows { get; init; }
+
+    // The nodes with their data from the file
+    public required IReadOnlyDictionary<SceneNode, NodeData> Nodes { get; init; }
+
+    // The shapes of all nodes that take part in the physics
+    public required IReadOnlyDictionary<SceneNode, Collider> Colliders { get; init; }
+
+    // The lights of nodes; they are also in PointLights.
+    public required IReadOnlyDictionary<SceneNode, PointLight> NodeLights { get; init; }
+
+    // Calculates the world matrices and moves the lights to their nodes. Call it after nodes were moved.
+    public void Update()
+    {
+        Scene.Update();
+        foreach ((SceneNode node, PointLight light) in NodeLights) light.Position = node.WorldPosition;
+    }
 }
 
 // Makes a Scene out of a scene file. All meshes, textures and environments are kept: building the scene
@@ -30,6 +47,9 @@ public sealed class SceneBuilder : IDisposable
     // key: what it was made from, e.g. file name and time of the last change
     private readonly Dictionary<string, IDisposable> _resources = new();
 
+    // the triangles of .obj files, for the physics
+    private readonly Dictionary<string, Vector3[]> _triangles = new();
+
     public BuiltScene Build(SceneFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -37,8 +57,8 @@ public sealed class SceneBuilder : IDisposable
 
         var materials = file.Materials.ToDictionary(m => m.Key, m => BuildMaterial(file, m.Value));
         var scene = new Scene();
-        foreach (NodeData node in data.Nodes ?? []) scene.Add(BuildNode(file, node, materials));
-        scene.Update();
+        var nodes = new Dictionary<SceneNode, NodeData>();
+        foreach (NodeData node in data.Nodes ?? []) scene.Add(BuildNode(file, node, materials, nodes));
 
         EnvironmentMap? environment = data.Environment is null ? null
             : FromFile(file.FullPath(data.Environment), path => EnvironmentMap.FromHdrFile(path));
@@ -52,7 +72,13 @@ public sealed class SceneBuilder : IDisposable
             AmbientColor = Vector3.Zero
         };
 
-        return new BuiltScene
+        Dictionary<SceneNode, PointLight> nodeLights = nodes.Where(n => n.Value.Light is not null).ToDictionary(n => n.Key, n => new PointLight
+        {
+            DiffuseColor = n.Value.Light!.Color ?? new Vector3(10),
+            Radius = n.Value.Light.Radius ?? 4
+        });
+
+        var built = new BuiltScene
         {
             File = file,
             Scene = scene,
@@ -63,9 +89,14 @@ public sealed class SceneBuilder : IDisposable
                 Position = light.Position,
                 DiffuseColor = light.Color ?? new Vector3(10),
                 Radius = light.Radius ?? 4
-            }).ToList(),
-            Shadows = (data.Rendering?.Shadows ?? true) && directionalLight.DiffuseColor != Vector3.Zero
+            }).Concat(nodeLights.Values).ToList(),
+            Shadows = (data.Rendering?.Shadows ?? true) && directionalLight.DiffuseColor != Vector3.Zero,
+            Nodes = nodes,
+            Colliders = nodes.Where(n => n.Value.Body is not null).ToDictionary(n => n.Key, n => BuildCollider(file, n.Value)),
+            NodeLights = nodeLights
         };
+        built.Update();
+        return built;
     }
 
     public static void ApplyCamera(CameraData? data, Camera camera)
@@ -83,7 +114,8 @@ public sealed class SceneBuilder : IDisposable
         if (rendering.ToneMapping) rendering.ToneMappingOperator = Enum.Parse<ToneMappingOperator>(toneMapping.ToString());
     }
 
-    private SceneNode BuildNode(SceneFile file, NodeData data, Dictionary<string, GBufferMaterial> materials)
+    private SceneNode BuildNode(SceneFile file, NodeData data, Dictionary<string, GBufferMaterial> materials,
+                                Dictionary<SceneNode, NodeData> nodes)
     {
         Vector3 radians = (data.RotationDegrees ?? Vector3.Zero) * (MathF.PI / 180.0f);
         var node = new SceneNode(data.Name)
@@ -96,7 +128,8 @@ public sealed class SceneBuilder : IDisposable
             CastShadows = data.CastShadows ?? true,
             ReceiveShadows = data.ReceiveShadows ?? true
         };
-        foreach (NodeData child in data.Children ?? []) node.AddChild(BuildNode(file, child, materials));
+        foreach (NodeData child in data.Children ?? []) node.AddChild(BuildNode(file, child, materials, nodes));
+        nodes.Add(node, data);
         return node;
     }
 
@@ -105,6 +138,38 @@ public sealed class SceneBuilder : IDisposable
         if (file.Data.Meshes?.GetValueOrDefault(name) is MeshData own) return Primitive(own, name);
         if (SceneFile.IsBuiltIn(name)) return Primitive(new MeshData { Type = Enum.Parse<MeshTypeData>(name, ignoreCase: true) }, name);
         return FromFile(file.FullPath(name), path => new Mesh(ObjLoader.Load(path)) { Name = name });
+    }
+
+    // The shape for the physics, in the size of the node
+    private Collider BuildCollider(SceneFile file, NodeData node)
+    {
+        Vector3 scale = node.Scale ?? Vector3.One;
+        Vector3 size = Vector3.ComponentMax(scale, -scale);     // absolute values
+        switch (file.MeshType(node.Mesh))
+        {
+            case MeshTypeData.Cube:
+                return new Collider.Box(size);
+            case MeshTypeData.Sphere:
+                return new Collider.Sphere(size.X);
+            case MeshTypeData.Plane:
+                // a thick box below the surface, so that fast objects do not fall through
+                float edge = file.Data.Meshes?.GetValueOrDefault(node.Mesh!)?.Size ?? 1;
+                return new Collider.Box(new Vector3(edge * size.X, 1, edge * size.Z)) { Offset = new Vector3(0, -0.5f, 0) };
+        }
+
+        string path = file.FullPath(node.Mesh!);
+        string key = $"{path} {File.GetLastWriteTimeUtc(path).Ticks}";
+        if (!_triangles.TryGetValue(key, out Vector3[]? points))
+        {
+            Geometry.MeshData mesh = ObjLoader.Load(path);
+            _triangles[key] = points = mesh.Indices.Select(i => mesh.Vertices[i].Position).ToArray();
+        }
+        Vector3[] scaled = points.Select(p => p * scale).ToArray();
+        if (node.Body!.Type == BodyTypeData.Dynamic) return new Collider.ConvexHull(scaled);
+        // mirrored by a negative scale: turn the triangles around, otherwise they would face inwards
+        if (scale.X * scale.Y * scale.Z < 0)
+            for (int i = 0; i < scaled.Length; i += 3) (scaled[i], scaled[i + 1]) = (scaled[i + 1], scaled[i]);
+        return new Collider.Triangles(scaled);
     }
 
     private Mesh Primitive(MeshData data, string name) => Get($"{name} {data}", () => new Mesh(data.Type switch
