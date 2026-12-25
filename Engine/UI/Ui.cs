@@ -64,6 +64,10 @@ public sealed class Ui
     public Font Font { get; set; }
     public UiSkin Skin { get; set; }
 
+    // Draws the UI as if there were no mouse (nothing is highlighted), e.g. for screenshots: even an
+    // invisible window knows where the mouse is.
+    public bool IgnoreMouse { get; set; }
+
     // Mouse position in canvas units.
     public Vector2 MousePosition => _mouse;
 
@@ -83,6 +87,11 @@ public sealed class Ui
         _mouseDown = mouse.IsButtonDown(MouseButton.Left);
         _mousePressed = mouse.IsButtonPressed(MouseButton.Left);
         _mouseReleased = mouse.IsButtonReleased(MouseButton.Left);
+        if (IgnoreMouse)
+        {
+            _mouse = new Vector2(float.NegativeInfinity);   // outside of every rectangle
+            _mouseDown = _mousePressed = _mouseReleased = false;
+        }
     }
 
     public void End()

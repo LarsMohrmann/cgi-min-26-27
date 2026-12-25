@@ -8,8 +8,12 @@ Changes that can break your own code are marked with **Breaking**.
 
 - New: project `Engine.AI` (optional) with `Screenshot`, `SceneDump` and `AgentOptions`: an AI
   agent or a script can save a frame as PNG and the scene as JSON, without a visible window
-  (`--screenshot`, `--dump`, `--view`, `--size`, `--frame`, `--no-ui`). New package in this
+  (`--screenshot`, `--dump`, `--view`, `--size`, `--time`, `--no-ui`). New package in this
   project: StbImageWriteSharp.
+- New: `Application.Paused`, `Step(count)`, `StepsRemaining` and `UnscaledDeltaTime`: stop the time
+  and move it forward in fixed steps, independent of the frame rate. Captures use this, so the
+  same command always leads to the same image. Example: P = pause, . = one step.
+- New: `Ui.IgnoreMouse` for screenshots.
 - New: `Texture.Name` (set by `FromFile` and `FromColor`) and `Mesh.Name` for debug output.
 - Fix (example): the glowing bulbs were drawn one frame behind their lights, because they were
   moved after `Scene.Update()`.

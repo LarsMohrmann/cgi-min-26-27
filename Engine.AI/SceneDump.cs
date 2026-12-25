@@ -31,6 +31,9 @@ public sealed class SceneDump
     public required int Width { get; init; }
     public required int Height { get; init; }
 
+    // The moment in seconds after the start
+    public double? Time { get; init; }
+
     public string? Environment { get; init; }
     public DirectionalLight? DirectionalLight { get; init; }
     public IReadOnlyList<PointLight> PointLights { get; init; } = [];
@@ -54,6 +57,7 @@ public sealed class SceneDump
             ["environment"] = Environment
         };
 
+        if (Time is double time) root["timeSeconds"] = Number((float)time);
         if (Rendering is not null)
             root["rendering"] = new JsonObject
             {

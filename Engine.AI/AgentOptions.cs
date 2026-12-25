@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Engine.AI;
 
 // Command line options with which an AI agent (or a script) looks at a program without using its window:
@@ -5,6 +7,8 @@ namespace Engine.AI;
 // If there is something to capture, the program runs without a visible window and ends by itself.
 public sealed class AgentOptions
 {
+    private const int MaxTime = 3600;
+
     public string? ScreenshotPath { get; private set; }
 
     // File for the scene as JSON; "-" writes it to the console.
@@ -13,8 +17,8 @@ public sealed class AgentOptions
     // Index into the view names passed to Parse.
     public int View { get; private set; }
 
-    // The frame that is captured (1 = the first one).
-    public int Frame { get; private set; } = 1;
+    // The moment that is captured, in seconds after the start (0 = the initial state).
+    public double Time { get; private set; }
 
     public int Width { get; private set; } = 1280;
     public int Height { get; private set; } = 720;
@@ -44,8 +48,13 @@ public sealed class AgentOptions
                     if (options.View < 0)
                         throw new ArgumentException($"Unknown view '{view}'. Allowed: {string.Join(", ", viewNames)}.");
                     break;
-                case "--frame":
-                    options.Frame = PositiveNumber(Value());
+                case "--time":
+                    string time = Value();
+                    // always with a decimal point, whatever the language of the computer is
+                    if (!double.TryParse(time, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
+                        || !(seconds >= 0 && seconds <= MaxTime))
+                        throw new ArgumentException($"--time: '{time}' is not a time from 0 to {MaxTime} seconds. Example: --time 2.5.");
+                    options.Time = seconds;
                     break;
                 case "--size":
                     string size = Value();
@@ -81,6 +90,6 @@ public sealed class AgentOptions
         Capture (no visible window, the program ends by itself):
           --screenshot FILE    save the image as PNG
           --dump FILE          save the scene as JSON ("-" = write it to the console)
-          --frame N            capture frame N (default 1)
+          --time SECONDS       capture this moment, e.g. 2.5 (default 0 = the initial state)
         """;
 }

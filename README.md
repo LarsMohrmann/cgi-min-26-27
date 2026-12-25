@@ -170,6 +170,11 @@ A program derives from `Engine.Application` and only overrides these methods:
 | `Render()` | once per frame, after `Update` | drawing only |
 | `Shutdown()` | once on exit | release GPU resources |
 
+`Paused = true` stops the time: `FixedUpdate` is not called and `Update` gets a `deltaTime` of 0.
+`Step(n)` then moves it forward by exactly `n` steps of `FixedDeltaTime`, one per frame. What has
+to work during a pause (e.g. the camera) uses `UnscaledDeltaTime`. In the example: P = pause,
+. = one step.
+
 `Render()` deliberately receives no time: everything that moves is calculated in
 `Update` or `FixedUpdate`, and `Render` only draws it. The OpenTK callbacks
 (`OnUpdateFrame`, `OnRenderFrame`, etc.) are sealed. If `FixedUpdate` would have
@@ -200,11 +205,14 @@ dotnet run --project Example -- --screenshot normals.png --view normal --no-ui
 ```
 
 `--view` is `final`, `color`, `normal`, `position`, `material` or `emission`, `--size
-1920x1080` sets the image size, `--frame 10` captures a later frame and `--dump -` writes the
-JSON to the console. In the dump, `screen` is the pixel of the screenshot at which the center
+1920x1080` sets the image size, `--time 2.5` captures the moment 2.5 seconds after the start
+and `--dump -` writes the JSON to the console. In the dump, `screen` is the pixel of the screenshot at which the center
 of a node is; `inFrustum` means that the node is in the view, but it can still be hidden
-behind another one. The animation runs in real time, so two captures are not exactly
-the same.
+behind another one.
+
+The time does not run in real time here, but in fixed steps (`Application.Step`): the same
+command always leads to the same image on the same computer. Another graphics card or driver
+can calculate single pixels slightly differently.
 
 ## Your own project
 

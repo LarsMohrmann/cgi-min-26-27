@@ -68,7 +68,8 @@ internal static class Program
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
 // 1 = final image, 2-6 = color/normal/position/material/emission G-buffer, N = next environment, I = environment light on/off,
 // B = bloom on/off, M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
-// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Tab = UI on/off, Escape = quit.
+// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Tab = UI on/off,
+// P = pause, . = one time step, Escape = quit.
 // UI (lecture 12): a settings panel at the right edge, a title, the frame rate and the names of the
 // spheres, in canvas units: the layout stays the same at every resolution and aspect ratio.
 // Command line (see Engine.AI): --screenshot out.png --view normal --dump scene.json captures a frame
@@ -128,7 +129,6 @@ internal sealed class ExampleWindow : Application
 
     // what an AI agent wants to see (command line)
     private readonly AgentOptions _options;
-    private int _frame;
 
     public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings, AgentOptions options)
         : base(gameSettings, windowSettings)
@@ -140,7 +140,11 @@ internal sealed class ExampleWindow : Application
 
     protected override void Initialize()
     {
-        VSync = VSyncMode.On;
+        // Capture: no waiting for the monitor, and the time is moved to the requested moment in fixed steps,
+        // so that the same command always leads to the same image.
+        VSync = _options.HasCapture ? VSyncMode.Off : VSyncMode.On;
+        if (_options.HasCapture) Step((int)Math.Round(_options.Time / FixedDeltaTime));
+
         _renderer = new OpenGlRenderer();
         _deferred = new DeferredRendering(_renderer, FramebufferSize.X, FramebufferSize.Y)
         {
@@ -228,7 +232,7 @@ internal sealed class ExampleWindow : Application
         {
             Panel = new NineSlice(panel, 16),       // 16 pixels: the rounded corners and the border
             Button = new NineSlice(button, 12)
-        });
+        }) { IgnoreMouse = _options.HasCapture };
     }
 
     // The directional light comes from the sun of the panorama, so that the highlights fit the sky.
@@ -270,10 +274,6 @@ internal sealed class ExampleWindow : Application
     // Animation, scene update and visibility test change the state; Render only draws.
     protected override void Update(float deltaTime)
     {
-        // everything is captured: the program ends by itself
-        _frame++;
-        if (_options.HasCapture && _frame > _options.Frame) Close();
-
         _elapsedTime += deltaTime;
         DeferredRendering deferred = _deferred!;
 
@@ -296,12 +296,15 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.G)) deferred.GammaCorrection = !deferred.GammaCorrection;
         if (KeyboardState.IsKeyPressed(Keys.F)) deferred.Fxaa = !deferred.Fxaa;
         if (KeyboardState.IsKeyPressed(Keys.H)) _shadowsEnabled = !_shadowsEnabled;
-        if (KeyboardState.IsKeyDown(Keys.PageUp)) deferred.Exposure *= 1.0f + deltaTime;
-        if (KeyboardState.IsKeyDown(Keys.PageDown)) deferred.Exposure /= 1.0f + deltaTime;
+        if (KeyboardState.IsKeyDown(Keys.PageUp)) deferred.Exposure *= 1.0f + UnscaledDeltaTime;
+        if (KeyboardState.IsKeyDown(Keys.PageDown)) deferred.Exposure /= 1.0f + UnscaledDeltaTime;
         if (KeyboardState.IsKeyPressed(Keys.Tab)) _showUi = !_showUi;
+        if (KeyboardState.IsKeyPressed(Keys.P)) Paused = !Paused;
+        if (KeyboardState.IsKeyPressed(Keys.Period)) Step();
 
         // right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster
-        _mouseCamera!.Update(KeyboardState, MouseState, deltaTime);
+        // (with the real time, so that it also works while the animation is paused)
+        _mouseCamera!.Update(KeyboardState, MouseState, UnscaledDeltaTime);
         Camera camera = _mouseCamera.Camera;
 
         // the gun turns slowly
@@ -334,7 +337,7 @@ internal sealed class ExampleWindow : Application
         }
 
         // the UI is built in Update (it handles the mouse); Render only draws what was collected
-        if (deltaTime > 0) _framesPerSecond = MathHelper.Lerp(_framesPerSecond, 1.0f / deltaTime, 0.05f);
+        if (UnscaledDeltaTime > 0) _framesPerSecond = MathHelper.Lerp(_framesPerSecond, 1.0f / UnscaledDeltaTime, 0.05f);
         if (_showUi) UpdateUi(camera, frustum);
     }
 
@@ -351,8 +354,9 @@ internal sealed class ExampleWindow : Application
         // title at the top center, frame rate at the top left
         ui.Label(UiRect.At(Anchor.Top, new Vector2(900, 80), new Vector2(0, 20)), "Text and UI",
             TextAlign.Center, 64, style: shadowed);
+        string status = Paused ? FormattableString.Invariant($"paused at {_elapsedTime:0.00} s") : $"{_framesPerSecond:0} fps";
         ui.Label(UiRect.At(Anchor.TopLeft, new Vector2(400, 40), new Vector2(24, 20)),
-            $"{_framesPerSecond:0} fps, {_spriteBatch!.DrawCalls} UI draw calls", style: shadowed);
+            $"{status}, {_spriteBatch!.DrawCalls} UI draw calls", style: shadowed);
 
         // the names of the spheres follow them: 3D position -> canvas position, text centered above
         foreach (SceneNode sphere in _sphereNodes)
@@ -486,7 +490,11 @@ internal sealed class ExampleWindow : Application
             _spriteBatch.End();
         }
 
-        if (_options.HasCapture && _frame == _options.Frame) Capture(camera);
+        if (_options.HasCapture && StepsRemaining == 0)
+        {
+            Capture(camera);
+            Close();
+        }
     }
 
     // Saves the finished image and the scene description for an AI agent.
@@ -503,6 +511,7 @@ internal sealed class ExampleWindow : Application
             RenderList = _renderList,
             Width = FramebufferSize.X,
             Height = FramebufferSize.Y,
+            Time = _elapsedTime,
             Environment = Environment.Name,
             DirectionalLight = _renderer!.DirectionalLight,
             PointLights = _pointLights,

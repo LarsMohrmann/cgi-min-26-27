@@ -13,6 +13,7 @@ public abstract class Application : GameWindow
 
     private double _fixedDeltaTime = 1.0 / 50.0;
     private double _fixedTimeAccumulator;
+    private bool _paused;
 
     protected Application(GameWindowSettings gameSettings, NativeWindowSettings windowSettings)
         : base(gameSettings, windowSettings) { }
@@ -24,6 +25,35 @@ public abstract class Application : GameWindow
         set => _fixedDeltaTime = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
     }
 
+    // Paused: the time stands still. FixedUpdate is not called and Update gets a deltaTime of 0 (like
+    // timeScale = 0 in Unity), so input, UI and drawing go on. Continuing discards the remaining steps.
+    public bool Paused
+    {
+        get => _paused;
+        set
+        {
+            _paused = value;
+            if (!value) StepsRemaining = 0;
+        }
+    }
+
+    // Steps requested with Step() that have not been executed yet.
+    public int StepsRemaining { get; private set; }
+
+    // The real time since the last frame in seconds, also while the time is paused. For everything that has
+    // to work during a pause, e.g. moving the camera.
+    public float UnscaledDeltaTime { get; private set; }
+
+    // Pauses and then moves the time forward by exactly 'count' steps of FixedDeltaTime, one per frame:
+    // FixedUpdate and Update are called once each. The result does not depend on the frame rate, so the
+    // same number of steps always leads to the same state (for debugging, tests and AI agents).
+    public void Step(int count = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        Paused = true;
+        StepsRemaining += count;
+    }
+
     // Called once after the OpenGL context has been created.
     protected virtual void Initialize() { }
 
@@ -33,7 +63,7 @@ public abstract class Application : GameWindow
     // Runs with a fixed time step, independent of the frame rate. For physics and simulation.
     protected virtual void FixedUpdate(float fixedDeltaTime) { }
 
-    // Runs once per frame. deltaTime is the time since the last frame in seconds.
+    // Runs once per frame. deltaTime is the time since the last frame in seconds (0 while paused).
     protected virtual void Update(float deltaTime) { }
 
     // Draws the current state. Does not change any state and therefore knows no time.
@@ -60,6 +90,20 @@ public abstract class Application : GameWindow
     protected sealed override void OnUpdateFrame(FrameEventArgs e)
     {
         base.OnUpdateFrame(e);
+        UnscaledDeltaTime = (float)e.Time;
+
+        if (Paused)
+        {
+            float stepTime = 0.0f;
+            if (StepsRemaining > 0)
+            {
+                StepsRemaining--;
+                stepTime = (float)_fixedDeltaTime;
+                FixedUpdate(stepTime);
+            }
+            Update(stepTime);
+            return;
+        }
 
         _fixedTimeAccumulator += e.Time;
         int steps = 0;
