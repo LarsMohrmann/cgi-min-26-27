@@ -1,0 +1,195 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": { "type": ["string", "null"], "description": "The schema of this file, for help in the editor." },
+    "environment": {
+      "type": ["string", "null"],
+      "description": "HDR panorama (.hdr) that lights the scene and is drawn as sky."
+    },
+    "camera": {
+      "type": ["object", "null"],
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Default: [0, 2, 6]"
+        },
+        "target": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "The point the camera looks at. Default: [0, 1, 0]"
+        },
+        "fieldOfViewDegrees": { "type": ["number", "null"], "description": "Vertical field of view, 1 to 179. Default: 55" }
+      },
+      "additionalProperties": false
+    },
+    "rendering": {
+      "type": ["object", "null"],
+      "properties": {
+        "exposure": { "type": ["number", "null"], "description": "Brightness factor. Default: 1" },
+        "bloomIntensity": { "type": ["number", "null"], "description": "Glow of bright areas, 0 = off. Default: 0.06" },
+        "toneMapping": { "enum": ["Off", "Reinhard", "Exposure", "Aces", null], "description": "Default: Aces" },
+        "shadows": { "type": ["boolean", "null"], "description": "Shadows of the directional light. Default: true" }
+      },
+      "additionalProperties": false
+    },
+    "directionalLight": {
+      "type": ["object", "null"],
+      "properties": {
+        "directionToLight": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Direction from the scene towards the light. Default: the brightest point (sun) of the environment"
+        },
+        "color": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Color and brightness, may be greater than 1. Default: [1, 1, 1]"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pointLights": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "properties": {
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "color": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Color and brightness, may be greater than 1. Default: [10, 10, 10]"
+          },
+          "radius": { "type": ["number", "null"], "description": "Distance at which the light ends. Default: 4" }
+        },
+        "required": ["position"],
+        "additionalProperties": false
+      }
+    },
+    "meshes": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": ["Cube", "Sphere", "Plane"],
+            "description": "Cube: edge length 1. Sphere: radius 1. Plane: horizontal, facing up. All around the origin."
+          },
+          "size": { "type": ["number", "null"], "description": "Only for Plane: edge length. Default: 1" },
+          "textureRepeat": {
+            "type": ["number", "null"],
+            "description": "Only for Plane: how often the texture is repeated. Default: 1"
+          }
+        },
+        "required": ["type"],
+        "additionalProperties": false
+      },
+      "description": "Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or an .obj file directly."
+    },
+    "materials": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": ["string", "null"],
+            "description": "The material is in its own file (*.material.json) with the same properties. Nothing else may be set here."
+          },
+          "color": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Plain color as in an image editor (sRGB), each value 0 to 1. Default: [0.8, 0.8, 0.8]"
+          },
+          "colorTexture": { "type": ["string", "null"], "description": "Color from an image file, instead of color." },
+          "normalMap": { "type": ["string", "null"], "description": "Normal map in tangent space." },
+          "metalness": { "type": ["number", "null"], "description": "0 = non-metal, 1 = metal. Default: 0" },
+          "roughness": { "type": ["number", "null"], "description": "0 = smooth like a mirror, 1 = rough. Default: 0.5" },
+          "maskMap": {
+            "type": ["string", "null"],
+            "description": "Unity mask map (red = metalness, green = ambient occlusion, alpha = smoothness), instead of metalness and roughness."
+          },
+          "occlusionStrength": {
+            "type": ["number", "null"],
+            "description": "Only with maskMap: strength of the ambient occlusion, 0 to 1. Default: 1"
+          },
+          "emissionColor": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Color of the light the surface emits itself. It glows, but does not light other objects."
+          },
+          "emissionStrength": {
+            "type": ["number", "null"],
+            "description": "Brightness factor of emissionColor, may be greater than 1. Default: 1"
+          },
+          "emissionMap": {
+            "type": ["string", "null"],
+            "description": "Image that says where the surface emits (white) and where not (black)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Materials by name."
+    },
+    "nodes": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Unique name of the object." },
+          "mesh": {
+            "type": ["string", "null"],
+            "description": "\"cube\", \"sphere\", \"plane\", an .obj file or a name from meshes. Without mesh the node only groups its children."
+          },
+          "material": { "type": ["string", "null"], "description": "A name from materials. Needed if there is a mesh." },
+          "position": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Relative to the parent, y is up. Default: [0, 0, 0]"
+          },
+          "rotationDegrees": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Rotation around x, y and z in degrees. Default: [0, 0, 0]"
+          },
+          "scale": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Default: [1, 1, 1]"
+          },
+          "castShadows": { "type": ["boolean", "null"], "description": "Default: true" },
+          "receiveShadows": { "type": ["boolean", "null"], "description": "Default: true" },
+          "children": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/properties/nodes/items" },
+            "description": "Nodes that move together with this one."
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "description": "The objects of the scene."
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

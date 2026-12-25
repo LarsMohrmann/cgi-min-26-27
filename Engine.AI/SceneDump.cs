@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Engine.Deferred;
 using Engine.Lighting;
@@ -18,9 +16,6 @@ namespace Engine.AI;
 // (origin top left) at which the center of a node is.
 public sealed class SceneDump
 {
-    // Writes umlauts and signs like + as they are instead of \uXXXX.
-    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     public required Scene Scene { get; init; }
     public required Camera Camera { get; init; }
 
@@ -38,6 +33,18 @@ public sealed class SceneDump
     public DirectionalLight? DirectionalLight { get; init; }
     public IReadOnlyList<PointLight> PointLights { get; init; } = [];
     public DeferredRendering? Rendering { get; init; }
+
+    // Writes the JSON into a file; "-" writes it to the console.
+    public void Write(string path)
+    {
+        if (path == "-")
+        {
+            Console.WriteLine(ToJson());
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, ToJson());
+    }
 
     public string ToJson()
     {
@@ -93,7 +100,7 @@ public sealed class SceneDump
             ["trianglesInFrustum"] = inFrustum.Sum(n => n.Mesh!.IndexCount / 3)
         };
 
-        return Format(root, "");
+        return SceneJson.Format(root);
     }
 
     private JsonObject Node(SceneNode node, Canvas pixels, HashSet<SceneNode> inFrustum)
@@ -132,7 +139,7 @@ public sealed class SceneDump
         if (material.IsTransparent) json["blendMode"] = material.BlendMode.ToString();
         if (material is not GBufferMaterial surface) return json;
 
-        json["color"] = Name(surface.ColorTexture);
+        json["colorTexture"] = Name(surface.ColorTexture);
         json["normalMap"] = Name(surface.NormalMap);
         // with a mask map, metalness and roughness come from the texture
         if (surface.MaskMap is not null)
@@ -168,18 +175,5 @@ public sealed class SceneDump
         if (size < 0.000001f) return JsonValue.Create(0);
         string text = value.ToString(size < 0.01f ? "G3" : "0.###", CultureInfo.InvariantCulture);
         return JsonValue.Create(double.Parse(text, CultureInfo.InvariantCulture));
-    }
-
-    // Indented JSON, but everything short (vectors, small objects) stays on one line.
-    private static string Format(JsonNode? node, string indent)
-    {
-        string line = node?.ToJsonString(Compact) ?? "null";
-        if (line.Length <= 100 || node is not (JsonObject or JsonArray)) return line;
-
-        string inner = indent + "  ";
-        if (node is JsonArray array)
-            return "[\n" + string.Join(",\n", array.Select(item => inner + Format(item, inner))) + "\n" + indent + "]";
-        return "{\n" + string.Join(",\n", node.AsObject().Select(property =>
-            inner + JsonSerializer.Serialize(property.Key, Compact) + ": " + Format(property.Value, inner))) + "\n" + indent + "}";
     }
 }

@@ -504,7 +504,7 @@ internal sealed class ExampleWindow : Application
             Screenshot.SavePng(_options.ScreenshotPath, FramebufferSize.X, FramebufferSize.Y);
         if (_options.DumpPath is null) return;
 
-        string json = new SceneDump
+        new SceneDump
         {
             Scene = _scene,
             Camera = camera,
@@ -516,13 +516,7 @@ internal sealed class ExampleWindow : Application
             DirectionalLight = _renderer!.DirectionalLight,
             PointLights = _pointLights,
             Rendering = _deferred
-        }.ToJson();
-        if (_options.DumpPath == "-") Console.WriteLine(json);
-        else
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_options.DumpPath))!);
-            File.WriteAllText(_options.DumpPath, json);
-        }
+        }.Write(_options.DumpPath);
     }
 
     protected override void Shutdown()

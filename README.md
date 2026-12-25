@@ -94,7 +94,9 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   at a program: `Screenshot` saves the image as PNG, `SceneDump` describes the scene as
   JSON (nodes, materials, lights, camera and the pixel at which every node is),
   `AgentOptions` reads the command line options for both (see "Looking at the scene
-  without a window").
+  without a window"). `SceneFile` reads, checks and writes scenes as JSON, `SceneBuilder`
+  makes a `Scene` out of them (see "Scenes as JSON files").
+- `SceneViewer/` (optional) shows a scene file and loads it again whenever it changes.
 - `Example/` is the executable OpenTK application and references `Engine` and `Engine.AI`.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
@@ -213,6 +215,46 @@ behind another one.
 The time does not run in real time here, but in fixed steps (`Application.Step`): the same
 command always leads to the same image on the same computer. Another graphics card or driver
 can calculate single pixels slightly differently.
+
+## Scenes as JSON files
+
+A scene can also be described in a file instead of in code; `Example/Assets/steampunk.scene.json`
+is the scene of the example (without the animation):
+
+```json
+{
+  "$schema": "scene.schema.json",
+  "environment": "venice_sunset_2k.hdr",
+  "directionalLight": { "color": [2, 1.6, 1.2] },
+  "materials": {
+    "gold": { "color": [1, 0.76, 0.33], "metalness": 1, "roughness": 0.2 },
+    "rusted": { "file": "rusted.material.json" }
+  },
+  "nodes": [
+    { "name": "Ball", "mesh": "sphere", "material": "gold", "position": [0, 1, 0] },
+    { "name": "Gun", "mesh": "steampunk_gun.obj", "material": "rusted", "rotationDegrees": [0, 45, 0] }
+  ]
+}
+```
+
+```
+dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json
+dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --check
+dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --screenshot out.png
+```
+
+- The first command opens a window. Save the scene file, a material file or an image, and the
+  change appears immediately. If the file has an error, the last working scene stays and the
+  message is shown.
+- `--check` only checks the file, without graphics, and lists all problems.
+- All options of the section above work as well (`--screenshot`, `--dump`, `--view`, ...).
+- File names are relative to the folder of the scene file.
+- `scene.schema.json` describes the format. Editors like VS Code use it for completion and
+  explanations. It is generated from the classes in `Engine.AI/SceneData.cs`; after a change
+  there, write it again with `SceneViewer --schema Example/Assets/scene.schema.json`.
+
+In your own program: `new SceneBuilder().Build(SceneFile.Load(path))` gives you the `Scene`, the
+lights and the environment.
 
 ## Your own project
 

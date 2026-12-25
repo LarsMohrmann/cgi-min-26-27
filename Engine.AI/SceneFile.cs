@@ -1,0 +1,215 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using OpenTK.Mathematics;
+
+namespace Engine.AI;
+
+// Everything that is wrong with a scene file, one entry per problem. Files are all files that were
+// looked at: a change of one of them can solve the problem.
+public sealed class SceneFileException(IReadOnlyList<string> errors, IReadOnlySet<string> files)
+    : Exception(string.Join(Environment.NewLine, errors))
+{
+    public IReadOnlyList<string> Errors { get; } = errors;
+    public IReadOnlySet<string> Files { get; } = files;
+}
+
+// Reads, checks and writes scene files. No OpenGL is needed, so a file can be checked quickly.
+// All file names in a scene are relative to the folder of the scene file.
+public sealed class SceneFile
+{
+    private readonly HashSet<string> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _errors = new();
+    private readonly string _folder;
+
+    private SceneFile(string path, SceneData? data)
+    {
+        Path = System.IO.Path.GetFullPath(path);
+        _folder = System.IO.Path.GetDirectoryName(Path)!;
+        _files.Add(Path);
+        Data = data ?? Read<SceneData>(Path) ?? new SceneData();
+        // a file that cannot be read would only lead to misleading follow-up errors
+        if (_errors.Count == 0) Check();
+        if (_errors.Count > 0) throw new SceneFileException(_errors, _files);
+    }
+
+    public string Path { get; }
+    public SceneData Data { get; }
+
+    // The materials by name; materials in their own file are already loaded.
+    public Dictionary<string, MaterialData> Materials { get; } = new();
+
+    // All files the scene consists of (scene, materials, textures, meshes, environment).
+    public IReadOnlySet<string> Files => _files;
+
+    // Throws a SceneFileException with all problems of the file.
+    public static SceneFile Load(string path) => new(path, null);
+
+    // Checks the data and only then writes it, so that a file never becomes broken.
+    // Comments in an existing file are lost.
+    public static SceneFile Save(string path, SceneData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var file = new SceneFile(path, data);
+        File.WriteAllText(file.Path, SceneJson.Format(JsonSerializer.SerializeToNode(data, SceneJson.Options)) + "\n");
+        return file;
+    }
+
+    // The JSON schema: editors like VS Code use it for completion and to mark errors while typing.
+    public static string Schema() => SceneJson.Format(SceneJson.Schema(typeof(SceneData))) + "\n";
+
+    public string FullPath(string file) => System.IO.Path.GetFullPath(System.IO.Path.Combine(_folder, file));
+
+    private T? Read<T>(string path) where T : class
+    {
+        string name = System.IO.Path.GetFileName(path);
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            if (JsonSerializer.Deserialize<T>(stream, SceneJson.Options) is T data) return data;
+            _errors.Add($"{name}: The file only contains null.");
+        }
+        catch (JsonException exception)
+        {
+            _errors.Add($"{name}, {SceneJson.Explain(exception)}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _errors.Add($"{name}: {exception.Message}");
+        }
+        return null;
+    }
+
+    // ----- rules the JSON format itself does not know ------------------------------------------------
+
+    private void Check()
+    {
+        CheckFile("environment", Data.Environment, ".hdr");
+
+        CameraData camera = Data.Camera ?? new CameraData();
+        CheckRange("camera.fieldOfViewDegrees", camera.FieldOfViewDegrees, 1, 179);
+        if ((camera.Position ?? SceneBuilder.DefaultCameraPosition) == (camera.Target ?? SceneBuilder.DefaultCameraTarget))
+            _errors.Add("camera: position and target are the same point.");
+
+        CheckRange("rendering.exposure", Data.Rendering?.Exposure, 0, 1000);
+        CheckRange("rendering.bloomIntensity", Data.Rendering?.BloomIntensity, 0, 1);
+
+        if (Data.DirectionalLight?.DirectionToLight == Vector3.Zero)
+            _errors.Add("directionalLight.directionToLight: must not be [0, 0, 0].");
+        CheckColor("directionalLight.color", Data.DirectionalLight?.Color, 1e6f);
+
+        for (int i = 0; i < (Data.PointLights?.Count ?? 0); i++)
+        {
+            string where = $"pointLights[{i}]";
+            if (Data.PointLights![i] is not PointLightData light) { _errors.Add($"{where}: must not be null."); continue; }
+            CheckColor($"{where}.color", light.Color, 1e6f);
+            CheckRange($"{where}.radius", light.Radius, 0.001f, 1e6f);
+        }
+
+        foreach ((string name, MeshData? mesh) in Data.Meshes ?? [])
+        {
+            string where = $"meshes.{name}";
+            if (mesh is null) { _errors.Add($"{where}: must not be null."); continue; }
+            if (IsBuiltIn(name)) _errors.Add($"{where}: this name is already used for a built-in mesh.");
+            if (mesh.Type != MeshTypeData.Plane && (mesh.Size ?? mesh.TextureRepeat) is not null)
+                _errors.Add($"{where}: size and textureRepeat are only possible for Plane, use the scale of the node.");
+            CheckRange($"{where}.size", mesh.Size, 0.001f, 1e6f);
+            CheckRange($"{where}.textureRepeat", mesh.TextureRepeat, 0.001f, 1e6f);
+        }
+
+        foreach ((string name, MaterialData? material) in Data.Materials ?? [])
+            CheckMaterial($"materials.{name}", name, material);
+
+        CheckNodes("nodes", Data.Nodes, new HashSet<string>());
+    }
+
+    private void CheckMaterial(string where, string name, MaterialData? material)
+    {
+        if (material is null) { _errors.Add($"{where}: must not be null."); return; }
+        if (material.File is not null)
+        {
+            if (material != new MaterialData { File = material.File })
+                _errors.Add($"{where}: with file, no other property is allowed. Change the values in {material.File}.");
+            if (!CheckFile($"{where}.file", material.File, ".json")) return;
+
+            where = material.File;
+            material = Read<MaterialData>(FullPath(material.File));
+            if (material is null) return;
+            if (material.File is not null) { _errors.Add($"{where}: a material file must not refer to another file."); return; }
+        }
+
+        Materials[name] = material;
+        CheckColor($"{where}.color", material.Color, 1);
+        if (material.Color is not null && material.ColorTexture is not null)
+            _errors.Add($"{where}: use either color or colorTexture, not both.");
+        if (material.MaskMap is not null && (material.Metalness ?? material.Roughness) is not null)
+            _errors.Add($"{where}: with maskMap, metalness and roughness come from the image; remove them or the maskMap.");
+        if (material.OcclusionStrength is not null && material.MaskMap is null)
+            _errors.Add($"{where}: occlusionStrength only has an effect together with maskMap.");
+        if ((material.EmissionMap is not null || material.EmissionStrength is not null) && material.EmissionColor is null)
+            _errors.Add($"{where}: emissionMap and emissionStrength only have an effect together with emissionColor.");
+        CheckRange($"{where}.metalness", material.Metalness, 0, 1);
+        CheckRange($"{where}.roughness", material.Roughness, 0, 1);
+        CheckRange($"{where}.occlusionStrength", material.OcclusionStrength, 0, 1);
+        CheckColor($"{where}.emissionColor", material.EmissionColor, 1e6f);
+        CheckRange($"{where}.emissionStrength", material.EmissionStrength, 0, 1e6f);
+        CheckFile($"{where}.colorTexture", material.ColorTexture, ".png", ".jpg", ".jpeg", ".tga", ".bmp");
+        CheckFile($"{where}.normalMap", material.NormalMap, ".png", ".jpg", ".jpeg", ".tga", ".bmp");
+        CheckFile($"{where}.maskMap", material.MaskMap, ".png", ".tga");      // needs an alpha channel
+        CheckFile($"{where}.emissionMap", material.EmissionMap, ".png", ".jpg", ".jpeg", ".tga", ".bmp");
+    }
+
+    private void CheckNodes(string list, List<NodeData>? nodes, HashSet<string> names)
+    {
+        for (int i = 0; i < (nodes?.Count ?? 0); i++)
+        {
+            if (nodes![i] is not NodeData node) { _errors.Add($"{list}[{i}]: must not be null."); continue; }
+            string where = $"{list}[{i}] ({node.Name})";
+            if (string.IsNullOrWhiteSpace(node.Name)) _errors.Add($"{where}: the name must not be empty.");
+            else if (!names.Add(node.Name)) _errors.Add($"{where}: there is already a node with this name.");
+
+            if (node.Mesh is null != node.Material is null)
+                _errors.Add($"{where}: mesh and material belong together, {(node.Mesh is null ? "mesh" : "material")} is missing.");
+            if (node.Mesh is string mesh && !IsBuiltIn(mesh) && Data.Meshes?.ContainsKey(mesh) != true)
+            {
+                if (mesh.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)) CheckFile($"{where}.mesh", mesh, ".obj");
+                else _errors.Add($"{where}: unknown mesh '{mesh}'. Possible: cube, sphere, plane, an .obj file{Names(Data.Meshes?.Keys)}.");
+            }
+            if (node.Material is string material && Data.Materials?.ContainsKey(material) != true)
+                _errors.Add($"{where}: unknown material '{material}'{Names(Data.Materials?.Keys)}.");
+            if (node.Scale is Vector3 s && (s.X == 0 || s.Y == 0 || s.Z == 0))
+                _errors.Add($"{where}: no value of scale may be 0.");
+            CheckNodes($"{list}[{i}].children", node.Children, names);
+        }
+    }
+
+    internal static bool IsBuiltIn(string mesh) => mesh is "cube" or "sphere" or "plane";
+
+    private static string Names(IEnumerable<string>? names) =>
+        names?.Any() == true ? $", defined in this file: {string.Join(", ", names)}" : "";
+
+    private bool CheckFile(string where, string? file, params string[] extensions)
+    {
+        if (file is null) return false;
+        if (!extensions.Contains(System.IO.Path.GetExtension(file).ToLowerInvariant()))
+        {
+            _errors.Add($"{where}: '{file}' is not a supported file. Possible: {string.Join(", ", extensions)}.");
+            return false;
+        }
+        _files.Add(FullPath(file));
+        if (File.Exists(FullPath(file))) return true;
+        _errors.Add($"{where}: the file '{file}' does not exist in {_folder}.");
+        return false;
+    }
+
+    private void CheckRange(string where, float? value, float min, float max)
+    {
+        if (value is float v && !(v >= min && v <= max))
+            _errors.Add(FormattableString.Invariant($"{where}: {v} is outside of {min} to {max}."));
+    }
+
+    private void CheckColor(string where, Vector3? color, float max)
+    {
+        if (color is Vector3 c && !(MathF.Min(c.X, MathF.Min(c.Y, c.Z)) >= 0 && MathF.Max(c.X, MathF.Max(c.Y, c.Z)) <= max))
+            _errors.Add(FormattableString.Invariant($"{where}: every value has to be from 0 to {max}."));
+    }
+}

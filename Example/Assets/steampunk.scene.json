@@ -1,0 +1,66 @@
+{
+  "$schema": "scene.schema.json",
+  "environment": "venice_sunset_2k.hdr",
+  "camera": { "position": [0, 1.8, 7], "target": [0, 1.6802878, 6.0071914], "fieldOfViewDegrees": 55 },
+  "rendering": { "exposure": 1, "bloomIntensity": 0.06, "toneMapping": "Aces" },
+  "directionalLight": { "directionToLight": [0.615, 0.65, 0.446], "color": [2, 1.6, 1.2] },
+  "pointLights": [
+    { "position": [3.2, 0.5, 0], "color": [12, 4.2, 1.8], "radius": 4 },
+    { "position": [-1.6, 0.5, 2.7712813], "color": [2.4, 6, 12], "radius": 4 },
+    { "position": [-1.6, 0.5, -2.7712813], "color": [4.8, 12, 4.8], "radius": 4 }
+  ],
+  "meshes": {
+    "floor": { "type": "Plane", "size": 80, "textureRepeat": 26 }
+  },
+  "materials": {
+    "stoneworks": {
+      "colorTexture": "stoneworks_albedo.png",
+      "normalMap": "stoneworks_normal.png",
+      "maskMap": "stoneworks_mask.png",
+      "occlusionStrength": 0
+    },
+    "gun": { "colorTexture": "gun_albedo.png", "normalMap": "gun_normal.png", "maskMap": "gun_mask.png" },
+    "rusted": { "file": "rusted.material.json" },
+    "scifi": {
+      "colorTexture": "scifi_albedo.png",
+      "normalMap": "scifi_normal.png",
+      "maskMap": "scifi_mask.png",
+      "occlusionStrength": 0,
+      "emissionColor": [0.2, 0.7, 1],
+      "emissionStrength": 12,
+      "emissionMap": "scifi_emission.png"
+    },
+    "gold": { "color": [1, 0.765, 0.333], "metalness": 1, "roughness": 0.2 },
+    "chrome": { "color": [0.902, 0.902, 0.922], "metalness": 1, "roughness": 0.03 },
+    "red plastic": { "color": [0.706, 0.078, 0.078], "roughness": 0.35 },
+    "orange bulb": { "color": [0.157, 0.157, 0.157], "emissionColor": [1, 0.35, 0.15], "emissionStrength": 15 },
+    "blue bulb": { "color": [0.157, 0.157, 0.157], "emissionColor": [0.2, 0.5, 1], "emissionStrength": 15 },
+    "green bulb": { "color": [0.157, 0.157, 0.157], "emissionColor": [0.4, 1, 0.4], "emissionStrength": 15 }
+  },
+  "nodes": [
+    { "name": "Floor", "mesh": "floor", "material": "stoneworks", "castShadows": false },
+    { "name": "Gun", "mesh": "steampunk_gun.obj", "material": "gun", "position": [0, 1.7, 0.8], "scale": [3, 3, 3] },
+    { "name": "Gold", "mesh": "sphere", "material": "gold", "position": [-4.2, 0.7, -1], "scale": [0.7, 0.7, 0.7] },
+    { "name": "Rusted", "mesh": "sphere", "material": "rusted", "position": [-2.4, 0.7, 0.6], "scale": [0.7, 0.7, 0.7] },
+    { "name": "Chrome", "mesh": "sphere", "material": "chrome", "position": [2.4, 0.7, 0.6], "scale": [0.7, 0.7, 0.7] },
+    { "name": "Sci-fi", "mesh": "sphere", "material": "scifi", "position": [4.2, 0.7, -1], "scale": [0.7, 0.7, 0.7] },
+    { "name": "Plastic", "mesh": "sphere", "material": "red plastic", "position": [1.2, 0.7, -3.5], "scale": [0.7, 0.7, 0.7] },
+    {
+      "name": "Bulbs",
+      "children": [
+        {
+          "name": "Orange bulb", "mesh": "sphere", "material": "orange bulb",
+          "position": [3.2, 0.5, 0], "scale": [0.08, 0.08, 0.08], "castShadows": false, "receiveShadows": false
+        },
+        {
+          "name": "Blue bulb", "mesh": "sphere", "material": "blue bulb",
+          "position": [-1.6, 0.5, 2.7712813], "scale": [0.08, 0.08, 0.08], "castShadows": false, "receiveShadows": false
+        },
+        {
+          "name": "Green bulb", "mesh": "sphere", "material": "green bulb",
+          "position": [-1.6, 0.5, -2.7712813], "scale": [0.08, 0.08, 0.08], "castShadows": false, "receiveShadows": false
+        }
+      ]
+    }
+  ]
+}

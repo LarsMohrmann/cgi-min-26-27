@@ -10,6 +10,9 @@ Changes that can break your own code are marked with **Breaking**.
   agent or a script can save a frame as PNG and the scene as JSON, without a visible window
   (`--screenshot`, `--dump`, `--view`, `--size`, `--time`, `--no-ui`). New package in this
   project: StbImageWriteSharp.
+- New: scenes and materials as JSON files. `SceneFile` (load, check, save, JSON schema) and
+  `SceneBuilder` (makes a `Scene`, only loads changed files again) in `Engine.AI`, and the program
+  `SceneViewer` with hot reload. `Example/Assets/steampunk.scene.json` is the scene of the example.
 - New: `Application.Paused`, `Step(count)`, `StepsRemaining` and `UnscaledDeltaTime`: stop the time
   and move it forward in fixed steps, independent of the frame rate. Captures use this, so the
   same command always leads to the same image. Example: P = pause, . = one step.
