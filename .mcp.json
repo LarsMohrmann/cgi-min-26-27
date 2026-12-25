@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cgi-min-scenes": {
+      "command": "dotnet",
+      "args": ["run", "--no-build", "--project", "SceneServer", "--", "Example/Assets"]
+    }
+  }
+}

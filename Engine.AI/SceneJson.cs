@@ -76,7 +76,7 @@ internal static class SceneJson
     }
 
     // Says in simple words what is wrong; the original messages talk about .NET types.
-    public static string Explain(JsonException exception)
+    public static string Explain(JsonException exception, bool withLine = true)
     {
         string message = Regex.Replace(exception.Message, @"\s*Path: .*$", "", RegexOptions.Singleline);
 
@@ -91,7 +91,7 @@ internal static class SceneJson
         else if (Regex.Match(message, @"could not be converted to (.+?)\.?$") is { Success: true } wrong)
             message = "Expected " + Expected(wrong.Groups[1].Value) + ".";
 
-        string line = exception.LineNumber is long number ? $"line {number + 1}" : "";
+        string line = withLine && exception.LineNumber is long number ? $"line {number + 1}" : "";
         string path = exception.Path is null or "$" ? "" : exception.Path.Replace("$.", "");
         string where = string.Join(", ", new[] { line, path }.Where(s => s != ""));
         return where == "" ? message : $"{where}: {message}";

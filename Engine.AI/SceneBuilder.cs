@@ -24,8 +24,8 @@ public sealed class BuiltScene
 // again after a small change only loads files that are new or have changed (hot reload).
 public sealed class SceneBuilder : IDisposable
 {
-    internal static readonly Vector3 DefaultCameraPosition = new(0, 2, 6);
-    internal static readonly Vector3 DefaultCameraTarget = new(0, 1, 0);
+    public static readonly Vector3 DefaultCameraPosition = new(0, 2, 6);
+    public static readonly Vector3 DefaultCameraTarget = new(0, 1, 0);
 
     // key: what it was made from, e.g. file name and time of the last change
     private readonly Dictionary<string, IDisposable> _resources = new();

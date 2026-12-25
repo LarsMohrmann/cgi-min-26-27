@@ -97,6 +97,7 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   without a window"). `SceneFile` reads, checks and writes scenes as JSON, `SceneBuilder`
   makes a `Scene` out of them (see "Scenes as JSON files").
 - `SceneViewer/` (optional) shows a scene file and loads it again whenever it changes.
+- `SceneServer/` (optional) is an MCP server: AI assistants build and look at scenes with it.
 - `Example/` is the executable OpenTK application and references `Engine` and `Engine.AI`.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
@@ -255,6 +256,37 @@ dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --screen
 
 In your own program: `new SceneBuilder().Build(SceneFile.Load(path))` gives you the `Scene`, the
 lights and the environment.
+
+## Building scenes with an AI assistant
+
+`SceneServer` offers the scene files to AI assistants as tools, over the Model Context Protocol
+(MCP). The assistant works in a loop: change something, look at the image, correct it.
+
+| Tool | What it does |
+|---|---|
+| `list_assets`, `get_format` | which files and properties can be used |
+| `open_scene`, `get_scene` | open or create a scene file, read it |
+| `set_scene`, `set_material`, `set_node` | change properties, create materials and objects |
+| `remove_node`, `remove_material` | remove something |
+| `screenshot` | image of the scene, also as G-buffer view or from another camera position |
+| `dump_scene` | the drawn scene as JSON, with the pixel at which every node is |
+
+Claude Code finds the server through the file `.mcp.json` in this folder and asks whether it may
+use it. Build the solution first:
+
+```
+dotnet build
+claude
+> Build a small exhibition with three spheres in evening light.
+```
+
+Other assistants start the same command: `dotnet run --no-build --project SceneServer --
+Example/Assets`. To watch the assistant, open the scene in the `SceneViewer` at the same time:
+every change is saved in the scene file and appears there.
+
+The assistant can only read and change scenes inside the given folder, there is no tool for running
+code, and a change that would break the scene is refused with an explanation. Changes are
+saved immediately and there is no undo, so commit your scene before.
 
 ## Your own project
 

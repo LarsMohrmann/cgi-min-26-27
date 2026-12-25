@@ -20,9 +20,11 @@ public sealed class SceneFile
     private readonly HashSet<string> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _errors = new();
     private readonly string _folder;
+    private readonly string? _allowedFolder;
 
-    private SceneFile(string path, SceneData? data)
+    private SceneFile(string path, SceneData? data, string? allowedFolder)
     {
+        _allowedFolder = allowedFolder;
         Path = System.IO.Path.GetFullPath(path);
         _folder = System.IO.Path.GetDirectoryName(Path)!;
         _files.Add(Path);
@@ -41,23 +43,53 @@ public sealed class SceneFile
     // All files the scene consists of (scene, materials, textures, meshes, environment).
     public IReadOnlySet<string> Files => _files;
 
-    // Throws a SceneFileException with all problems of the file.
-    public static SceneFile Load(string path) => new(path, null);
+    // Throws a SceneFileException with all problems of the file. With allowedFolder, the scene must not use
+    // files outside of this folder (for programs that work on behalf of somebody else).
+    public static SceneFile Load(string path, string? allowedFolder = null) => new(path, null, allowedFolder);
 
     // Checks the data and only then writes it, so that a file never becomes broken.
     // Comments in an existing file are lost.
-    public static SceneFile Save(string path, SceneData data)
+    public static SceneFile Save(string path, SceneData data, string? allowedFolder = null)
     {
         ArgumentNullException.ThrowIfNull(data);
-        var file = new SceneFile(path, data);
-        File.WriteAllText(file.Path, SceneJson.Format(JsonSerializer.SerializeToNode(data, SceneJson.Options)) + "\n");
+        var file = new SceneFile(path, data, allowedFolder);
+        File.WriteAllText(file.Path, file.ToText() + "\n");
         return file;
     }
+
+    // Changes a scene file: the change gets the content as JSON, the result is checked and only written
+    // if it is correct. The file is read again every time, so changes made in an editor are not lost.
+    public static SceneFile Edit(string path, Action<JsonObject> change, string? allowedFolder = null)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        JsonObject json = ToJson(Load(path, allowedFolder).Data);
+        change(json);
+        try
+        {
+            return Save(path, json.Deserialize<SceneData>(SceneJson.Options)!, allowedFolder);
+        }
+        catch (JsonException exception)
+        {
+            // a line number would be meaningless here, there is no text with lines
+            throw new SceneFileException([SceneJson.Explain(exception, withLine: false)], new HashSet<string>());
+        }
+    }
+
+    public static JsonObject ToJson(SceneData data) => JsonSerializer.SerializeToNode(data, SceneJson.Options)!.AsObject();
+
+    // The content of the file as formatted text
+    public string ToText() => SceneJson.Format(ToJson(Data));
 
     // The JSON schema: editors like VS Code use it for completion and to mark errors while typing.
     public static string Schema() => SceneJson.Format(SceneJson.Schema(typeof(SceneData))) + "\n";
 
     public string FullPath(string file) => System.IO.Path.GetFullPath(System.IO.Path.Combine(_folder, file));
+
+    public static bool IsInside(string file, string folder)
+    {
+        string relative = System.IO.Path.GetRelativePath(folder, file);
+        return relative != ".." && !relative.StartsWith(".." + System.IO.Path.DirectorySeparatorChar) && !System.IO.Path.IsPathRooted(relative);
+    }
 
     private T? Read<T>(string path) where T : class
     {
@@ -193,6 +225,11 @@ public sealed class SceneFile
         if (!extensions.Contains(System.IO.Path.GetExtension(file).ToLowerInvariant()))
         {
             _errors.Add($"{where}: '{file}' is not a supported file. Possible: {string.Join(", ", extensions)}.");
+            return false;
+        }
+        if (_allowedFolder is not null && !IsInside(FullPath(file), _allowedFolder))
+        {
+            _errors.Add($"{where}: '{file}' is outside of the allowed folder.");
             return false;
         }
         _files.Add(FullPath(file));

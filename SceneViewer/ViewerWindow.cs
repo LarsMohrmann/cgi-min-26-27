@@ -1,9 +1,5 @@
 using Engine;
 using Engine.AI;
-using Engine.Deferred;
-using Engine.Lighting;
-using Engine.OpenGL;
-using Engine.Scenes;
 using Engine.UI;
 using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
@@ -30,14 +26,8 @@ internal sealed class ViewerWindow : Application
     private float _timeUntilCheck = ReloadInterval;
     private IReadOnlyList<string> _errors = [];
 
-    private OpenGlRenderer? _renderer;
-    private DeferredRendering? _deferred;
-    private CascadedShadowMap? _shadows;
+    private SceneRenderer? _renderer;
     private SceneBuilder? _builder;
-
-    private readonly RenderList _renderList = new();
-    private readonly RenderList[] _shadowCasters = [new(), new(), new()];
-    private readonly List<PointLight> _visibleLights = new();
 
     // The camera of the scene file, until it is moved with mouse and keyboard
     private readonly Camera _camera = new(Vector3.Zero, -Vector3.UnitZ);
@@ -63,9 +53,7 @@ internal sealed class ViewerWindow : Application
         VSync = _options.HasCapture ? VSyncMode.Off : VSyncMode.On;
         if (_options.HasCapture) Step((int)Math.Round(_options.Time / FixedDeltaTime));
 
-        _renderer = new OpenGlRenderer();
-        _deferred = new DeferredRendering(_renderer, FramebufferSize.X, FramebufferSize.Y) { Fxaa = true };
-        _shadows = new CascadedShadowMap([5.0f, 14.0f, 40.0f], 2048);
+        _renderer = new SceneRenderer(FramebufferSize.X, FramebufferSize.Y);
         _builder = new SceneBuilder();
         _spriteBatch = new SpriteBatch();
         _font = Font.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", "fonts", "Roboto-Regular.ttf"));
@@ -78,7 +66,6 @@ internal sealed class ViewerWindow : Application
     protected override void FramebufferResized(int width, int height)
     {
         _renderer!.Resize(width, height);
-        _deferred!.Resize(width, height);
         _canvas.Resize(width, height);
     }
 
@@ -88,8 +75,6 @@ internal sealed class ViewerWindow : Application
     {
         _scene = scene;
         _file = scene.File;
-        _renderer!.DirectionalLight = scene.DirectionalLight;
-        SceneBuilder.ApplyRendering(scene.File.Data.Rendering, _deferred!);
         // keep the position the user has moved to, unless the camera in the file has changed
         if (_cameraData != scene.File.Data.Camera) ResetCamera();
     }
@@ -152,7 +137,7 @@ internal sealed class ViewerWindow : Application
         if (!_options.HasCapture)
         {
             if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < SceneRenderer.Views.Length; i++)
                 if (KeyboardState.IsKeyPressed(Keys.D1 + i)) _view = i;
             if (KeyboardState.IsKeyPressed(Keys.C)) ResetCamera();
             if (KeyboardState.IsKeyPressed(Keys.Tab)) _showText = !_showText;
@@ -168,51 +153,19 @@ internal sealed class ViewerWindow : Application
             camera.LookAt(_mouseCamera.Camera.Position, _mouseCamera.Camera.Target);
         }
 
-        Scene scene = _scene!.Scene;
-        scene.Update();
-        Frustum frustum = _renderer!.GetFrustum(camera);
-        scene.CollectVisible(frustum, camera.Position, _renderList);
-
-        _shadows!.Update(camera, _scene.DirectionalLight.Direction, _renderer.AspectRatio);
-        for (int i = 0; i < _shadows.CascadeCount; i++)
-            scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
-
-        _visibleLights.Clear();
-        foreach (PointLight light in _scene.PointLights)
-            if (frustum.SphereInFrustum(light.Position, light.Radius)) _visibleLights.Add(light);
+        _renderer!.Update(_scene!, camera);
     }
 
     protected override void Render()
     {
-        DeferredRendering deferred = _deferred!;
-        BuiltScene scene = _scene!;
-
-        if (scene.Shadows)
-            for (int i = 0; i < _shadows!.CascadeCount; i++)
-                deferred.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
-
-        deferred.BeginGeometryPass();
-        foreach (SceneNode node in _renderList.Opaque) _renderer!.Draw(node, _camera);
-
-        if (_view == 0)
-        {
-            if (scene.Environment is not null) deferred.DrawEnvironmentLight(scene.Environment, _camera);
-            deferred.DrawDirectionalLight(_camera, scene.Shadows ? _shadows : null);
-            foreach (PointLight light in _visibleLights) deferred.DrawPointLight(light, _camera);
-            deferred.ToneMapToScreen();
-            deferred.EndFrame();
-        }
-        else
-        {
-            GBuffer g = deferred.GBuffer;
-            Texture[] textures = [g.ColorTexture, g.NormalTexture, g.PositionTexture, g.MaterialTexture, g.EmissionTexture];
-            deferred.ShowGBufferTexture(textures[_view - 1], _camera);
-        }
+        _renderer!.Render(_scene!, _camera, _view);
 
         if (_options.HasCapture)
         {
             if (StepsRemaining > 0) return;
-            Capture();
+            if (_options.ScreenshotPath is not null)
+                Screenshot.SavePng(_options.ScreenshotPath, FramebufferSize.X, FramebufferSize.Y);
+            if (_options.DumpPath is not null) _renderer.Dump(_scene!, _camera, _options.Time).Write(_options.DumpPath);
             Close();
         }
         else if (_showText || _errors.Count > 0) DrawText();
@@ -235,34 +188,11 @@ internal sealed class ViewerWindow : Application
         _spriteBatch.End();
     }
 
-    private void Capture()
-    {
-        if (_options.ScreenshotPath is not null)
-            Screenshot.SavePng(_options.ScreenshotPath, FramebufferSize.X, FramebufferSize.Y);
-        if (_options.DumpPath is null) return;
-
-        new SceneDump
-        {
-            Scene = _scene!.Scene,
-            Camera = _camera,
-            RenderList = _renderList,
-            Width = FramebufferSize.X,
-            Height = FramebufferSize.Y,
-            Time = _options.Time,
-            Environment = _file.Data.Environment,
-            DirectionalLight = _scene.DirectionalLight,
-            PointLights = _scene.PointLights,
-            Rendering = _deferred
-        }.Write(_options.DumpPath);
-    }
-
     protected override void Shutdown()
     {
         _font?.Dispose();
         _spriteBatch?.Dispose();
         _builder?.Dispose();
-        _shadows?.Dispose();
-        _deferred?.Dispose();
         _renderer?.Dispose();
     }
 }

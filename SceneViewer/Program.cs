@@ -13,9 +13,6 @@ namespace SceneViewer;
 // Exit code: 0 = ok, 1 = problem with the scene, 2 = wrong command line.
 internal static class Program
 {
-    // Names for --view, in the order of the keys 1 to 6
-    private static readonly string[] Views = ["final", "color", "normal", "position", "material", "emission"];
-
     private static int Main(string[] args)
     {
         if (args is ["--schema", string schemaPath])
@@ -29,13 +26,13 @@ internal static class Program
         {
             if (args.Length == 0 || args[0].StartsWith("--", StringComparison.Ordinal))
                 throw new ArgumentException("The scene file is missing.");
-            options = AgentOptions.Parse(args is [_, "--check"] ? [] : args[1..], Views);
+            options = AgentOptions.Parse(args is [_, "--check"] ? [] : args[1..], SceneRenderer.Views);
         }
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
             Console.Error.WriteLine("SceneViewer FILE.scene.json [options]   |   SceneViewer FILE.scene.json --check   |   SceneViewer --schema FILE");
-            Console.Error.WriteLine(AgentOptions.Usage(Views));
+            Console.Error.WriteLine(AgentOptions.Usage(SceneRenderer.Views));
             return 2;
         }
 
