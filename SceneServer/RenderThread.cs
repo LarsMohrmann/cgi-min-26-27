@@ -39,7 +39,7 @@ internal sealed class RenderThread : IDisposable
         Invoke(() =>
         {
             (BuiltScene scene, Camera camera) = Prepare(file, width, height, time, cameraPosition, cameraTarget);
-            return _renderer!.Dump(scene, camera, time).ToJson();
+            return _renderer!.Dump(scene, camera, time, withMaterials: false).ToJson();
         });
 
     // Runs the scene without drawing it: where is every node at the given times (in ascending order)?

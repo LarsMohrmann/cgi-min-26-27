@@ -13,6 +13,9 @@ public sealed class MeshData
     // Radius of a sphere around the local origin that contains all vertices (for frustum culling).
     public float BoundingRadius { get; }
 
+    // The smallest box that contains all vertices.
+    public Box3 Bounds { get; }
+
     public MeshData(Vertex[] vertices, uint[] indices)
     {
         ArgumentNullException.ThrowIfNull(vertices);
@@ -35,6 +38,14 @@ public sealed class MeshData
         foreach (Vertex v in vertices)
             maxSquaredRadius = MathF.Max(maxSquaredRadius, v.Position.LengthSquared);
         BoundingRadius = MathF.Sqrt(maxSquaredRadius);
+
+        Vector3 min = vertices[0].Position, max = min;
+        foreach (Vertex v in vertices)
+        {
+            min = Vector3.ComponentMin(min, v.Position);
+            max = Vector3.ComponentMax(max, v.Position);
+        }
+        Bounds = new Box3(min, max);
     }
 
     // Calculates tangent and bitangent for each triangle from its edges and UV differences:

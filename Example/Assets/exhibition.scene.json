@@ -1,0 +1,99 @@
+{
+  "environment": "venice_sunset_2k.hdr",
+  "camera": { "position": [0.6, 2.3, 7], "target": [0, 1.3, 0], "fieldOfViewDegrees": 50 },
+  "rendering": { "exposure": 0.85 },
+  "directionalLight": { "directionToLight": [0.6, 0.6, 0.45], "color": [2, 1.5, 1.1] },
+  "meshes": { "floor": { "type": "Plane", "size": 30, "textureRepeat": 10 } },
+  "materials": {
+    "stone floor": {
+      "colorTexture": "stoneworks_albedo.png",
+      "normalMap": "stoneworks_normal.png",
+      "maskMap": "stoneworks_mask.png",
+      "occlusionStrength": 0
+    },
+    "pedestal": { "color": [0.85, 0.83, 0.8], "roughness": 0.6 },
+    "gold": { "color": [1, 0.76, 0.33], "metalness": 1, "roughness": 0.15 },
+    "marble": { "colorTexture": "marble_blue.png", "roughness": 0.15 },
+    "rusted": { "file": "rusted.material.json" },
+    "lamp": { "color": [0.1, 0.1, 0.1], "emissionColor": [1, 0.6, 0.25], "emissionStrength": 8 }
+  },
+  "nodes": [
+    { "name": "Floor", "mesh": "floor", "material": "stone floor", "castShadows": false },
+    {
+      "name": "Pedestal left",
+      "mesh": "cube",
+      "material": "pedestal",
+      "position": [-2.2, 0.5, 0],
+      "scale": [0.8, 1, 0.8]
+    },
+    {
+      "name": "Pedestal middle",
+      "mesh": "cube",
+      "material": "pedestal",
+      "position": [0, 0.5, 0],
+      "scale": [0.8, 1, 0.8]
+    },
+    {
+      "name": "Pedestal right",
+      "mesh": "cube",
+      "material": "pedestal",
+      "position": [2.2, 0.5, 0],
+      "scale": [0.8, 1, 0.8]
+    },
+    {
+      "name": "Gold ball",
+      "mesh": "sphere",
+      "material": "gold",
+      "position": [-2.2, 1.4, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    {
+      "name": "Marble ball",
+      "mesh": "sphere",
+      "material": "marble",
+      "position": [0, 1.4, 0],
+      "scale": [0.4, 0.4, 0.4],
+      "spin": { "degreesPerSecond": [0, 30, 0] }
+    },
+    {
+      "name": "Rusted ball",
+      "mesh": "sphere",
+      "material": "rusted",
+      "position": [2.2, 1.4, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    {
+      "name": "Duck",
+      "mesh": "duck_smooth.obj",
+      "material": "gold",
+      "position": [0, 2.053, -3],
+      "scale": [0.4, 0.4, 0.4],
+      "spin": { "degreesPerSecond": [0, 15, 0] }
+    },
+    {
+      "name": "Pedestal duck",
+      "mesh": "cube",
+      "material": "pedestal",
+      "position": [0, 0.75, -3],
+      "scale": [2, 1.5, 1.4]
+    },
+    {
+      "name": "Lamp left",
+      "mesh": "sphere",
+      "material": "lamp",
+      "position": [-1.1, 0.12, 0.9],
+      "scale": [0.12, 0.12, 0.12],
+      "castShadows": false,
+      "light": { "color": [6, 3.4, 1.4], "radius": 3 }
+    },
+    {
+      "name": "Lamp right",
+      "mesh": "sphere",
+      "material": "lamp",
+      "position": [1.1, 0.12, 0.9],
+      "scale": [0.12, 0.12, 0.12],
+      "castShadows": false,
+      "light": { "color": [6, 3.4, 1.4], "radius": 3 }
+    }
+  ]
+}

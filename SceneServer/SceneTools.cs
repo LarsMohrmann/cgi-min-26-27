@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Engine.AI;
+using Engine.Geometry.Loaders;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -17,11 +19,12 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
 {
     private const string PatchHelp = "Only the given properties change; null removes a property (back to the default). ";
 
-    [McpServerTool(Name = "list_assets", ReadOnly = true), Description("Lists the scenes and the files that can be used in them.")]
+    [McpServerTool(Name = "list_assets", ReadOnly = true), Description("Lists the scenes and the files that can be used in them, meshes with their size.")]
     public Task<string> ListAssets() => Run(() => Task.FromResult($"""
         {folder.ListScenes()}
         Environments: {string.Join(", ", folder.Files(".hdr"))}
-        Meshes: cube, sphere, plane (built in), {string.Join(", ", folder.Files(".obj"))}
+        Meshes: cube (edge length 1), sphere (radius 1), plane (horizontal), all around the origin, and:
+        {string.Join("\n", folder.Files(".obj").Select(MeshInfo))}
         Material files: {string.Join(", ", folder.Files(".material.json"))}
         Images: {string.Join(", ", folder.Files(".png", ".jpg", ".jpeg", ".tga", ".bmp"))}
         The names are relative to the asset folder; in a scene they have to be relative to the scene file.
@@ -128,7 +131,7 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         return ImageContentBlock.FromBytes(await renderThread.Screenshot(scene, width, height, index, time, position, target), "image/jpeg");
     });
 
-    [McpServerTool(Name = "dump_scene", ReadOnly = true), Description("Describes the drawn scene as JSON: world positions, sizes, whether a node is in the view (inFrustum, it can still be hidden) and its pixel in a screenshot of the same size and camera (screen).")]
+    [McpServerTool(Name = "dump_scene", ReadOnly = true), Description("Describes the drawn scene as JSON: world positions, worldBounds (min[1] is the height of the lowest point), whether a node is in the view (inFrustum, it can still be hidden) and its pixel in a screenshot of the same size and camera (screen).")]
     public Task<string> DumpScene(int width = 1280, int height = 720, double time = 0, float[]? cameraPosition = null, float[]? cameraTarget = null) => Run(async () =>
     {
         CheckSize(width, height);
@@ -154,6 +157,27 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         text.Append("not moved: " + string.Join(", ", positions.Where(p => p.Value.TrueForAll(v => Vector3.Distance(v, p.Value[0]) <= 0.001f)).Select(p => p.Key)));
         return text.ToString();
     });
+
+    private static readonly ConcurrentDictionary<string, string> MeshInfos = new();
+
+    // The size decides about scale and position, and nobody can see it from the file name.
+    private string MeshInfo(string name)
+    {
+        string path = Path.Combine(folder.Root, name);
+        return MeshInfos.GetOrAdd($"{path} {File.GetLastWriteTimeUtc(path).Ticks}", _ =>
+        {
+            try
+            {
+                Box3 box = ObjLoader.Load(path).Bounds;
+                Vector3 size = box.Size;
+                return FormattableString.Invariant($"  {name}: size [{size.X:0.##}, {size.Y:0.##}, {size.Z:0.##}], lowest point y = {box.Min.Y:0.##}");
+            }
+            catch (Exception exception)
+            {
+                return $"  {name}: cannot be used, {exception.Message}";
+            }
+        });
+    }
 
     // ----- helpers ------------------------------------------------------------------------------------
 

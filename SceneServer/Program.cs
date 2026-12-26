@@ -18,6 +18,7 @@ internal static class Program
         screenshot at a later time.
         dump_scene tells which pixel of the screenshot belongs to which node. list_assets shows the usable files,
         get_format all properties. Units are meters, y is up, the ground is usually at y = 0.
+        To put a mesh on a surface, use its size and lowest point from list_assets and check worldBounds in dump_scene.
         """;
 
     private static int Main(string[] args)

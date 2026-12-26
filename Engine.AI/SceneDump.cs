@@ -34,6 +34,9 @@ public sealed class SceneDump
     public IReadOnlyList<PointLight> PointLights { get; init; } = [];
     public DeferredRendering? Rendering { get; init; }
 
+    // Without materials the text is about half as long, e.g. for somebody who already knows the scene file.
+    public bool WithMaterials { get; init; } = true;
+
     // Writes the JSON into a file; "-" writes it to the console.
     public void Write(string path)
     {
@@ -119,8 +122,10 @@ public sealed class SceneDump
         if (node.IsDrawable)
         {
             json["mesh"] = new JsonObject { ["name"] = node.Mesh!.Name, ["triangles"] = node.Mesh.IndexCount / 3 };
-            json["material"] = Material(node.Material!);
-            json["worldBoundingRadius"] = Number(node.WorldBoundingRadius);
+            if (WithMaterials) json["material"] = Material(node.Material!);
+            // min.y is the height of the lowest point: 0 = the node stands on the ground
+            Box3 bounds = WorldBounds(node);
+            json["worldBounds"] = new JsonObject { ["min"] = Vector(bounds.Min), ["max"] = Vector(bounds.Max) };
             // in the frustum does not mean visible: other objects can be in front of it
             json["inFrustum"] = inFrustum.Contains(node);
             json["castShadows"] = node.CastShadows;
@@ -131,6 +136,23 @@ public sealed class SceneDump
         if (node.Children.Count > 0)
             json["children"] = new JsonArray(node.Children.Select(n => (JsonNode)Node(n, pixels, inFrustum)).ToArray());
         return json;
+    }
+
+    // The box around the node in world space. It is made from the corners of the box around the mesh, so it is
+    // a little too large for rotated nodes.
+    private static Box3 WorldBounds(SceneNode node)
+    {
+        Box3 mesh = node.Mesh!.Bounds;
+        Vector3 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity);
+        foreach (float x in new[] { mesh.Min.X, mesh.Max.X })
+            foreach (float y in new[] { mesh.Min.Y, mesh.Max.Y })
+                foreach (float z in new[] { mesh.Min.Z, mesh.Max.Z })
+                {
+                    Vector3 corner = Vector3.TransformPosition(new Vector3(x, y, z), node.WorldMatrix);
+                    min = Vector3.ComponentMin(min, corner);
+                    max = Vector3.ComponentMax(max, corner);
+                }
+        return new Box3(min, max);
     }
 
     private static JsonObject Material(Material material)

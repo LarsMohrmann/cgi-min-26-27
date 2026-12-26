@@ -84,7 +84,7 @@ public sealed class SceneRenderer : IDisposable
     }
 
     // Describes the scene of the last Update.
-    public SceneDump Dump(BuiltScene scene, Camera camera, double time = 0) => new()
+    public SceneDump Dump(BuiltScene scene, Camera camera, double time = 0, bool withMaterials = true) => new()
     {
         Scene = scene.Scene,
         Camera = camera,
@@ -95,7 +95,8 @@ public sealed class SceneRenderer : IDisposable
         Environment = scene.File.Data.Environment,
         DirectionalLight = scene.DirectionalLight,
         PointLights = scene.PointLights,
-        Rendering = _deferred
+        Rendering = _deferred,
+        WithMaterials = withMaterials
     };
 
     public void Dispose()

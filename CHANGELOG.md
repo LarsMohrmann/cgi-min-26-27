@@ -13,7 +13,8 @@ Changes that can break your own code are marked with **Breaking**.
 - New: project `Engine.Physics` (optional) with `PhysicsWorld` and `Collider`: rigid bodies for scene
   nodes. New package in this project: BepuPhysics.
 - New: movement in scene files: `spin`, `move`, `light` and `body` (physics) of a node and `gravity`,
-  `SceneSimulation` in `Engine.AI`, example `physics.scene.json`.
+  `SceneSimulation` in `Engine.AI`, examples `physics.scene.json` and
+  `exhibition.scene.json` (built by an AI assistant with the tools below).
 - New: program `SceneServer`, an MCP server with which AI assistants build scene files and look at
   them (`open_scene`, `set_node`, `set_material`, `screenshot`, `simulate`, ...), and `.mcp.json` for Claude
   Code. New packages in this project: ModelContextProtocol, Microsoft.Extensions.Hosting.
@@ -24,6 +25,7 @@ Changes that can break your own code are marked with **Breaking**.
   and move it forward in fixed steps, independent of the frame rate. Captures use this, so the
   same command always leads to the same image. Example: P = pause, . = one step.
 - New: `Ui.IgnoreMouse` for screenshots.
+- New: `MeshData.Bounds` and `Mesh.Bounds`, the box around a mesh.
 - New: `Texture.Name` (set by `FromFile` and `FromColor`) and `Mesh.Name` for debug output.
 - Fix (example): the glowing bulbs were drawn one frame behind their lights, because they were
   moved after `Scene.Update()`.

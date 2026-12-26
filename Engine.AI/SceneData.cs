@@ -65,7 +65,7 @@ public sealed record RenderingData
 
 public sealed record DirectionalLightData
 {
-    [Description("Direction from the scene towards the light. Default: the brightest point (sun) of the environment")]
+    [Description("Direction from the scene towards the light. Default: the sun of the environment, but at least about 40 degrees high, so that the shadows are clearly visible")]
     public Vector3? DirectionToLight { get; set; }
 
     [Description("Color and brightness, may be greater than 1. Default: [1, 1, 1]")]

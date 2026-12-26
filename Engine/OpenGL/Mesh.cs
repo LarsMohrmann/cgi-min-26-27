@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Engine.Geometry;
 using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
 
 namespace Engine.OpenGL;
 
@@ -21,12 +22,16 @@ public sealed class Mesh : IDisposable
     // Radius of a sphere around the local origin that contains the whole mesh (see MeshData).
     public float BoundingRadius { get; }
 
+    // The smallest box around the mesh, in its own coordinates.
+    public Box3 Bounds { get; }
+
     public Mesh(MeshData data)
     {
         ArgumentNullException.ThrowIfNull(data);
 
         IndexCount = data.Indices.Length;
         BoundingRadius = data.BoundingRadius;
+        Bounds = data.Bounds;
         _vertexArray = GL.GenVertexArray();
         _vertexBuffer = GL.GenBuffer();
         _indexBuffer = GL.GenBuffer();

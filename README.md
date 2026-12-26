@@ -291,7 +291,7 @@ lights and the environment, `new SceneSimulation(scene)` moves it (`Advance(delt
 
 | Tool | What it does |
 |---|---|
-| `list_assets`, `get_format` | which files and properties can be used |
+| `list_assets`, `get_format` | which files (meshes with their size) and properties can be used |
 | `open_scene`, `get_scene` | open or create a scene file, read it |
 | `set_scene`, `set_material`, `set_node` | change properties, create materials and objects |
 | `remove_node`, `remove_material` | remove something |
@@ -307,6 +307,9 @@ dotnet build
 claude
 > Build a small exhibition with three spheres in evening light.
 ```
+
+`Example/Assets/exhibition.scene.json` was built this way. While an assistant is connected, the server
+is running and Windows locks its files: close the assistant before the next `dotnet build`.
 
 Other assistants start the same command: `dotnet run --no-build --project SceneServer --
 Example/Assets`. To watch the assistant, open the scene in the `SceneViewer` at the same time:

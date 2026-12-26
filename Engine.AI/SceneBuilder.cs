@@ -67,7 +67,7 @@ public sealed class SceneBuilder : IDisposable
         DirectionalLightData sun = data.DirectionalLight ?? new DirectionalLightData { Color = Vector3.Zero };
         var directionalLight = new DirectionalLight
         {
-            Direction = sun.DirectionToLight ?? environment?.SunDirection ?? new Vector3(1, 1, 1),
+            Direction = sun.DirectionToLight ?? (environment is null ? new Vector3(1, 1, 1) : RaisedSun(environment.SunDirection)),
             DiffuseColor = sun.Color ?? Vector3.One,
             AmbientColor = Vector3.Zero
         };
@@ -97,6 +97,14 @@ public sealed class SceneBuilder : IDisposable
         };
         built.Update();
         return built;
+    }
+
+    // The sun of a sunset is almost at the horizon: its shadows would be very long and faint. As in the example,
+    // the direction is kept, but the sun is raised to about 40 degrees.
+    private static Vector3 RaisedSun(Vector3 sun)
+    {
+        var horizontal = new Vector3(sun.X, 0, sun.Z);
+        return sun.Y >= 0.65f || horizontal == Vector3.Zero ? sun : horizontal.Normalized() * 0.76f + Vector3.UnitY * 0.65f;
     }
 
     public static void ApplyCamera(CameraData? data, Camera camera)
