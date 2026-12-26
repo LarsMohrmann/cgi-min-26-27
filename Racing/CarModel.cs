@@ -13,7 +13,8 @@ internal sealed class CarModel
     private readonly SceneNode _body;
     private readonly SceneNode[] _wheels;
     private readonly float[] _bumps = new float[4];     // how far every wheel is lifted at the moment
-    private float _bodyHeight, _bodyRoll, _bodyPitch;
+    private readonly float[] _roughness = new float[4];     // of the ground under every wheel, follows slowly
+    private float _way, _bodyHeight, _bodyRoll, _bodyPitch;
 
     public CarModel(Scene scene, GltfResources body, GltfResources wheel)
     {
@@ -37,15 +38,20 @@ internal sealed class CarModel
         // OpenTK's FromMatrix expects the axes in the columns
         _root.Rotation = Quaternion.FromMatrix(Matrix3.Transpose(new Matrix3(forward, up, right)));
 
-        // Every wheel jumps on its own over the bumps of the ground. The body stands on springs: it follows
-        // only a little and more slowly.
-        float strength = MathF.Min(1, MathF.Abs(car.Speed) / 22);
+        // Every wheel moves on its own over the bumps of the ground. The body stands on springs: it follows only
+        // a little and slowly. Above 60 km/h the bumps do not become faster, that would only flicker.
+        _way += MathF.Min(MathF.Abs(car.Speed), 17) * deltaTime;
+        float strength = MathF.Min(1, MathF.Abs(car.Speed) / 17);
         for (int i = 0; i < 4; i++)
-            _bumps[i] = strength * Bump(car.WheelGrounds[i], (float)(car.TotalDistance % 1000) + (i < 2 ? 2.6f : 0), i % 2);
-        float follow = 1 - MathF.Exp(-14 * deltaTime);
+        {
+            float roughness = car.WheelGrounds[i] switch { Ground.Grass => 0.042f, Ground.Kerb => 0.014f, _ => 0 };
+            _roughness[i] += (roughness - _roughness[i]) * (1 - MathF.Exp(-10 * deltaTime));
+            _bumps[i] = strength * _roughness[i] * Bump(_way + (i < 2 ? 2.6f : 0), i % 2);
+        }
+        float follow = 1 - MathF.Exp(-7 * deltaTime);
         _bodyHeight += ((_bumps[0] + _bumps[1] + _bumps[2] + _bumps[3]) / 4 * 0.5f - _bodyHeight) * follow;
-        _bodyRoll += ((_bumps[1] + _bumps[3] - _bumps[0] - _bumps[2]) / 2 / 1.7f * 0.35f - _bodyRoll) * follow;
-        _bodyPitch += ((_bumps[0] + _bumps[1] - _bumps[2] - _bumps[3]) / 2 / 2.6f * 0.35f - _bodyPitch) * follow;
+        _bodyRoll += ((_bumps[1] + _bumps[3] - _bumps[0] - _bumps[2]) / 2 / 1.7f * 0.25f - _bodyRoll) * follow;
+        _bodyPitch += ((_bumps[0] + _bumps[1] - _bumps[2] - _bumps[3]) / 2 / 2.6f * 0.25f - _bodyPitch) * follow;
 
         _body.Rotation = Quaternion.FromAxisAngle(Vector3.UnitX, -car.SideForce * 0.06f + _bodyRoll)
                        * Quaternion.FromAxisAngle(Vector3.UnitZ, car.ForwardForce * 0.035f + _bodyPitch);
@@ -60,16 +66,11 @@ internal sealed class CarModel
         }
     }
 
-    // The height of the ground under a wheel after 'way' meters. The bumps belong to the place, not to the time:
-    // the faster the car, the faster the shaking. The back wheels go over the same bumps as the front wheels.
-    private static float Bump(Ground ground, float way, int side)
+    // The height of the bumps after 'way' meters, 0 to 1. The back wheels go over the same bumps as the front wheels.
+    private static float Bump(float way, int side)
     {
         float phase = side * 1.9f;      // left and right are different
-        return ground switch
-        {
-            Ground.Grass => 0.05f * MathF.Abs(MathF.Sin(way * 1.1f + phase)) * (0.6f + 0.4f * MathF.Sin(way * 0.37f + phase * 2)),
-            Ground.Kerb => 0.022f * MathF.Abs(MathF.Sin(way * 1.57f)),
-            _ => 0
-        };
+        // two waves of different length, so that it does not look regular
+        return 0.5f + 0.3f * MathF.Sin(way * 1.3f + phase) + 0.2f * MathF.Sin(way * 0.55f + phase * 2);
     }
 }

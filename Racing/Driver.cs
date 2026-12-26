@@ -11,7 +11,7 @@ internal sealed class RacingLine
     private readonly float[] _speeds;
 
     // sideAcceleration, braking: what the drivers dare, in m/s²
-    public RacingLine(Track track, float sideAcceleration = 24, float braking = 16)
+    public RacingLine(Track track, float sideAcceleration = 27, float braking = 18)
     {
         _track = track;
         int n = track.PointCount;
@@ -19,7 +19,6 @@ internal sealed class RacingLine
         // Like a rubber band that is pulled tight between the edges of the road: every point is moved towards the
         // middle of its neighbors again and again, but stays on the road.
         _offsets = new float[n];
-        float room = track.RoadHalfWidth - 1.5f;
         const int Reach = 6;
         for (int round = 0; round < 1500; round++)
             for (int i = 0; i < n; i++)
@@ -27,6 +26,7 @@ internal sealed class RacingLine
                 Vector3 middle = (Position(i - Reach) + Position(i + Reach)) / 2;
                 Vector3 center = track.Point(i), right = (track.At(i, 1) - center) with { Y = 0 };
                 float target = Vector3.Dot(middle - center, right);
+                float room = track.RoadHalfWidth(i) - 1.9f;
                 _offsets[i] = Math.Clamp(MathHelper.Lerp(_offsets[i], target, 0.5f), -room, room);
             }
 
@@ -71,7 +71,7 @@ internal sealed class Driver(Track track, RacingLine line, float skill = 1)
 
         // aims at a point ahead, further away the faster it goes
         int ahead = car.Place.Index + (int)((6 + car.Speed * 0.34f) / track.Spacing);
-        float room = track.RoadHalfWidth - 1.2f;
+        float room = track.RoadHalfWidth(ahead) - 1.2f;
         Vector3 toTarget = track.At(ahead, Math.Clamp(line.Offset(ahead) + _shift, -room, room)) - car.Position;
         float angle = MathF.Atan2(Vector3.Dot(toTarget, car.Right), Vector3.Dot(toTarget, car.Forward));
         float steering = Math.Clamp(angle * 2.6f - car.Slide * 0.02f, -1, 1);
@@ -99,7 +99,8 @@ internal sealed class Driver(Track track, RacingLine line, float skill = 1)
         if (next is null) return (0, float.MaxValue);
 
         // the side with more room between the other car and the edge of the road; the choice stays while passing
-        float free = track.RoadHalfWidth - next.Place.Offset, freeLeft = track.RoadHalfWidth + next.Place.Offset;
+        float half = track.RoadHalfWidth(next.Place.Index);
+        float free = half - next.Place.Offset, freeLeft = half + next.Place.Offset;
         if (MathF.Abs(free - freeLeft) > 3 && gap > 5) _side = free > freeLeft ? 1 : -1;
         float passing = next.Place.Offset + _side * (CarWidth + 0.7f);
         float shift = passing - line.Offset(next.Place.Index);

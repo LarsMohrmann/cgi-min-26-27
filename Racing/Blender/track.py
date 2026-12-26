@@ -13,26 +13,25 @@ from lowpoly import Model, add
 
 SPACING = 2.0           # distance between two points of the center line in meters
 KERB = 1.2              # width of the red and white stones in the curves
-LIMIT = 14.0            # half width of the area the cars can reach; the barrier stands there
-VERGE = 24.0            # the grass beside the road ends here (half width), below the surface of the landscape
+GRASS = 7.5             # width of the grass between the road and the guard rail
+VERGE = 10.0            # behind the guard rail the grass strip goes on, down below the surface of the landscape
 SEA = 0.0
 
 path = sys.argv[sys.argv.index('--') + 1]
 track = json.load(open(path))
 rng = random.Random(track['seed'])
-half = track['roadWidth'] / 2
 model = Model()
 
 
 # ----- center line ----------------------------------------------------------------------------------------
 
 def spline(p, t):
-    """Catmull-Rom: a smooth closed curve through all points"""
+    """Catmull-Rom: a smooth closed curve through all points (x, height, z, width of the road)"""
     i = int(t)
     f = t - i
     a, b, c, d = (p[(i + k) % len(p)] for k in (-1, 0, 1, 2))
     return tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f
-                        + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f ** 3) for k in range(3))
+                        + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f ** 3) for k in range(4))
 
 
 def center_line(points):
@@ -41,7 +40,7 @@ def center_line(points):
     fine.append(fine[0])
     lengths = [0.0]
     for a, b in zip(fine, fine[1:]):
-        lengths.append(lengths[-1] + math.dist(a, b))
+        lengths.append(lengths[-1] + math.dist(a[:3], b[:3]))
     count = round(lengths[-1] / SPACING)
     result, k = [], 0
     for i in range(count):
@@ -55,6 +54,9 @@ def center_line(points):
 
 line, length = center_line(track['points'])
 N = len(line)
+half = [p[3] / 2 for p in line]             # half width of the road at every point
+limit = [h + GRASS for h in half]           # here stands the guard rail
+line = [p[:3] for p in line]
 
 
 def direction(i, reach=2):
@@ -88,9 +90,13 @@ def side(i, offset, height=0.0):
 
 # ----- road, kerbs, grass strips, barrier -----------------------------------------------------------------
 
-def strip(i, a, b, color, ha=0.0, hb=0.0, material='palette'):
-    """A piece of the ground between the offsets a < b (left to right)"""
-    model.face([side(i, a, ha), side(i, b, hb), side(i + 1, b, hb), side(i + 1, a, ha)], color, material)
+def strip(i, a, b, color, ha=0.0, hb=0.0):
+    """A piece of the ground from point i to the next one, between two lines a and b along the road. A line is
+    (part of the half width of the road, additional meters): (1, 0) = right edge, (-1, -7.5) = left guard rail."""
+    def corner(k, edge, height): return side(k, edge[0] * half[k % N] + edge[1], height)
+    if a[0] * half[i] + a[1] > b[0] * half[i] + b[1]:       # from left to right
+        a, b, ha, hb = b, a, hb, ha
+    model.face([corner(i, a, ha), corner(i, b, hb), corner(i + 1, b, hb), corner(i + 1, a, ha)], color)
 
 
 for i in range(N):
@@ -99,31 +105,26 @@ for i in range(N):
     grass = 'grass2' if band else 'grass1'
     if i < 2:                           # start line
         for k in range(12):
-            w = 2 * half / 12
-            strip(i, -half + k * w, -half + (k + 1) * w, 'white' if (k + i) % 2 else 'black')
+            strip(i, (-1 + k / 6, 0), (-1 + (k + 1) / 6, 0), 'white' if (k + i) % 2 else 'black')
     else:
-        strip(i, -half + 0.55, half - 0.55, asphalt)
+        strip(i, (-1, 0.55), (1, -0.55), asphalt)
         for s in (-1, 1):
-            edges = sorted((s * (half - 0.55), s * (half - 0.3)))
-            strip(i, *edges, 'white')
-            strip(i, *sorted((s * (half - 0.3), s * half)), asphalt)
+            strip(i, (s, -s * 0.55), (s, -s * 0.3), 'white')
+            strip(i, (s, -s * 0.3), (s, 0), asphalt)
     for s in (-1, 1):
-        inner = half
+        inner = 0
         if curve[i]:
             color = 'red' if i // 1 % 2 else 'white'
-            a, b = (half, half + KERB) if s > 0 else (-half - KERB, -half)
-            strip(i, a, b, color, 0.0 if s > 0 else 0.07, 0.07 if s > 0 else 0.0)
-            inner = half + KERB
-        a, b = (inner, LIMIT + 1) if s > 0 else (-LIMIT - 1, -inner)
-        strip(i, a, b, grass)
-        a, b = (LIMIT + 1, VERGE) if s > 0 else (-VERGE, -LIMIT - 1)
-        strip(i, a, b, 'grass3', 0.0 if s > 0 else -4.0, -4.0 if s > 0 else 0.0)
+            strip(i, (s, 0), (s, s * KERB), color, 0.0, 0.07)
+            inner = KERB
+        strip(i, (s, s * inner), (s, s * (GRASS + 1)), grass)
+        strip(i, (s, s * (GRASS + 1)), (s, s * (GRASS + VERGE)), 'grass3', 0.0, -4.0)
 
         # guard rail along the whole track, white and red in the curves
         if i % 2 == 0:
             rail = ('red' if i // 2 % 2 else 'white') if curve[i] else 'metal'
-            o = s * LIMIT
-            lo, hi, lo2, hi2 = (side(i, o, 0.35), side(i, o, 0.85), side(i + 2, o, 0.35), side(i + 2, o, 0.85))
+            o, o2 = s * limit[i], s * limit[(i + 2) % N]
+            lo, hi, lo2, hi2 = (side(i, o, 0.35), side(i, o, 0.85), side(i + 2, o2, 0.35), side(i + 2, o2, 0.85))
             front, back = [lo, lo2, hi2, hi], [lo2, lo, hi, hi2]
             model.face(front if s > 0 else back, rail)
             model.face(back if s > 0 else front, 'metal2')
@@ -182,7 +183,7 @@ def ground(x, z):
     distance, i = nearest(x, z)
     # beside the road the landscape is a little lower than the grass strip, which covers it
     near = line[i][1] - 1.6 if distance < 1e8 else wild
-    return near + (wild - near) * blend(distance, 22, 95), distance
+    return near + (wild - near) * blend(distance, 27, 95), distance
 
 
 CELL_SIZE = 15.0
@@ -250,13 +251,13 @@ def beside(i, offset, along=0.0):
 
 # start arch
 for s in (-1, 1):
-    model.box(side(1, s * (half + 2.2), -0.3), (1, 7.8, 1), 'metal2', turn=turn_of(1))
+    model.box(side(1, s * (half[1] + 2.2), -0.3), (1, 7.8, 1), 'metal2', turn=turn_of(1))
 x, y, z = side(1, 0, 6.2)
-model.box((x, y, z), (1.4, 1.7, 2 * half + 5.4), 'blue', turn=turn_of(1), bottom=True)
-for k in range(14):
+model.box((x, y, z), (1.4, 1.7, 2 * half[1] + 5.4), 'blue', turn=turn_of(1), bottom=True)
+for k in range(18):
     dx, dz = direction(1)
     for face in (-1, 1):
-        p = side(1, (k - 6.5) * 1.0, 6.45)
+        p = side(1, (k - 8.5) * 1.0, 6.45)
         q = (p[0] + dx * 0.72 * face, p[1], p[2] + dz * 0.72 * face)
         model.box(q, (0.06, 1.2, 0.9), 'white' if k % 2 else 'yellow', turn=turn_of(1))
 
@@ -266,16 +267,16 @@ for stand in (-14, 8, 30):
     i = stand % N
     t = turn_of(i)
     for level in range(8):
-        center = beside(i, -(LIMIT + 4 + level * 1.3))
+        center = beside(i, -(limit[i] + 4 + level * 1.3))
         model.box(add(center, (0, -2, 0)), (34, 3.2 + level * 0.75, 1.3), 'concrete', turn=t)
         for seat in range(30):
             if rng.random() < 0.8:
-                p = beside(i, -(LIMIT + 4 + level * 1.3), (seat - 14.5) * 1.1)
+                p = beside(i, -(limit[i] + 4 + level * 1.3), (seat - 14.5) * 1.1)
                 model.box(add(p, (0, 1.2 + level * 0.75, 0)), (0.55, 0.75, 0.45), rng.choice(crowd), 'wall3', turn=t)
     for k in (-16, -5.3, 5.3, 16):
-        model.box(add(beside(i, -(LIMIT + 14.6), k), (0, -2, 0)), (0.4, 14.4, 0.4), 'metal2', turn=t)
-    model.box(add(beside(i, -(LIMIT + 9.6)), (0, 12.2, 0)), (36, 0.35, 11.5), 'roof', 'white', turn=t, bottom=True)
-    p = beside(i, -(LIMIT + 9))
+        model.box(add(beside(i, -(limit[i] + 14.6), k), (0, -2, 0)), (0.4, 14.4, 0.4), 'metal2', turn=t)
+    model.box(add(beside(i, -(limit[i] + 9.6)), (0, 12.2, 0)), (36, 0.35, 11.5), 'roof', 'white', turn=t, bottom=True)
+    p = beside(i, -(limit[i] + 9))
     occupied.append((p[0], p[2], 21))
 
 # signs with arrows on the outside of the sharp curves
@@ -283,7 +284,7 @@ i = 0
 while i < N:
     if abs(curvature[i]) > 1 / 60:
         s = -1 if curvature[i] > 0 else 1           # outside of the curve
-        p = side(i, s * (LIMIT + 1.6))
+        p = side(i, s * (limit[i] + 1.6))
         dx, dz = direction(i)
         t = turn_of(i)
         for k in (-1.2, 1.2):
@@ -306,7 +307,7 @@ while i < N:
 lamps = []
 for k, i in enumerate(range(10, N, 21)):
     s = -1 if k % 2 else 1
-    foot = side(i, s * (LIMIT + 1))
+    foot = side(i, s * (limit[i] + 1))
     dx, dz = direction(i)
     nx, nz = dz * s, -dx * s                        # towards the road
     model.cone(add(foot, (0, -0.5, 0)), 0.16, 8, 'metal2', 5, top=0.1)
@@ -396,28 +397,28 @@ for _ in range(9000):
     if count >= 1300:
         break
     if rng.random() < 0.55:         # most trees near the track, where they are seen
-        x, _, z = side(rng.randrange(N), rng.choice((-1, 1)) * rng.uniform(26, 90))
+        x, _, z = side(rng.randrange(N), rng.choice((-1, 1)) * rng.uniform(29, 90))
     else:
         x, z = rng.uniform(-600, 600), rng.uniform(-600, 215)
     y, distance = ground(x, z)
-    if distance < 25 or y < 2.4 or y > 85 or noise(x, z, 70) < -0.35 or not is_free(x, z, 3.2):
+    if distance < 28 or y < 2.4 or y > 85 or noise(x, z, 70) < -0.35 or not is_free(x, z, 3.2):
         continue
     kind = 'palm' if y < 7 and z > 90 else 'pine' if rng.random() < blend(y, 8, 40) * 0.8 + 0.15 else 'leaf'
     tree(x, y, z, rng.uniform(0.8, 1.5), kind)
     count += 1
 for _ in range(160):
-    x, _, z = side(rng.randrange(N), rng.choice((-1, 1)) * rng.uniform(26, 80))
+    x, _, z = side(rng.randrange(N), rng.choice((-1, 1)) * rng.uniform(29, 80))
     y, distance = ground(x, z)
-    if distance > 25 and y > -1 and is_free(x, z, 2.5):
+    if distance > 28 and y > -1 and is_free(x, z, 2.5):
         model.ball((x, y, z), rng.uniform(0.8, 2.6), ['rock', 'rock2', 'rock3'], rng, squash=0.7)
 
 base = path.replace('.track.json', '')
 model.export(os.path.abspath(base + '.glb'))
 with open(base + '.points.json', 'w') as file:
     json.dump({
-        'comment': 'Generated by Racing/Blender/track.py, do not edit. points: x, y, z, bank (sideways slope).',
-        'name': track['name'], 'length': round(length, 3), 'roadHalfWidth': half, 'kerbWidth': KERB, 'limit': LIMIT,
-        'points': [[round(v, 3) for v in (*line[i], bank[i])] for i in range(N)],
+        'comment': 'Generated by Racing/Blender/track.py, do not edit. points: x, y, z, bank (sideways slope), half width of the road.',
+        'name': track['name'], 'length': round(length, 3), 'kerbWidth': KERB, 'grassWidth': GRASS,
+        'points': [[round(v, 3) for v in (*line[i], bank[i], half[i])] for i in range(N)],
         'curveKerbs': [i for i in range(N) if curve[i]],
         'lamps': lamps}, file)
 print(f'{N} points, {len(lamps)} lamps, {count} trees')

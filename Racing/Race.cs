@@ -22,7 +22,7 @@ internal sealed class Race
 
     // Name and skill of the opponents, from the first to the last place on the grid
     private static readonly (string Name, float Skill)[] Opponents =
-        [("Marlin", 0.97f), ("Sorrel", 0.945f), ("Juno", 0.92f), ("Tarek", 0.90f), ("Wilma", 0.875f)];
+        [("Marlin", 0.995f), ("Sorrel", 0.975f), ("Juno", 0.955f), ("Tarek", 0.935f), ("Wilma", 0.915f)];
 
     private readonly Track _track;
     private readonly List<Car> _cars;
@@ -33,7 +33,7 @@ internal sealed class Race
         Laps = laps;
         // two rows on the grid, everybody 8 meters behind the one before; the player starts last
         Racer Create(string name, float skill, int place) => new(name,
-            new Car(track, track.Length - 9 - place * 8, place % 2 == 0 ? -2.7f : 2.7f), new LapTimer(track), new Driver(track, line, skill));
+            new Car(track, track.Length - 9 - place * 8, place % 2 == 0 ? -3.2f : 3.2f), new LapTimer(track), new Driver(track, line, skill));
         Racers = [Create(PlayerName, 1, Opponents.Length), .. Opponents.Select((o, i) => Create(o.Name, o.Skill, i))];
         _cars = Racers.Select(r => r.Car).ToList();
     }

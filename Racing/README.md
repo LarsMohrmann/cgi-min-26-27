@@ -18,7 +18,7 @@ dotnet run --project Racing -- --evening
 
 ## How it works
 
-- `Assets/coast.track.json` describes the track: a few points `[x, height, z]` and the width of the road.
+- `Assets/coast.track.json` describes the track: a few points `[x, height, z, width of the road]`.
 - `Blender/track.py` calculates a smooth curve through them and builds the road, the landscape, trees, houses
   and lamps around it (`coast.glb`). It also writes the calculated center line for the game
   (`coast.points.json`), so the car drives exactly on the road that is drawn.

@@ -35,7 +35,7 @@ public class RacingTests
     public void TheMoreWheelsOnGrassTheSlower()
     {
         // on the long straight: in the middle of the road, with two wheels on the grass, completely beside the road
-        float[] speeds = new[] { 0, _track.RoadHalfWidth, _track.RoadHalfWidth + 3 }.Select(offset =>
+        float[] speeds = new[] { 0, _track.RoadHalfWidth(2), _track.RoadHalfWidth(2) + 3 }.Select(offset =>
         {
             var car = new Car(_track, 5, offset);
             Drive(car, new Controls(1, 0, 0), 2.5f);
@@ -53,7 +53,7 @@ public class RacingTests
         for (int i = 0; i < 60 * 30; i++)
         {
             car.Update(new Controls(1, 0, i % 240 < 200 ? steering * 0.15f : steering), Step);
-            Assert.True(MathF.Abs(car.Place.Offset) <= _track.Limit, $"{car.Place.Offset}");
+            Assert.True(MathF.Abs(car.Place.Offset) <= _track.Limit(car.Place.Index), $"{car.Place.Offset}");
             Assert.True(float.IsFinite(car.Position.X + car.Position.Y + car.Speed + car.Heading));
         }
     }

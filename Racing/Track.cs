@@ -19,11 +19,12 @@ internal readonly record struct TrackPosition(
 // road there, is it grass?" without looking at any triangle.
 internal sealed class Track
 {
-    private sealed record Data(string Name, float Length, float RoadHalfWidth, float KerbWidth, float Limit,
+    private sealed record Data(string Name, float Length, float KerbWidth, float GrassWidth,
         float[][] Points, int[] CurveKerbs, float[][] Lamps);
 
     private readonly Vector3[] _points;
     private readonly float[] _bank;         // meters down per meter to the right
+    private readonly float[] _halfWidth;    // the road is not equally wide everywhere
     private readonly bool[] _hasKerb;
 
     public Track(string path)
@@ -33,11 +34,11 @@ internal sealed class Track
             ?? throw new InvalidDataException($"{path} is empty.");
         Name = data.Name;
         Length = data.Length;
-        RoadHalfWidth = data.RoadHalfWidth;
         KerbWidth = data.KerbWidth;
-        Limit = data.Limit;
+        GrassWidth = data.GrassWidth;
         _points = data.Points.Select(p => new Vector3(p[0], p[1], p[2])).ToArray();
         _bank = data.Points.Select(p => p[3]).ToArray();
+        _halfWidth = data.Points.Select(p => p[4]).ToArray();
         _hasKerb = new bool[_points.Length];
         foreach (int i in data.CurveKerbs) _hasKerb[i] = true;
         Lamps = data.Lamps.Select(p => new Vector3(p[0], p[1], p[2])).ToArray();
@@ -45,9 +46,10 @@ internal sealed class Track
 
     public string Name { get; }
     public float Length { get; }
-    public float RoadHalfWidth { get; }
     public float KerbWidth { get; }
-    public float Limit { get; }             // here stands the guard rail
+    public float GrassWidth { get; }
+    public float RoadHalfWidth(int index) => _halfWidth[Wrap(index)];
+    public float Limit(int index) => RoadHalfWidth(index) + GrassWidth;     // here stands the guard rail
     public IReadOnlyList<Vector3> Lamps { get; }
 
     public int PointCount => _points.Length;
@@ -104,7 +106,7 @@ internal sealed class Track
 
     public Ground GroundAt(int index, float offset)
     {
-        float beside = MathF.Abs(offset) - RoadHalfWidth;
+        float beside = MathF.Abs(offset) - RoadHalfWidth(index);
         if (beside <= 0) return Ground.Road;
         return _hasKerb[Wrap(index)] && beside <= KerbWidth ? Ground.Kerb : Ground.Grass;
     }

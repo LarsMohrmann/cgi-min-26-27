@@ -34,8 +34,8 @@ internal sealed class ChaseCamera
         Vector3 center = car.Position with { Y = _height };
 
         // grass and the guard rail shake the picture
-        float strength = car.WheelsOnGrass / 4f * MathF.Min(1, MathF.Abs(car.Speed) / 25) * 0.05f + car.Impact * 0.25f;
-        _shake += deltaTime * 45;
+        float strength = car.WheelsOnGrass / 4f * MathF.Min(1, MathF.Abs(car.Speed) / 25) * 0.018f + car.Impact * 0.2f;
+        _shake += deltaTime * 26;
         var shake = new Vector3(0, MathF.Sin(_shake) * strength, MathF.Sin(_shake * 0.73f) * strength * 0.5f);
 
         Vector3 position = center - forward * view.Back + Vector3.UnitY * (view.Up - slope * view.Back * 0.8f) + shake;

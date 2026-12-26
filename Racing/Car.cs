@@ -16,7 +16,7 @@ internal sealed class Car
     private const float Braking = 24;
     private const float SideGrip = 31;              // how fast it can go through curves
     private const float TurnRadius = 6.5f;          // the tightest curve when driving slowly
-    private const float SteeringSpeed = 10;         // how directly the wheels follow the driver, per second
+    private const float FastestTurn = 1.4f;         // radians per second; without a limit it is nervous around 60 km/h
     private const float GrassGrip = 0.45f;          // part of the grip that is left on grass
     private const float GrassDrag = 0.75f;          // how strongly grass slows down
     private const float HalfWidth = 0.95f;
@@ -24,6 +24,7 @@ internal sealed class Car
     private static readonly Vector2[] Wheels = [new(1.3f, 0.86f), new(1.3f, -0.86f), new(-1.3f, 0.86f), new(-1.3f, -0.86f)];
 
     private readonly Track _track;
+    private float _grass;       // 0 = road, 1 = all wheels on grass, follows slowly
 
     public Car(Track track, float startDistance, float offset = 0)
     {
@@ -73,7 +74,9 @@ internal sealed class Car
             WheelGrounds[i] = _track.GroundAt(Place.Index, offset);
             if (WheelGrounds[i] == Ground.Grass) WheelsOnGrass++;
         }
-        float grass = WheelsOnGrass / 4f;
+        // soft transition: the edge of the grass is not a step
+        _grass += (WheelsOnGrass / 4f - _grass) * (1 - MathF.Exp(-9 * dt));
+        float grass = _grass;
         float grip = MathHelper.Lerp(1, GrassGrip, grass);
 
         Speed = Vector3.Dot(Velocity, Forward);
@@ -94,9 +97,12 @@ internal sealed class Car
         ForwardForce = Approach(ForwardForce, Math.Clamp(force / Braking, -1, 1), 8 * dt);
 
         // ---- steering: at low speed limited by the angle of the wheels, at high speed by the grip
-        Steering = Approach(Steering, Math.Clamp(controls.Steering, -1, 1), SteeringSpeed * dt);
+        // the wheels follow the driver gently when driving slowly and directly when driving fast
         float speed = MathF.Abs(Speed);
-        float turn = Steering * MathF.Min(speed / TurnRadius, SideGrip * grip * 1.15f / MathF.Max(speed, 1)) * MathF.Sign(Speed);
+        float steeringSpeed = MathHelper.Lerp(3.5f, 9, MathF.Min(1, speed / 30));
+        Steering = Approach(Steering, Math.Clamp(controls.Steering, -1, 1), steeringSpeed * dt);
+        float turn = MathF.Min(speed / TurnRadius, MathF.Min(FastestTurn, SideGrip * grip * 1.15f / MathF.Max(speed, 1)));
+        turn *= Steering * MathF.Sign(Speed);
         Heading += turn * dt;
 
         // ---- sideways: the tires stop the sliding, but only with limited force
@@ -149,7 +155,7 @@ internal sealed class Car
 
     private void HitGuardRail()
     {
-        float room = _track.Limit - HalfWidth - 0.2f;
+        float room = _track.Limit(Place.Index) - HalfWidth - 0.2f;
         float outside = MathF.Abs(Place.Offset) - room;
         if (outside <= 0) return;
 
