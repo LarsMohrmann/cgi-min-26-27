@@ -1,9 +1,11 @@
 # Painting
 
-An experiment: post-processing that makes the image of the engine look painted, in oil or watercolor.
+An experiment: post-processing that makes the image of the engine look painted: in oil, in watercolor, or with thousands
+of single brush strokes.
 
 ```
 dotnet run --project Example                                                   (key V switches the style, in all three)
+dotnet run --project Racing -- --track coast --style brushstrokes
 dotnet run --project Racing -- --track city --evening --style watercolor
 dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --style oil
 ```
@@ -15,48 +17,65 @@ var painting = new PaintingEffect(renderer) { Style = PaintingStyle.Oil, Camera 
 deferred.ImageEffect = painting;        // null = off; EndFrame() draws it
 ```
 
-Normal, oil and watercolor: [coast](Pictures/coast.jpg), [city](Pictures/city.jpg),
+Normal, oil, watercolor and brush strokes: [coast](Pictures/coast.jpg), [city](Pictures/city.jpg),
 [canyon](Pictures/canyon.jpg), [steampunk](Pictures/steampunk.jpg).
 
 ## How it works
 
 | Pass | Style | |
 |---|---|---|
-| `painting_noise` | both | random pattern, calculated from the world position in the G-buffer |
-| `structure_tensor`, `blur` | both | direction of the brush: along the edges, on plain areas along the surface |
-| `kuwahara` | both | areas of paint with sharp edges |
+| `painting_noise` | all | random pattern, calculated from the world position in the G-buffer |
+| `structure_tensor`, `blur` | all | direction of the brush: along the edges, on plain areas along the surface |
+| `kuwahara` | all | areas of paint with sharp edges |
 | `oil_strokes` | oil | traces of the brush hairs along the direction, and the height of the paint |
-| `oil_light` | oil | light on the thick paint, canvas |
+| `oil_light` | oil, brush strokes | light on the thick paint, canvas |
 | `watercolor_wash` | watercolor | a few steps of brightness |
 | `watercolor_edges`, `blur` | watercolor | borders of the areas, from normal, position and color |
 | `watercolor` | watercolor | pigment on paper: wobbly and dark borders, paper grain, white paper |
+| `underpainting` | brush strokes | thin first layer of paint |
+| `brushstroke` | brush strokes | the strokes, no fullscreen pass but real triangles |
+
+### Brush strokes
+
+Oil and watercolor calculate every pixel on its own. In the style `Brushstrokes`, every stroke is a bent strip of
+triangles with a beginning and an end, one color and its own hairs. It can reach over the outline of an object.
+
+- **Where?** The surfaces of the world are divided into cells, each with one stroke at a random place. A grid of points
+  looks into the G-buffer to find the visible cells. The scene needs no preparation.
+- **What does it look like?** It takes the color of the image at its center, follows the direction of the structure
+  tensor and is lifted where the color changes.
+- **In which order?** Three layers, from the broad brush to the fine one; the fine ones only paint details. Within a
+  layer the order is random, but always the same. The depth buffer sorts by this order instead of the distance.
+- **Too fast for the eye?** On a road below a fast car, strokes fixed to the screen take over that point in the
+  direction of the movement: along a stroke, nobody sees it sliding.
+
+`PaintingEffect.Brushes` sets the sizes of the brushes.
 
 ## In motion
 
 - The pattern moves with the surfaces, not with the screen. Its size changes in steps of 2 with the distance.
 - Moving objects need an entry in `MovingObjects`, otherwise the pattern flows over them.
-- What moves by more than 8 to 50 pixels per frame loses the pattern, it would only flicker. A fast road is
-  therefore plain; a single screenshot does not show this, `--frames 4` does.
+- Oil and watercolor: what moves by more than 8 to 50 pixels per frame loses the pattern, it would only flicker.
+  A fast road is therefore plain; a single screenshot does not show this, `--frames 4` does.
 - Paper and canvas are fixed to the screen on purpose: they are the sheet, not the world.
 
 Measured from one frame to the next in `Racing` at full speed: difference in brightness (0 to 255) after following
 the movement of the surfaces. Smaller = calmer; the last column is the same effect with a pattern fixed to the screen.
 
-| | normal | oil | watercolor | fixed oil / watercolor |
-|---|---|---|---|---|
-| coast | 0.9 | 4.5 | 5.7 | 7.0 / 7.0 |
-| city | 1.0 | 3.3 | 6.4 | 6.0 / 7.8 |
+| | normal | oil | watercolor | brush strokes | fixed oil / watercolor |
+|---|---|---|---|---|---|
+| coast | 0.9 | 4.5 | 5.7 | 10.7 | 7.0 / 7.0 |
+| city | 1.0 | 3.3 | 6.4 | 7.9 | 6.0 / 7.8 |
+
+The brush strokes are the least calm. About half of their value comes from the measurement (it follows movements only
+in whole pixels, and the strokes have strong contrasts). The rest is real: broad strokes stay on their surface, but the
+outlines of small things change from frame to frame, as in a hand-painted animation.
 
 ## Time per frame
 
-GeForce RTX 4060, 1920x1080, `Racing --benchmark 500`: about 3.5 ms for each style.
+GeForce RTX 4060, 1920x1080, `Racing --benchmark 500`: about 3.5 ms for oil and watercolor, 7 to 8 ms for the brush strokes.
 
-| | normal | oil | watercolor |
-|---|---|---|---|
-| coast | 4.2 ms (237 fps) | 7.6 ms (132 fps) | 7.7 ms (129 fps) |
-| city, evening | 6.2 ms (160 fps) | 9.6 ms (104 fps) | 9.8 ms (102 fps) |
-
-## What is missing
-
-Every pixel is still calculated on its own: strokes never reach over the outline of an object, and they have no
-beginning and no end. For that, real strokes are needed: many small textured quads on the surfaces.
+| | normal | oil | watercolor | brush strokes |
+|---|---|---|---|---|
+| coast | 4.2 ms (237 fps) | 7.6 ms (132 fps) | 7.7 ms (129 fps) | 11.3 ms (88 fps) |
+| city, evening | 6.2 ms (160 fps) | 9.6 ms (104 fps) | 9.8 ms (102 fps) | 14.1 ms (71 fps) |

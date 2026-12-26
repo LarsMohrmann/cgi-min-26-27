@@ -25,7 +25,7 @@ internal sealed record StartOptions(int Track, int Difficulty, int Time, bool Me
 }
 
 // A small arcade racing game in low-poly style.
-// Keys: arrow keys or WASD = drive, C = camera, N = day / evening / night, V = normal / oil / watercolor, R = back to the start, B = the test driver takes
+// Keys: arrow keys or WASD = drive, C = camera, N = day / evening / night, V = normal / oil / watercolor / brushstrokes, R = back to the start, B = the test driver takes
 // over, P = pause, Escape = menu.
 internal sealed class RacingGame : Application
 {

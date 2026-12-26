@@ -47,6 +47,7 @@ public class ImageTests
     [Theory]
     [InlineData("oil")]
     [InlineData("watercolor")]
+    [InlineData("brushstrokes")]
     public void PaintedImageStaysSimilar(string style)
     {
         string normal = Path.Combine(AppContext.BaseDirectory, "Images", $"painting_{style}_normal.png");

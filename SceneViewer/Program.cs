@@ -9,7 +9,7 @@ namespace SceneViewer;
 // Shows a scene file (*.scene.json) and loads it again whenever it changes:
 //   SceneViewer my.scene.json                              window with hot reload
 //   SceneViewer my.scene.json --screenshot out.png         one image, without a visible window
-//   SceneViewer my.scene.json --style oil                  looks painted, also --style watercolor
+//   SceneViewer my.scene.json --style oil                  looks painted, also watercolor, brushstrokes
 //   SceneViewer my.scene.json --check                      only checks the file, without graphics
 //   SceneViewer --schema scene.schema.json                 writes the JSON schema of the format
 // Exit code: 0 = ok, 1 = problem with the scene, 2 = wrong command line.
@@ -42,7 +42,7 @@ internal static class Program
         {
             Console.Error.WriteLine(exception.Message);
             Console.Error.WriteLine("SceneViewer FILE.scene.json [options]   |   SceneViewer FILE.scene.json --check   |   SceneViewer --schema FILE");
-            Console.Error.WriteLine("  --style NAME         oil or watercolor");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor or brushstrokes");
             Console.Error.WriteLine(AgentOptions.Usage(SceneRenderer.Views));
             return 2;
         }

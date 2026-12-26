@@ -8,6 +8,7 @@ uniform vec2 uTexelSize;
 uniform float uScale;           // size of the canvas threads relative to an image with 1080 rows
 uniform float uRelief;
 uniform float uCanvas;
+uniform float uSmooth;          // 0.5 = smooth the steps at the edges of the colors, 0 = leave them
 
 in vec2 uv;
 out vec4 outColor;
@@ -31,7 +32,10 @@ float height(vec2 offset)
 
 void main()
 {
-    vec3 color = texture(uStrokes, uv).rgb;
+    // four points between the pixels: the linear filter of the texture averages the neighbors
+    vec2 d = uSmooth * uTexelSize;
+    vec3 color = 0.25 * (texture(uStrokes, uv + d).rgb + texture(uStrokes, uv - d).rgb
+                       + texture(uStrokes, uv + vec2(d.x, -d.y)).rgb + texture(uStrokes, uv + vec2(-d.x, d.y)).rgb);
 
     vec2 slope = vec2(height(vec2(1, 0)) - height(vec2(-1, 0)), height(vec2(0, 1)) - height(vec2(0, -1))) * 0.5;
     vec3 normal = normalize(vec3(-slope, 1.0));

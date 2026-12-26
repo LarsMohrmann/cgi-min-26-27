@@ -13,7 +13,7 @@ namespace SceneViewer;
 // material files or an image changes, the scene is built again; if there is an error in the file, the
 // last working scene stays and the error is shown.
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
-// 1 = final image, 2-6 = G-buffer views, V = normal / oil / watercolor, C = back to the camera of the file,
+// 1 = final image, 2-6 = G-buffer views, V = normal / oil / watercolor / brushstrokes, C = back to the camera of the file,
 // R = restart the movement, P = pause, . = one time step, Tab = text on/off, Escape = quit.
 internal sealed class ViewerWindow : Application
 {

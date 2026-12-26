@@ -39,7 +39,7 @@ internal static class Program
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --style NAME         oil or watercolor");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor or brushstrokes");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }
@@ -78,7 +78,7 @@ internal static class Program
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
 // 1 = final image, 2-6 = color/normal/position/material/emission G-buffer, N = next environment, I = environment light on/off,
 // B = bloom on/off, M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
-// F = FXAA on/off, H = shadows on/off, V = normal / oil / watercolor (project Painting), Page up/down = exposure, Tab = UI on/off,
+// F = FXAA on/off, H = shadows on/off, V = normal / oil / watercolor / brushstrokes (project Painting), Page up/down = exposure, Tab = UI on/off,
 // P = pause, . = one time step, Escape = quit.
 // UI (lecture 12): a settings panel at the right edge, a title, the frame rate and the names of the
 // spheres, in canvas units: the layout stays the same at every resolution and aspect ratio.

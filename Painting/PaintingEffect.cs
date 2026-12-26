@@ -7,7 +7,7 @@ using OpenTK.Mathematics;
 
 namespace Painting;
 
-public enum PaintingStyle { None, Oil, Watercolor }
+public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes }
 
 // Makes the finished image look painted:
 //   deferred.ImageEffect = new PaintingEffect(renderer) { Style = PaintingStyle.Oil, Camera = camera };
@@ -18,6 +18,8 @@ public enum PaintingStyle { None, Oil, Watercolor }
 // Oil:        4. brush strokes along the direction (oil_strokes)   5. light on the thick paint, canvas (oil_light)
 // Watercolor: 4. layers of paint (watercolor_wash)   5. borders of the areas, sharp and blurred (watercolor_edges)
 //             6. pigment on paper (watercolor)
+// Brushstrokes: 4. a thin first layer (underpainting)   5. thousands of single strokes (brushstroke), first with a
+//             broad brush, then with finer ones where there are details   6. light on the paint (oil_light)
 public sealed class PaintingEffect : IImageEffect, IDisposable
 {
     private readonly OpenGlRenderer _renderer;
@@ -29,6 +31,9 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     private readonly KuwaharaMaterial _kuwaharaMaterial = new();
     private readonly OilStrokesMaterial _oilStrokesMaterial = new();
     private readonly OilLightMaterial _oilLightMaterial = new();
+    private readonly UnderpaintingMaterial _underpaintingMaterial = new();
+    private readonly BrushstrokeMaterial _brushstrokeMaterial = new();
+    private readonly Mesh _strip = new(CreateStrip(6));
     private readonly WatercolorWashMaterial _washMaterial = new();
     private readonly WatercolorEdgesMaterial _edgesMaterial = new();
     private readonly WatercolorMaterial _watercolorMaterial = new();
@@ -47,8 +52,8 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // With None the image stays as it is; then better set DeferredRendering.ImageEffect to null, that costs nothing.
     public PaintingStyle Style { get; set; }
 
-    // None -> Oil -> Watercolor -> None, for a key or a button
-    public void NextStyle() => Style = (PaintingStyle)(((int)Style + 1) % 3);
+    // None -> Oil -> Watercolor -> Brushstrokes -> None, for a key or a button
+    public void NextStyle() => Style = (PaintingStyle)(((int)Style + 1) % 4);
 
     // The camera the image is drawn with
     public Camera Camera { get; set; } = new(Vector3.Zero, -Vector3.UnitZ);
@@ -65,6 +70,10 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     public float WatercolorRadius { get; set; } = 6;
     public float WatercolorWobbleSize { get; set; } = 22;
     public float WatercolorLevels { get; set; } = 7;    // number of brightness steps
+
+    // The brushes, from the first layer to the last: half length and half width; how much detail the image needs there
+    public (float Length, float Width, float MinDetail)[] Brushes { get; set; } =
+        [(80, 19, 0), (42, 9, 0.045f), (20, 4, 0.1f)];
 
     // The value of a command line option; null = no style
     public static PaintingStyle ParseStyle(string? name) =>
@@ -105,6 +114,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         DrawInto(_simple!, _kuwaharaMaterial);
 
         if (Style == PaintingStyle.Watercolor) DrawWatercolor(gBuffer, pixelSize, scale);
+        else if (Style == PaintingStyle.Brushstrokes) DrawBrushstrokes(gBuffer, viewProjection, pixelSize, scale);
         else DrawOil(scale);
     }
 
@@ -115,8 +125,40 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _oilStrokesMaterial.Noise = _noise!.ColorTexture;
         _oilStrokesMaterial.StrokeLength = OilStrokeLength * scale;
         DrawInto(_painted!, _oilStrokesMaterial);
+        DrawOilLight(scale);
+    }
 
+    private void DrawBrushstrokes(GBuffer gBuffer, Matrix4 viewProjection, float pixelSize, float scale)
+    {
+        _underpaintingMaterial.Image = _simple!.ColorTexture;
+        DrawInto(_painted!, _underpaintingMaterial);
+
+        _brushstrokeMaterial.GBuffer = gBuffer;
+        _brushstrokeMaterial.Image = _simple.ColorTexture;
+        _brushstrokeMaterial.Tensor = _tensor!.ColorTexture;
+        _brushstrokeMaterial.ViewProjection = viewProjection;
+        _brushstrokeMaterial.PreviousViewProjection = _noiseMaterial.PreviousViewProjection;
+        _brushstrokeMaterial.PixelSize = pixelSize;
+        _brushstrokeMaterial.Objects = MovingObjects;
+
+        // The depth buffer sorts the strokes by the order of painting, not by the distance.
+        GL.Enable(EnableCap.DepthTest);
+        GL.Clear(ClearBufferMask.DepthBufferBit);
+        for (int i = 0; i < Brushes.Length; i++)
+        {
+            _brushstrokeMaterial.StrokeSize = new Vector2(Brushes[i].Length, Brushes[i].Width) * scale;
+            _brushstrokeMaterial.MinDetail = Brushes[i].MinDetail;
+            _brushstrokeMaterial.Layer = (float)i / Brushes.Length;
+            _renderer.Draw(_strip, _brushstrokeMaterial, Matrix4.Identity, Camera, _brushstrokeMaterial.Instances);
+        }
+        GL.Disable(EnableCap.DepthTest);
+        DrawOilLight(scale);
+    }
+
+    private void DrawOilLight(float scale)
+    {
         _oilLightMaterial.Strokes = _painted!.ColorTexture;
+        _oilLightMaterial.Smooth = Style == PaintingStyle.Brushstrokes;     // the strokes have hard edges
         _oilLightMaterial.Scale = scale;
         _oilLightMaterial.Relief = OilRelief;
         _oilLightMaterial.Canvas = OilCanvas;
@@ -144,6 +186,21 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _watercolorMaterial.Noise = _noise.ColorTexture;
         _watercolorMaterial.Scale = scale;
         DrawOntoScreen(_watercolorMaterial);
+    }
+
+    // A strip of quads, along x and y from -1 to 1
+    private static MeshData CreateStrip(int quads)
+    {
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+        for (uint i = 0; i <= quads; i++)
+        {
+            float x = 2.0f * i / quads - 1;
+            vertices.Add(new Vertex(new Vector3(x, -1, 0), Vector3.UnitZ, Vector2.Zero));
+            vertices.Add(new Vertex(new Vector3(x, 1, 0), Vector3.UnitZ, Vector2.Zero));
+            if (i < quads) indices.AddRange([2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3]);
+        }
+        return new MeshData(vertices.ToArray(), indices.ToArray());
     }
 
     private void DrawInto(RenderTarget target, FullscreenMaterial material)
@@ -179,7 +236,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _tensor = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba16f, false);
         _tensorBlurred = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba16f, false);
         _simple = new RenderTarget(width, height, PixelInternalFormat.Rgba8, false);
-        _painted = new RenderTarget(width, height, PixelInternalFormat.Rgba16f, false);
+        _painted = new RenderTarget(width, height, PixelInternalFormat.Rgba16f, true);     // depth: order of the brush strokes
         _edges = new RenderTarget(width, height, PixelInternalFormat.Rgba8, false);
         _wideEdges = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba8, false);
         _wideEdgesBlurred = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba8, false);
@@ -195,5 +252,6 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     {
         DisposeTargets();
         _quad.Dispose();
+        _strip.Dispose();
     }
 }
