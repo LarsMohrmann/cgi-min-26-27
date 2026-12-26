@@ -110,7 +110,8 @@ internal sealed class Driver(Track track, RacingLine line, float skill = 1)
         float shift = passing - line.Offset(next.Place.Index);
 
         bool isBeside = MathF.Abs(car.Place.Offset - next.Place.Offset) > CarWidth;
-        float limit = isBeside || gap > 9 ? float.MaxValue : MathF.Max(5, next.Speed + (gap - 5.5f) * 1.5f);
+        // Only who is behind brakes. Two cars next to each other would otherwise wait for each other forever.
+        float limit = isBeside || gap > 9 || gap < 1.5f ? float.MaxValue : MathF.Max(5, next.Speed + (gap - 5.5f) * 1.5f);
         return (shift, limit);
     }
 }

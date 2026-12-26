@@ -7,39 +7,47 @@ using OpenTK.Windowing.Desktop;
 namespace Racing;
 
 //   Racing                                         play
+//   Racing --track city --difficulty hard          starts this race without the menu
 //   Racing --evening                               start in the evening
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
 //   Racing --look 0,50,0,10,0,10 --screenshot ...  image from another position
+//   Racing --menu --screenshot ...                  image of the menu
 //   Racing --clumsy ...                            the test driver leaves the road (to look at the effects)
 //   Racing --report-race                           all six test drivers drive a race without graphics
 //   Racing --report 3                              the test driver drives 3 laps without graphics and reports
 internal static class Program
 {
+    private static readonly string[] TrackNames = ["coast", "city", "canyon"];
+
     private static int Main(string[] args)
     {
-        var track = new Track(Path.Combine(AppContext.BaseDirectory, "Assets", "coast.points.json"));
-        if (args is ["--report", string laps]) return Report(track, int.Parse(laps, CultureInfo.InvariantCulture));
-
-        if (args is ["--report-race"]) return ReportRace(track);
-
-        // --look x,y,z,x,y,z: camera position and target
-        string[] rest = args;
-        float[]? look = null;
-        if (Array.IndexOf(args, "--look") is >= 0 and int at && at + 1 < args.Length)
-        {
-            look = args[at + 1].Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-            rest = [.. args[..at], .. args[(at + 2)..]];
-        }
-
+        var tracks = TrackNames.Select(name => (name, new Track(Path.Combine(AppContext.BaseDirectory, "Assets", $"{name}.points.json")))).ToArray();
         AgentOptions options;
+        StartOptions start;
+        float[]? look;
         try
         {
-            options = AgentOptions.Parse(rest.Except(["--evening", "--clumsy"]).ToArray(), ["final"]);
+            // our own options are taken out of the list, the rest is for AgentOptions
+            var rest = new List<string>(args);
+            string? trackName = TakeValue(rest, "--track"), difficultyName = TakeValue(rest, "--difficulty");
+            int track = trackName is null ? 0 : Find(TrackNames, trackName);
+            int difficulty = difficultyName is null ? 0 : Find(Difficulty.All.Select(d => d.Name).ToArray(), difficultyName);
+
+            if (TakeValue(rest, "--report") is string laps) return Report(tracks[track].Item2, int.Parse(laps, CultureInfo.InvariantCulture));
+            if (rest.Remove("--report-race")) return ReportRace(tracks[track].Item2, Difficulty.All[difficulty]);
+
+            // --look x,y,z,x,y,z: camera position and target
+            look = TakeValue(rest, "--look")?.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            bool menu = rest.Remove("--menu");
+            start = new StartOptions(track, difficulty, rest.Remove("--evening"), menu, rest.Remove("--clumsy"));
+            options = AgentOptions.Parse(rest.ToArray(), ["final"]);
+            // with a track on the command line or for a screenshot the race starts at once
+            if (trackName is null && !options.HasCapture) start = start with { Menu = true };
         }
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --evening            evening instead of day\n  --report LAPS        test drive without graphics");
+            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
             Console.Error.WriteLine(AgentOptions.Usage(["final"]));
             return 2;
         }
@@ -53,7 +61,7 @@ internal static class Program
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core
         };
-        using var game = new RacingGame(settings, options, track, args.Contains("--evening"), args.Contains("--clumsy"))
+        using var game = new RacingGame(settings, options, tracks, start)
         {
             LookFrom = look is null ? null : new Vector3(look[0], look[1], look[2]),
             LookAt = look is null ? default : new Vector3(look[3], look[4], look[5])
@@ -62,12 +70,30 @@ internal static class Program
         return 0;
     }
 
-    // A whole race of the test drivers, without graphics
-    private static int ReportRace(Track track)
+    // Removes an option and its value from the list; null = the option is not there
+    private static string? TakeValue(List<string> args, string name)
     {
-        var race = new Race(track, new RacingLine(track));
+        int at = args.IndexOf(name);
+        if (at < 0) return null;
+        if (at + 1 >= args.Count) throw new ArgumentException($"{name} needs a value.");
+        string value = args[at + 1];
+        args.RemoveRange(at, 2);
+        return value;
+    }
+
+    private static int Find(string[] names, string name)
+    {
+        int index = Array.FindIndex(names, n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return index >= 0 ? index : throw new ArgumentException($"'{name}' is unknown: {string.Join(", ", names)}");
+    }
+
+    // A whole race of the test drivers, without graphics
+    private static int ReportRace(Track track, Difficulty difficulty)
+    {
+        var race = new Race(track, new RacingLine(track), difficulty);
         var before = race.Racers.ToDictionary(r => r, race.PositionOf);
         int overtakes = 0;
+        double beside = 0;      // seconds in which an opponent is beside the road, all together
         while (race.Racers.Any(r => r.FinishTime is null) && race.Time < 400)
         {
             race.Update(null, 1 / 60f);
@@ -76,11 +102,13 @@ internal static class Program
                 int position = race.PositionOf(racer);
                 if (position < before[racer]) overtakes += before[racer] - position;
                 before[racer] = position;
+                TrackPosition place = racer.Car.Place;
+                if (MathF.Abs(place.Offset) > track.RoadHalfWidth(place.Index) + track.KerbWidth) beside += 1 / 60.0;
             }
         }
         foreach (Racer racer in race.Standings)
             Console.WriteLine($"{racer.Name,-8} {LapTimer.Format(racer.FinishTime)}   laps {string.Join(", ", racer.Timer.Laps.Select(l => LapTimer.Format(l)))}");
-        Console.WriteLine($"{overtakes} times overtaken, {race.Contacts} contacts");
+        Console.WriteLine($"{overtakes} times overtaken, {race.Contacts} contacts, {beside.ToString("0.0", CultureInfo.InvariantCulture)} s beside the road");
         return race.Racers.All(r => r.FinishTime is not null) ? 0 : 1;
     }
 

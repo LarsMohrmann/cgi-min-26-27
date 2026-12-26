@@ -36,6 +36,9 @@ internal sealed class Car
         TotalDistance = track.Difference(0, Place.Distance);
     }
 
+    // Strength of the engine, 1 = normal; the opponents get a little more on the higher levels of difficulty
+    public float Power { get; init; } = 1;
+
     public Vector3 Position { get; private set; }
     public Vector3 Velocity { get; private set; }       // horizontal
     public float Heading { get; private set; }          // 0 = along +x, growing to the right
@@ -94,7 +97,7 @@ internal sealed class Car
         Slide = Vector3.Dot(Velocity, Right);
 
         // ---- forwards: engine, brake, resistance, slope
-        float force = controls.Throttle * Acceleration * MathHelper.Lerp(1, 0.6f, grass);
+        float force = controls.Throttle * Acceleration * Power * MathHelper.Lerp(1, 0.6f, grass);
         // the resistance of the air grows with the square of the speed; at top speed it is as strong as the engine
         force -= Acceleration * Speed * MathF.Abs(Speed) / (TopSpeed * TopSpeed);
         if (controls.Throttle < 0.05f) force -= Math.Clamp(Speed, -1, 1) * 2;

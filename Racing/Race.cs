@@ -13,12 +13,21 @@ internal sealed class Racer(string name, Car car, LapTimer timer, Driver driver)
     public bool IsPlayer => Name == Race.PlayerName;
 }
 
+// How hard it is to win. ExtraSkill: how much faster the opponents drive through the curves. Power: strength of
+// their engines. Waiting: how much slower they get when they are far ahead of the player.
+internal sealed record Difficulty(string Name, float ExtraSkill, float Power, float Waiting)
+{
+    public static readonly Difficulty[] All =
+        [new("Easy", 0, 1, 0.05f), new("Medium", 0.035f, 1.06f, 0.035f), new("Hard", 0.065f, 1.12f, 0.015f)];
+}
+
 // One race: grid, countdown, driving, collisions, positions. It knows nothing about graphics, so the test
 // drivers can drive a whole race in less than a second.
 internal sealed class Race
 {
     public const string PlayerName = "You";
     private const float CountdownLength = 3.5f;
+    private const float MostSkill = 1.06f;      // with more, the tires could not hold the car in the curves
 
     // Name and skill of the opponents, from the first to the last place on the grid
     private static readonly (string Name, float Skill)[] Opponents =
@@ -26,15 +35,17 @@ internal sealed class Race
 
     private readonly Track _track;
     private readonly List<Car> _cars;
+    private readonly Difficulty _difficulty;
 
-    public Race(Track track, RacingLine line, int laps = 3)
+    public Race(Track track, RacingLine line, Difficulty? difficulty = null, int laps = 3)
     {
         _track = track;
+        _difficulty = difficulty ?? Difficulty.All[0];
         Laps = laps;
         // two rows on the grid, everybody 8 meters behind the one before; the player starts last
-        Racer Create(string name, float skill, int place) => new(name,
-            new Car(track, track.Length - 9 - place * 8, place % 2 == 0 ? -3.2f : 3.2f), new LapTimer(track), new Driver(track, line, skill));
-        Racers = [Create(PlayerName, 1, Opponents.Length), .. Opponents.Select((o, i) => Create(o.Name, o.Skill, i))];
+        Racer Create(string name, float skill, float power, int place) => new(name,
+            new Car(track, track.Length - 9 - place * 8, place % 2 == 0 ? -3.2f : 3.2f) { Power = power }, new LapTimer(track), new Driver(track, line, skill));
+        Racers = [Create(PlayerName, 1, 1, Opponents.Length), .. Opponents.Select((o, i) => Create(o.Name, o.Skill, _difficulty.Power, i))];
         _cars = Racers.Select(r => r.Car).ToList();
     }
 
@@ -83,12 +94,13 @@ internal sealed class Race
     }
 
     // A race is more fun if the field stays together: who is far ahead of the player drives a little slower,
-    // who is far behind a little faster (at most 5 %).
+    // who is far behind a little faster (5 %).
     private void KeepTogether(Racer racer)
     {
         if (racer.IsPlayer) return;
-        float skill = Opponents.First(o => o.Name == racer.Name).Skill;
+        float skill = Opponents.First(o => o.Name == racer.Name).Skill + _difficulty.ExtraSkill;
         double ahead = racer.Car.TotalDistance - Player.Car.TotalDistance;
-        racer.Driver.Skill = skill * (1 - 0.05f * (float)Math.Clamp(ahead / 150, -1, 1));
+        float part = (float)Math.Clamp(ahead / 150, -1, 1);
+        racer.Driver.Skill = MathF.Min(MostSkill, skill * (1 - part * (part > 0 ? _difficulty.Waiting : 0.05f)));
     }
 }

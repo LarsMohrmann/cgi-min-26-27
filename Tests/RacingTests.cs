@@ -7,19 +7,25 @@ namespace Tests;
 public class RacingTests
 {
     private const float Step = 1 / 60f;
-    private readonly Track _track = new(Path.Combine(Repository.Root, "Racing", "Assets", "coast.points.json"));
+    private readonly Track _track = Load("coast");
+
+    private static Track Load(string name) => new(Path.Combine(Repository.Root, "Racing", "Assets", $"{name}.points.json"));
 
     private static void Drive(Car car, Controls controls, float seconds)
     {
         for (float t = 0; t < seconds; t += Step) car.Update(controls, Step);
     }
 
-    [Fact]
-    public void TestDriverCompletesCleanLaps()
+    [Theory]
+    [InlineData("coast")]
+    [InlineData("city")]
+    [InlineData("canyon")]
+    public void TestDriverCompletesCleanLaps(string name)
     {
-        var car = new Car(_track, _track.Length - 12);
-        var driver = new Driver(_track, new RacingLine(_track));
-        var timer = new LapTimer(_track);
+        Track track = Load(name);
+        var car = new Car(track, track.Length - 12);
+        var driver = new Driver(track, new RacingLine(track));
+        var timer = new LapTimer(track);
         for (double time = 0; time < 130 && timer.Laps.Count < 2; time += Step)
         {
             car.Update(driver.Drive(car), Step);
@@ -85,6 +91,48 @@ public class RacingTests
         Assert.Equal(race.Standings.Select(r => r.FinishTime), race.Racers.Select(r => r.FinishTime).Order());
         Assert.True(race.Player.FinishTime - race.Standings[0].FinishTime < 15);
         Assert.InRange(race.Contacts, 0, 40);
+    }
+
+    [Theory]
+    [InlineData("coast")]
+    [InlineData("city")]
+    [InlineData("canyon")]
+    public void OpponentsAreFasterOnHigherLevels(string name)
+    {
+        Track track = Load(name);
+        var line = new RacingLine(track);
+        double[] winners = Difficulty.All.Select(difficulty =>
+        {
+            var race = new Race(track, line, difficulty);
+            while (race.Time < 240 && race.Racers.Any(r => r.FinishTime is null)) race.Update(null, Step);
+            // nobody gets stuck: the last one arrives soon after the first one
+            Assert.All(race.Racers, r => Assert.NotNull(r.FinishTime));
+            Assert.InRange(race.Racers.Max(r => r.FinishTime!.Value) - race.Standings[0].FinishTime!.Value, 0, 20);
+            return race.Standings[0].FinishTime!.Value;
+        }).ToArray();
+        Assert.True(winners[0] > winners[1] + 2 && winners[1] > winners[2] + 2, string.Join(", ", winners));
+    }
+
+    [Fact]
+    public void TheCityHasNoGrass()
+    {
+        Track city = Load("city");
+        Assert.All(Enumerable.Range(0, city.PointCount), i => Assert.NotEqual(Ground.Grass, city.GroundAt(i, city.Limit(i) - 0.1f)));
+        Assert.Equal(Ground.Grass, Load("canyon").GroundAt(5, Load("canyon").Limit(5) - 0.1f));
+    }
+
+    [Fact]
+    public void MenuGoesAroundInBothDirections()
+    {
+        var menu = new Menu(("A", ["1", "2", "3"]), ("B", ["x", "y"]));
+        menu.Change(-1);
+        Assert.Equal("3", menu.Text(0));
+        menu.Change(1);
+        menu.MoveRow(-1);
+        menu.Change(1);
+        Assert.Equal((1, "1", "y"), (menu.SelectedRow, menu.Text(0), menu.Text(1)));
+        menu.MoveRow(1);
+        Assert.Equal(0, menu.SelectedRow);
     }
 
     [Fact]

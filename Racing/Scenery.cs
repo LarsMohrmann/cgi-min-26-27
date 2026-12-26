@@ -8,7 +8,7 @@ namespace Racing;
 // clouds. All movements are simple functions of the time.
 internal sealed class Scenery
 {
-    private const int Flocks = 3, GullsPerFlock = 5;
+    private const int GullsPerFlock = 5;
 
     private readonly List<(SceneNode Node, float Speed)> _rotors = new();
     private readonly SceneNode? _ferrisWheel;
@@ -16,8 +16,12 @@ internal sealed class Scenery
     private readonly List<(SceneNode Node, Vector3 Place, float Speed)> _clouds = new();
     private readonly List<(SceneNode Node, SceneNode Left, SceneNode Right)> _gulls = new();
     private readonly SceneNode[] _crowd;
+    private readonly IReadOnlyList<Vector3> _flocks;
+    private readonly SceneNode? _train;
+    private readonly (Vector3 From, Vector3 To) _rails;
+    private readonly GltfResources? _trainModel;
 
-    public Scenery(Scene scene, Track track, Func<string, GltfResources> load)
+    public Scenery(Scene scene, string name, Track track, Func<string, GltfResources> load)
     {
         var random = new Random(5);
         float Next(float min, float max) => min + (float)random.NextDouble() * (max - min);
@@ -28,7 +32,7 @@ internal sealed class Scenery
             return node;
         }
 
-        _crowd = [Create(load("coast_crowd0.glb"), "Crowd 0"), Create(load("coast_crowd1.glb"), "Crowd 1")];
+        _crowd = [Create(load($"{name}_crowd0.glb"), "Crowd 0"), Create(load($"{name}_crowd1.glb"), "Crowd 1")];
 
         GltfResources rotor = load("rotor.glb");
         foreach (Vector3 place in track.Turbines)
@@ -45,9 +49,17 @@ internal sealed class Scenery
         }
 
         GltfResources[] balloons = [load("balloon0.glb"), load("balloon1.glb"), load("balloon2.glb")];
-        Vector3[] places = [new(150, 75, 60), new(-20, 95, -90), new(-190, 80, -40), new(260, 100, -190), new(60, 60, 330), new(-330, 90, 260)];
-        for (int i = 0; i < places.Length; i++)
-            _balloons.Add((Create(balloons[i % 3], "Balloon", false), places[i], Next(0, 6)));
+        for (int i = 0; i < track.Balloons.Count; i++)
+            _balloons.Add((Create(balloons[i % 3], "Balloon", false), track.Balloons[i], Next(0, 6)));
+
+        if (track.Train is (Vector3, Vector3) rails)
+        {
+            _rails = rails;
+            _trainModel = load("train.glb");
+            _train = Create(_trainModel, "Train");
+            Vector3 way = rails.To - rails.From;
+            _train.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, -MathF.Atan2(way.Z, way.X));
+        }
 
         GltfResources[] clouds = [load("cloud0.glb"), load("cloud1.glb"), load("cloud2.glb")];
         for (int i = 0; i < 18; i++)
@@ -59,13 +71,19 @@ internal sealed class Scenery
         }
 
         GltfResources body = load("gull.glb"), wing = load("gull_wing.glb");
-        for (int i = 0; i < Flocks * GullsPerFlock; i++)
+        _flocks = track.Flocks;
+        for (int i = 0; i < _flocks.Count * GullsPerFlock; i++)
         {
             SceneNode node = Create(body, "Gull", false);
             SceneNode right = node.AddChild(wing.CreateNode("Wing")), left = node.AddChild(wing.CreateNode("Wing"));
             right.CastShadows = left.CastShadows = false;
             _gulls.Add((node, left, right));
         }
+    }
+
+    public void SetLampStrength(float strength)
+    {
+        if (_trainModel is not null) _trainModel.Materials["glow"].EmissionStrength = strength;
     }
 
     // excitement: 0 = the crowd sits still, 1 = everybody jumps
@@ -80,6 +98,14 @@ internal sealed class Scenery
         foreach ((SceneNode node, Vector3 place, float phase) in _balloons)
             node.Position = place + new Vector3(MathF.Sin(time * 0.05f + phase) * 22, MathF.Sin(time * 0.21f + phase * 2) * 4, MathF.Cos(time * 0.04f + phase) * 16);
 
+        if (_train is not null)
+        {
+            // back and forth between the two stations, with a break at both ends
+            float part = Math.Clamp(MathF.Abs(time / 34 % 2 - 1) * 1.2f - 0.1f, 0, 1);
+            part = part * part * (3 - 2 * part);        // starts and brakes gently
+            _train.Position = Vector3.Lerp(_rails.From, _rails.To, part);
+        }
+
         // clouds that leave the picture on one side come back on the other
         foreach ((SceneNode node, Vector3 place, float speed) in _clouds)
             node.Position = place with { X = (place.X + 900 + time * speed) % 1800 - 900 };
@@ -90,7 +116,7 @@ internal sealed class Scenery
             int flock = i / GullsPerFlock;
             float number = i % GullsPerFlock;
             // each flock circles above a part of the coast, the birds one behind the other
-            Vector3 center = flock switch { 0 => new(-20, 24, 215), 1 => new(-280, 26, 205), _ => new(225, 38, 235) };
+            Vector3 center = _flocks[flock];
             float radius = 26 + number * 2.2f, angle = time * 0.42f + flock * 2 - number * 0.19f;
             node.Position = center + new Vector3(MathF.Cos(angle) * radius, MathF.Sin(time * 0.7f + number) * 1.8f, MathF.Sin(angle) * radius);
             // looks along the circle and leans into it

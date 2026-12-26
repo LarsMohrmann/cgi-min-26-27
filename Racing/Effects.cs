@@ -99,6 +99,9 @@ internal sealed class Effects : IDisposable
         _lastMark.Clear();
     }
 
+    // What the wheels throw up beside the road: stones and sand instead of grass
+    public bool Gravel { get; set; }
+
     // ----- what a car leaves behind -------------------------------------------------------------------------
 
     public void Emit(Car car, float deltaTime)
@@ -115,7 +118,7 @@ internal sealed class Effects : IDisposable
                 for (int i = Count((isBack ? 190 : 80) * strength, deltaTime); i > 0; i--)
                     Add(new Particle
                     {
-                        Position = contact + Anywhere(0.12f), Color = Color("grass1", "grass2", "grass3", "grass4", "grass4", "trunk"),
+                        Position = contact + Anywhere(0.12f), Color = Gravel ? Color("dune", "dune2", "cliff", "cliff3") : Color("grass1", "grass2", "grass3", "grass4", "grass4", "trunk"),
                         Velocity = car.Velocity * Next(0.55f, 0.98f) + new Vector3(0, Next(0.6f, 3.4f) * strength, 0) + Anywhere(1.3f),
                         Life = Next(0.35f, 0.7f), Size = Next(0.03f, 0.09f), Gravity = 24, Drag = 0.3f, Spin = Next(4, 12), Ground = contact.Y
                     });

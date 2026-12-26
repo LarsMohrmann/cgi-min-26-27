@@ -1,10 +1,11 @@
 # Racing
 
-A small arcade racing game in low-poly style, made with the course engine: three laps against five opponents.
+A small arcade racing game in low-poly style, made with the course engine: three laps against five opponents,
+on three tracks (Coast, City, Canyon) and three levels of difficulty. A menu selects them.
 
 ```
 dotnet run --project Racing
-dotnet run --project Racing -- --evening
+dotnet run --project Racing -- --track city --difficulty hard --evening     (starts without the menu)
 ```
 
 | Key | |
@@ -14,15 +15,17 @@ dotnet run --project Racing -- --evening
 | N | day / evening |
 | B | the test driver takes over |
 | R | new race |
-| P, Escape | pause, quit |
+| P, Escape | pause, back to the menu |
 
 ## How it works
 
-- `Assets/coast.track.json` describes the track: a few points `[x, height, z, width of the road]` and
-  where the tunnel and the bridge are.
+- `Assets/coast.track.json` (also `city`, `canyon`) describes a track: a few points `[x, height, z, width of the
+  road]`, what is beside the road, and where tunnels, bridges and balloons are.
 - `Blender/track.py` calculates a smooth curve through them and builds the road, the landscape, trees, houses
   and lamps around it (`coast.glb`). It also writes the calculated center line for the game
   (`coast.points.json`), so the car drives exactly on the road that is drawn.
+- `Blender/landscape_coast.py`, `landscape_city.py` and `landscape_canyon.py`: height and colors of the ground and
+  everything that stands on it. A new kind of landscape is a new file like these.
 - `Blender/lowpoly.py`: all colors are fields of one tiny palette image. Every face points to one field, so the
   whole landscape needs only three materials.
 - `Track.cs` answers where a point is on the track, how high the road is there and whether it is grass.
@@ -33,8 +36,11 @@ dotnet run --project Racing -- --evening
   clouds (`SmokeMaterial`, sorted from back to front). Everything is calculated on the CPU and
   drawn with one draw call per material (`Mesh.CreateDynamic`).
 - `Scenery.cs` moves the crowd, wind turbines, Ferris wheel, balloons, seagulls and clouds.
+- `World.cs` holds everything of one track, `Menu.cs` the choices before the race, `Hud.cs` draws both on the screen.
+- `Difficulty` in `Race.cs`: the numbers that make the opponents faster.
 - `Race.cs` is one race: grid, countdown, collisions, positions. It works without graphics, so a whole race can be
-  tested in a second: `dotnet run --project Racing -- --report-race` (or `--report 3` for a single car).
+  tested in a second: `dotnet run --project Racing -- --report-race` (or `--report 3` for a single car; both also with
+  `--track` and `--difficulty`).
 
 After a change of the track, build it again (a few seconds, tested with Blender 5.3):
 

@@ -3,7 +3,7 @@ using OpenTK.Mathematics;
 
 namespace Racing;
 
-internal enum Ground { Road, Kerb, Grass }
+internal enum Ground { Road, Kerb, Grass }      // Grass = everything soft, also gravel
 
 // Where something is, seen from the track
 internal readonly record struct TrackPosition(
@@ -20,13 +20,15 @@ internal readonly record struct TrackPosition(
 internal sealed class Track
 {
     private sealed record Data(string Name, float Length, float KerbWidth, float GrassWidth,
-        float[][] Points, int[] CurveKerbs, int[] Tunnel, float[][] Lamps, float[][] TunnelLamps, float[][] Turbines, float[]? Ferris);
+        float[][] Points, int[] CurveKerbs, int[] Tunnel, float[][] Lamps, float[][] TunnelLamps, float[][] Turbines, float[]? Ferris,
+        float[][]? Train, float[][] Balloons, float[][] Flocks, string Border, float[]? Fog);
 
     private readonly Vector3[] _points;
     private readonly float[] _bank;         // meters down per meter to the right
     private readonly float[] _halfWidth;    // the road is not equally wide everywhere
     private readonly bool[] _hasKerb;
     private readonly bool[] _isTunnel;
+    private readonly bool _isPaved;         // beside the road is a sidewalk instead of grass or gravel
 
     public Track(string path)
     {
@@ -49,6 +51,13 @@ internal sealed class Track
         TunnelLamps = data.TunnelLamps.Select(ToVector).ToArray();
         Turbines = data.Turbines.Select(ToVector).ToArray();
         FerrisWheel = data.Ferris is null ? null : ToVector(data.Ferris);
+        Train = data.Train is null ? null : (ToVector(data.Train[0]), ToVector(data.Train[1]));
+        Balloons = data.Balloons.Select(ToVector).ToArray();
+        Flocks = data.Flocks.Select(ToVector).ToArray();
+        Fog = data.Fog is null ? null : ToVector(data.Fog);
+        _isPaved = data.Border == "pavement";
+        IsGravel = data.Border == "gravel";
+        Bounds = (new Vector2(_points.Min(p => p.X), _points.Min(p => p.Z)), new Vector2(_points.Max(p => p.X), _points.Max(p => p.Z)));
     }
 
     public string Name { get; }
@@ -61,6 +70,12 @@ internal sealed class Track
     public IReadOnlyList<Vector3> TunnelLamps { get; }
     public IReadOnlyList<Vector3> Turbines { get; }        // the axes of the wind turbines
     public Vector3? FerrisWheel { get; }
+    public (Vector3 From, Vector3 To)? Train { get; }
+    public IReadOnlyList<Vector3> Balloons { get; }
+    public IReadOnlyList<Vector3> Flocks { get; }          // of seagulls
+    public Vector3? Fog { get; }                            // color during the day, null = the usual one
+    public bool IsGravel { get; }                           // gravel beside the road instead of grass; it drives the same
+    public (Vector2 Min, Vector2 Max) Bounds { get; }       // x and z of the center line
 
     public int PointCount => _points.Length;
     public float Spacing => Length / _points.Length;
@@ -117,8 +132,10 @@ internal sealed class Track
     public Ground GroundAt(int index, float offset)
     {
         float beside = MathF.Abs(offset) - RoadHalfWidth(index);
-        if (beside <= 0 || _isTunnel[Wrap(index)]) return Ground.Road;     // the tunnel is paved up to the wall
-        return _hasKerb[Wrap(index)] && beside <= KerbWidth ? Ground.Kerb : Ground.Grass;
+        if (beside <= 0) return Ground.Road;
+        if (_isTunnel[Wrap(index)]) return Ground.Road;         // paved up to the wall
+        if (_hasKerb[Wrap(index)] && beside <= KerbWidth) return Ground.Kerb;
+        return _isPaved ? Ground.Road : Ground.Grass;
     }
 
     // The way from a to b along the track, at most half a lap in both directions

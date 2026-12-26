@@ -18,6 +18,18 @@ internal sealed class ChaseCamera
 
     public void NextView() => _view = (_view + 1) % Views.Length;
 
+    // For a new race: jumps behind the car instead of flying there
+    public void Reset() => _heading = float.NaN;
+
+    // For the menu: slowly around the car
+    public void Circle(Car car, float time)
+    {
+        float angle = time * 0.16f;
+        var beside = new Vector3(MathF.Cos(angle) * 8.5f, 3.2f, MathF.Sin(angle) * 8.5f);
+        Camera.LookAt(car.Position + beside, car.Position + Vector3.UnitY * 0.8f);
+        Camera.FieldOfViewDegrees = 58;
+    }
+
     public void Update(Car car, float deltaTime)
     {
         var view = Views[_view];

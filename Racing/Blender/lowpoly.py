@@ -21,6 +21,10 @@ PALETTE = {
     # paint and light
     'blue': '#2b5fc0', 'yellow': '#f5c433', 'orange': '#ee7d2b', 'green': '#2f9e5b', 'purple': '#7d4bb0', 'teal': '#1fa3a0',
     'pink': '#e8779c', 'glass': '#22303d', 'lamp': '#ffd9a0', 'headlight': '#fff6dd', 'brakelight': '#ff3020',
+    # city and canyon; new colors only at the end, because the finished models know the places of the others
+    'pavement': '#a4a5a8', 'pavement2': '#999a9e', 'tower': '#6f8296', 'tower2': '#93a5b5', 'tower3': '#56657a', 'brick': '#a0604c',
+    'windowlit': '#d9bd86', 'cyan': '#46cfe0', 'cliff': '#c4744a', 'cliff2': '#ab5e3b', 'cliff3': '#d88f60', 'cliff4': '#93492f',
+    'dune': '#e2b684', 'dune2': '#d6a672', 'cactus': '#55904d',
 }
 assert len(PALETTE) <= 64
 GRID, CELL = 8, 8       # 8 x 8 fields of 8 x 8 pixels
@@ -54,6 +58,7 @@ class Model:
 
     # name: (roughness, strength of the emitted light)
     MATERIALS = {'palette': (0.85, 0), 'shiny': (0.25, 0), 'water': (0.12, 0), 'glow': (0.6, 6), 'brake': (0.5, 5),
+                 'windows': (0.4, 0.3),     # lit windows in the evening, weaker than lamps
                  'always': (0.6, 6)}      # like glow, but also shines during the day
 
     def __init__(self):

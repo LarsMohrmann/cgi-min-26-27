@@ -67,6 +67,19 @@ m.plate([(.22, 0, 0), (-.18, 0, 0), (-.2, .1, .75), (.2, .1, .75)], 'white')
 m.plate([(.2, .1, .75), (-.2, .1, .75), (-.25, .02, 1.45)], 'metal2')
 save(m, 'gull_wing')
 
+# train: three wagons along the x axis
+m = Model()
+for k in (-1, 0, 1):
+    x = k * 14.4
+    m.box((x, .3, 0), (13.8, 3.1, 2.9), 'white', 'metal', bottom=True, taper=.97)
+    for z in (-1, 1):
+        m.box((x, 1.7, z * 1.42), (12.6, 1.0, .1), 'windowlit', material='glow', bottom=True)
+        m.box((x, .8, z * 1.46), (13.8, .4, .08), 'red', bottom=True)
+for s in (-1, 1):
+    m.box((s * 21.4, 1.3, 0), (.2, 1.4, 2.2), 'glass', material='shiny', bottom=True)
+    m.box((s * 21.4, .6, 0), (.25, .3, 1.8), 'headlight', material='always', bottom=True)
+save(m, 'train')
+
 # clouds
 for index in range(3):
     rng = random.Random(index + 3)
