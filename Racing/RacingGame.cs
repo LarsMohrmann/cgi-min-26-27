@@ -13,11 +13,11 @@ using OpenTK.Windowing.GraphicsLibraryFramework;
 
 namespace Racing;
 
-// What the command line says about the start; Track and Difficulty are the numbers of the choices in the menu
-internal sealed record StartOptions(int Track, int Difficulty, bool Evening, bool Menu, bool Clumsy);
+// What the command line says about the start; Track, Difficulty and Time are the numbers of the choices in the menu
+internal sealed record StartOptions(int Track, int Difficulty, int Time, bool Menu, bool Clumsy);
 
 // A small arcade racing game in low-poly style.
-// Keys: arrow keys or WASD = drive, C = camera, N = day / evening, R = back to the start, B = the test driver takes
+// Keys: arrow keys or WASD = drive, C = camera, N = day / evening / night, R = back to the start, B = the test driver takes
 // over, P = pause, Escape = menu.
 internal sealed class RacingGame : Application
 {
@@ -27,7 +27,8 @@ internal sealed class RacingGame : Application
     private static readonly Mood[] Moods =
     [
         new("sky_day.hdr", new(0.55f, 0.62f, 0.55f), new(3.4f, 3.1f, 2.6f), new(0.62f, 0.82f, 0.93f), 0.0011f, 0.8f, 0, new(1, 1, 0.98f), new(0.7f, 0.76f, 0.84f)),
-        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(1.5f, 0.75f, 0.42f), new(0.36f, 0.15f, 0.09f), 0.0016f, 1.05f, 1, new(0.95f, 0.68f, 0.52f), new(0.45f, 0.33f, 0.4f))
+        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(1.5f, 0.75f, 0.42f), new(0.36f, 0.15f, 0.09f), 0.0016f, 1.05f, 1, new(0.95f, 0.68f, 0.52f), new(0.45f, 0.33f, 0.4f)),
+        new("sky_night.hdr", new(-0.5f, 0.5f, -0.6f), new(0.10f, 0.13f, 0.22f), new(0.006f, 0.010f, 0.026f), 0.0016f, 1.25f, 1, new(0.42f, 0.45f, 0.55f), new(0.16f, 0.18f, 0.26f))
     ];
 
     private readonly AgentOptions _options;
@@ -57,7 +58,7 @@ internal sealed class RacingGame : Application
 
     private readonly EnvironmentMap[] _skies = new EnvironmentMap[Moods.Length];
     private readonly List<PointLight> _visibleLamps = new();
-    private readonly PointLight _headlights = new() { DiffuseColor = new Vector3(1, 0.93f, 0.8f) * 42, Radius = 20 };
+    private readonly List<SpotLight> _visibleHeadlights = new();
     private int _frames;
     private float _titleTime;
 
@@ -79,9 +80,9 @@ internal sealed class RacingGame : Application
         _clumsy = start.Clumsy;
         _tracks = tracks;
         _worlds = new World?[tracks.Length];
-        _menu = new Menu(("TRACK", tracks.Select(t => t.Track.Name).ToArray()), ("OPPONENTS", Difficulty.All.Select(d => d.Name).ToArray()), ("TIME", ["Day", "Evening"]))
+        _menu = new Menu(("TRACK", tracks.Select(t => t.Track.Name).ToArray()), ("OPPONENTS", Difficulty.All.Select(d => d.Name).ToArray()), ("TIME", ["Day", "Evening", "Night"]))
         {
-            [TrackRow] = start.Track, [DifficultyRow] = start.Difficulty, [MoodRow] = start.Evening ? 1 : 0
+            [TrackRow] = start.Track, [DifficultyRow] = start.Difficulty, [MoodRow] = start.Time
         };
         _isInMenu = start.Menu;
         _botDrives = options.HasCapture;
@@ -256,13 +257,12 @@ internal sealed class RacingGame : Application
             _world.Scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
 
         _visibleLamps.Clear();
+        _visibleHeadlights.Clear();
         _visibleLamps.AddRange(_world.TunnelLamps.Where(lamp => frustum.SphereInFrustum(lamp.Position, lamp.Radius)));
-        if (Moods[MoodIndex].LampStrength > 0)     // it is evening
+        if (Moods[MoodIndex].LampStrength > 0)     // it is evening or night
         {
             _visibleLamps.AddRange(_world.Lamps.Where(lamp => frustum.SphereInFrustum(lamp.Position, lamp.Radius)));
-            // The engine has no spotlights: a point light in front of the car does the job.
-            _headlights.Position = PlayerCar.Position + PlayerCar.Forward * 8 + Vector3.UnitY * 1.6f;
-            _visibleLamps.Add(_headlights);
+            _visibleHeadlights.AddRange(_world.Headlights.Where(light => frustum.SphereInFrustum(light.BoundingSphere.Center, light.BoundingSphere.Radius)));
         }
     }
 
@@ -282,6 +282,7 @@ internal sealed class RacingGame : Application
         deferred.DrawEnvironmentLight(_skies[MoodIndex], camera);
         deferred.DrawDirectionalLight(camera, _shadows);
         foreach (PointLight lamp in _visibleLamps) deferred.DrawPointLight(lamp, camera);
+        foreach (SpotLight light in _visibleHeadlights) deferred.DrawSpotLight(light, camera);
         deferred.DrawFog(MoodIndex == 0 ? _world.Track.Fog ?? mood.FogColor : mood.FogColor, mood.FogDensity, camera);
         deferred.ToneMapToScreen();
         deferred.BeginTransparentPass();

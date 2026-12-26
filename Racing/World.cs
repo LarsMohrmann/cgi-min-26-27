@@ -36,8 +36,10 @@ internal sealed class World
     public Scene Scene { get; } = new();
     public Track Track { get; }
     public RacingLine Line { get; }
-    public IReadOnlyList<PointLight> Lamps { get; }         // only in the evening
+    public IReadOnlyList<PointLight> Lamps { get; }         // only in the evening and at night
     public IReadOnlyList<PointLight> TunnelLamps { get; }   // always on
+
+    public IEnumerable<SpotLight> Headlights => _cars.SelectMany(car => car.Headlights);
 
     // Street lamps and lit windows: 0 = off
     public void SetLampStrength(float strength)
@@ -50,7 +52,12 @@ internal sealed class World
 
     public void Update(Race race, float time, float deltaTime)
     {
-        for (int i = 0; i < _cars.Length; i++) _cars[i].Update(race.Racers[i].Car, deltaTime);
+        for (int i = 0; i < _cars.Length; i++)
+        {
+            Car car = race.Racers[i].Car;
+            float gap = race.Racers.Select(r => Track.Difference(car.Place.Distance, r.Car.Place.Distance)).Where(d => d > 1).DefaultIfEmpty(1000).Min();
+            _cars[i].Update(car, gap, deltaTime);
+        }
         // the crowd jumps at the start, and whenever the player passes the grandstands
         float toStart = MathF.Abs(Track.Difference(0, race.Player.Car.Place.Distance));
         _scenery.Update(time, race.Phase == RacePhase.Countdown ? 0.35f : Math.Clamp(1.5f - toStart / 200, 0.1f, 1));

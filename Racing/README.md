@@ -12,7 +12,7 @@ dotnet run --project Racing -- --track city --difficulty hard --evening     (sta
 |---|---|
 | arrow keys or WASD | drive |
 | C | camera (near, far, hood) |
-| N | day / evening |
+| N | day / evening / night |
 | B | the test driver takes over |
 | R | new race |
 | P, Escape | pause, back to the menu |
@@ -36,6 +36,8 @@ dotnet run --project Racing -- --track city --difficulty hard --evening     (sta
   clouds (`SmokeMaterial`, sorted from back to front). Everything is calculated on the CPU and
   drawn with one draw call per material (`Mesh.CreateDynamic`).
 - `Scenery.cs` moves the crowd, wind turbines, Ferris wheel, balloons, seagulls and clouds.
+- `CarModel.cs` moves the wheels, the body and the headlights: spotlights that are dimmed when another car is close
+  ahead.
 - `World.cs` holds everything of one track, `Menu.cs` the choices before the race, `Hud.cs` draws both on the screen.
 - `Difficulty` in `Race.cs`: the numbers that make the opponents faster.
 - `Race.cs` is one race: grid, countdown, collisions, positions. It works without graphics, so a whole race can be

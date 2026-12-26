@@ -8,7 +8,7 @@ namespace Racing;
 
 //   Racing                                         play
 //   Racing --track city --difficulty hard          starts this race without the menu
-//   Racing --evening                               start in the evening
+//   Racing --evening, Racing --night               start in the evening or at night
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
 //   Racing --look 0,50,0,10,0,10 --screenshot ...  image from another position
 //   Racing --menu --screenshot ...                  image of the menu
@@ -39,7 +39,7 @@ internal static class Program
             // --look x,y,z,x,y,z: camera position and target
             look = TakeValue(rest, "--look")?.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
             bool menu = rest.Remove("--menu");
-            start = new StartOptions(track, difficulty, rest.Remove("--evening"), menu, rest.Remove("--clumsy"));
+            start = new StartOptions(track, difficulty, rest.Remove("--night") ? 2 : rest.Remove("--evening") ? 1 : 0, menu, rest.Remove("--clumsy"));
             options = AgentOptions.Parse(rest.ToArray(), ["final"]);
             // with a track on the command line or for a screenshot the race starts at once
             if (trackName is null && !options.HasCapture) start = start with { Menu = true };
@@ -47,7 +47,7 @@ internal static class Program
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
+            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day, also --night\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
             Console.Error.WriteLine(AgentOptions.Usage(["final"]));
             return 2;
         }
