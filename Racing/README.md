@@ -29,7 +29,8 @@ dotnet run --project Racing -- --evening
 - `Car.cs` is the driving. The numbers at the top are the character of the car.
 - `Driver.cs` calculates the ideal line and drives along it; it overtakes slower cars and stays behind if there
   is no room. The opponents and the test driver use it.
-- `Effects.cs`: grass, dust, smoke, sparks and tire marks are single colored triangles, calculated on the CPU and
+- `Effects.cs`: grass, sparks and tire marks are single colored triangles, smoke and dust are transparent low-poly
+  clouds (`SmokeMaterial`, sorted from back to front). Everything is calculated on the CPU and
   drawn with one draw call per material (`Mesh.CreateDynamic`).
 - `Scenery.cs` moves the crowd, wind turbines, Ferris wheel, balloons, seagulls and clouds.
 - `Race.cs` is one race: grid, countdown, collisions, positions. It works without graphics, so a whole race can be

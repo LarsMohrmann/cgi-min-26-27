@@ -19,12 +19,12 @@ namespace Racing;
 internal sealed class RacingGame : Application
 {
     private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 FogColor, float FogDensity,
-        float Exposure, float LampStrength);
+        float Exposure, float LampStrength, Vector3 SmokeLight, Vector3 SmokeShadow);
 
     private static readonly Mood[] Moods =
     [
-        new("sky_day.hdr", new(0.55f, 0.62f, 0.55f), new(3.4f, 3.1f, 2.6f), new(0.62f, 0.82f, 0.93f), 0.0011f, 0.8f, 0),
-        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(1.5f, 0.75f, 0.42f), new(0.36f, 0.15f, 0.09f), 0.0016f, 1.05f, 1)
+        new("sky_day.hdr", new(0.55f, 0.62f, 0.55f), new(3.4f, 3.1f, 2.6f), new(0.62f, 0.82f, 0.93f), 0.0011f, 0.8f, 0, new(1, 1, 0.98f), new(0.7f, 0.76f, 0.84f)),
+        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(1.5f, 0.75f, 0.42f), new(0.36f, 0.15f, 0.09f), 0.0016f, 1.05f, 1, new(0.95f, 0.68f, 0.52f), new(0.45f, 0.33f, 0.4f))
     ];
 
     // on the map, in the order of the racers
@@ -208,13 +208,13 @@ internal sealed class RacingGame : Application
         Simulate(MathF.Min(deltaTime, 0.05f));
 
         for (int i = 0; i < _carModels.Length; i++) _carModels[i].Update(_race.Racers[i].Car, deltaTime);
-        _effects!.Build(PlayerCar);
         // the crowd jumps at the start, and whenever the player passes the grandstands
         float toStart = MathF.Abs(_track.Difference(0, PlayerCar.Place.Distance));
         _scenery!.Update(_sceneryTime, _race.Phase == RacePhase.Countdown ? 0.35f : Math.Clamp(1.5f - toStart / 200, 0.1f, 1));
         _scene.Update();
         if (LookFrom is Vector3 from) _camera.Camera.LookAt(from, LookAt);
         Camera camera = _camera.Camera;
+        _effects!.Build(PlayerCar, camera);
         Frustum frustum = _renderer!.GetFrustum(camera);
         _scene.CollectVisible(frustum, camera.Position, _renderList);
         _shadows!.Update(camera, _renderer.DirectionalLight.Direction, _renderer.AspectRatio);
@@ -250,6 +250,8 @@ internal sealed class RacingGame : Application
         foreach (PointLight lamp in _visibleLamps) deferred.DrawPointLight(lamp, camera);
         deferred.DrawFog(mood.FogColor, mood.FogDensity, camera);
         deferred.ToneMapToScreen();
+        deferred.BeginTransparentPass();
+        _effects!.DrawTransparent(_renderer!, camera, mood.SunDirection, mood.SmokeLight, mood.SmokeShadow);
         deferred.EndFrame();
         if (_options.ShowUi) DrawHud();
 

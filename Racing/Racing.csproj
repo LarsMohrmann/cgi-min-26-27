@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="*.glsl" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Example\Assets\fonts\**" LinkBase="Assets\fonts" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Example\Assets\ui_*.png" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
