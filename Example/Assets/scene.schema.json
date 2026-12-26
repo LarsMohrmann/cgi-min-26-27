@@ -94,7 +94,7 @@
         "required": ["type"],
         "additionalProperties": false
       },
-      "description": "Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or an .obj file directly."
+      "description": "Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or a model file (.obj, .glb, .gltf) directly."
     },
     "materials": {
       "type": ["object", "null"],
@@ -159,9 +159,12 @@
           "name": { "type": "string", "description": "Unique name of the object." },
           "mesh": {
             "type": ["string", "null"],
-            "description": "\"cube\", \"sphere\", \"plane\", an .obj file or a name from meshes. Without mesh the node only groups its children."
+            "description": "\"cube\", \"sphere\", \"plane\", a model file (.obj, .glb, .gltf) or a name from meshes. Without mesh the node only groups its children."
           },
-          "material": { "type": ["string", "null"], "description": "A name from materials. Needed if there is a mesh." },
+          "material": {
+            "type": ["string", "null"],
+            "description": "A name from materials. Needed if there is a mesh; a .glb or .gltf file brings its own materials, here they can be replaced."
+          },
           "position": {
             "type": "array",
             "items": { "type": "number" },
@@ -255,7 +258,7 @@
             },
             "required": ["type"],
             "additionalProperties": false,
-            "description": "Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; an .obj file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull)."
+            "description": "Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; a model file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull)."
           },
           "children": {
             "type": ["array", "null"],

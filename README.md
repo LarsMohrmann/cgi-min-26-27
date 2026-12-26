@@ -92,6 +92,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   labels, buttons, toggles, sliders; built in `Update`, drawn in `Render`).
 - `Engine.Physics/` (optional) contains `PhysicsWorld`: rigid body physics for scene nodes with
   the library BepuPhysics 2 (see "Physics").
+- `Engine.Gltf/` (optional) loads 3D models with their materials from `.glb` and `.gltf` files
+  (see "glTF models").
 - `Engine.AI/` (optional, the engine does not need it) lets an AI agent or a script look
   at a program: `Screenshot` saves the image as PNG, `SceneDump` describes the scene as
   JSON (nodes, materials, lights, camera and the pixel at which every node is),
@@ -219,6 +221,22 @@ The time does not run in real time here, but in fixed steps (`Application.Step`)
 command always leads to the same image on the same computer. Another graphics card or driver
 can calculate single pixels slightly differently.
 
+## glTF models
+
+glTF (`.glb`, `.gltf`) is the common exchange format of Blender, of asset shops and of AI model
+generators. Unlike `.obj`, it contains the materials and images. Add a reference to `Engine.Gltf`, then:
+
+```csharp
+_lantern = GltfModel.Load(Asset("lantern.glb")).Upload();      // Initialize
+_scene.Add(_lantern.CreateNode("Lantern"));                    // as often as you like
+_lantern.Dispose();                                            // Shutdown
+```
+
+In a scene file: `{ "name": "Lantern", "mesh": "lantern.glb" }`, without material. Supported are
+color, normal map, metalness, roughness, ambient occlusion and emission with PNG and JPEG images.
+Not supported are animations, skeletons, transparency and compressed geometry (Draco);
+`GltfModel.Warnings` says what was left out.
+
 ## Physics
 
 `Engine.Physics` also works without scene files. Add a reference to the project, then:
@@ -255,7 +273,8 @@ is the scene of the example:
   },
   "nodes": [
     { "name": "Ball", "mesh": "sphere", "material": "gold", "position": [0, 1, 0] },
-    { "name": "Gun", "mesh": "steampunk_gun.obj", "material": "rusted", "rotationDegrees": [0, 45, 0] }
+    { "name": "Gun", "mesh": "steampunk_gun.obj", "material": "rusted", "rotationDegrees": [0, 45, 0] },
+    { "name": "Lantern", "mesh": "lantern.glb", "position": [2, 0, 0] }
   ]
 }
 ```
@@ -318,6 +337,18 @@ every change is saved in the scene file and appears there.
 The assistant can only read and change scenes inside the given folder, there is no tool for running
 code, and a change that would break the scene is refused with an explanation. Changes are
 saved immediately and there is no undo, so commit your scene before.
+
+## Tests
+
+```
+dotnet test Tests
+```
+
+The tests check the scene files, the physics (with values that can be calculated by hand) and the
+images: they draw the example scenes and compare them with the ones in `Tests/References`. If a
+difference is intended, set the environment variable `UPDATE_REFERENCES=1`, run the tests once and
+look at the new images before committing them. The references come from one computer; if your graphics
+card draws clearly different pixels, the image tests can fail although nothing is broken.
 
 ## Your own project
 

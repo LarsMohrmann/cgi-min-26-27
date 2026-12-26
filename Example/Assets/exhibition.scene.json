@@ -14,8 +14,7 @@
     "pedestal": { "color": [0.85, 0.83, 0.8], "roughness": 0.6 },
     "gold": { "color": [1, 0.76, 0.33], "metalness": 1, "roughness": 0.15 },
     "marble": { "colorTexture": "marble_blue.png", "roughness": 0.15 },
-    "rusted": { "file": "rusted.material.json" },
-    "lamp": { "color": [0.1, 0.1, 0.1], "emissionColor": [1, 0.6, 0.25], "emissionStrength": 8 }
+    "rusted": { "file": "rusted.material.json" }
   },
   "nodes": [
     { "name": "Floor", "mesh": "floor", "material": "stone floor", "castShadows": false },
@@ -78,22 +77,18 @@
       "scale": [2, 1.5, 1.4]
     },
     {
-      "name": "Lamp left",
-      "mesh": "sphere",
-      "material": "lamp",
-      "position": [-1.1, 0.12, 0.9],
-      "scale": [0.12, 0.12, 0.12],
-      "castShadows": false,
-      "light": { "color": [6, 3.4, 1.4], "radius": 3 }
+      "name": "Lantern left",
+      "mesh": "lantern.glb",
+      "position": [-1.1, 0, 0.9],
+      "scale": [0.6, 0.6, 0.6],
+      "children": [{ "name": "Light left", "position": [0, 0.35, 0], "light": { "color": [6, 3.4, 1.4], "radius": 3 } }]
     },
     {
-      "name": "Lamp right",
-      "mesh": "sphere",
-      "material": "lamp",
-      "position": [1.1, 0.12, 0.9],
-      "scale": [0.12, 0.12, 0.12],
-      "castShadows": false,
-      "light": { "color": [6, 3.4, 1.4], "radius": 3 }
+      "name": "Lantern right",
+      "mesh": "lantern.glb",
+      "position": [1.1, 0, 0.9],
+      "scale": [0.6, 0.6, 0.6],
+      "children": [{ "name": "Light right", "position": [0, 0.35, 0], "light": { "color": [6, 3.4, 1.4], "radius": 3 } }]
     }
   ]
 }

@@ -1,6 +1,7 @@
 using Engine.Deferred;
 using Engine.Geometry;
 using Engine.Geometry.Loaders;
+using Engine.Gltf;
 using Engine.Lighting;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
@@ -47,7 +48,7 @@ public sealed class SceneBuilder : IDisposable
     // key: what it was made from, e.g. file name and time of the last change
     private readonly Dictionary<string, IDisposable> _resources = new();
 
-    // the triangles of .obj files, for the physics
+    // the triangles of model files, for the physics
     private readonly Dictionary<string, Vector3[]> _triangles = new();
 
     public BuiltScene Build(SceneFile file)
@@ -126,16 +127,19 @@ public sealed class SceneBuilder : IDisposable
                                 Dictionary<SceneNode, NodeData> nodes)
     {
         Vector3 radians = (data.RotationDegrees ?? Vector3.Zero) * (MathF.PI / 180.0f);
-        var node = new SceneNode(data.Name)
+        GBufferMaterial? material = data.Material is null ? null : materials[data.Material];
+        SceneNode node = SceneFile.IsGltf(data.Mesh) && file.MeshType(data.Mesh) is null
+            ? FromFile(file.FullPath(data.Mesh!), path => GltfModel.Load(path).Upload()).CreateNode(data.Name, material)
+            : new SceneNode(data.Name, data.Mesh is null ? null : BuildMesh(file, data.Mesh), material);
+        node.Position = data.Position ?? Vector3.Zero;
+        node.Rotation = Quaternion.FromEulerAngles(radians);
+        node.Scale = data.Scale ?? Vector3.One;
+        // a glTF model can consist of several parts, which are children here
+        foreach (SceneNode part in node.Children.Prepend(node))
         {
-            Mesh = data.Mesh is null ? null : BuildMesh(file, data.Mesh),
-            Material = data.Material is null ? null : materials[data.Material],
-            Position = data.Position ?? Vector3.Zero,
-            Rotation = Quaternion.FromEulerAngles(radians),
-            Scale = data.Scale ?? Vector3.One,
-            CastShadows = data.CastShadows ?? true,
-            ReceiveShadows = data.ReceiveShadows ?? true
-        };
+            part.CastShadows = data.CastShadows ?? true;
+            part.ReceiveShadows = data.ReceiveShadows ?? true;
+        }
         foreach (NodeData child in data.Children ?? []) node.AddChild(BuildNode(file, child, materials, nodes));
         nodes.Add(node, data);
         return node;
@@ -169,8 +173,10 @@ public sealed class SceneBuilder : IDisposable
         string key = $"{path} {File.GetLastWriteTimeUtc(path).Ticks}";
         if (!_triangles.TryGetValue(key, out Vector3[]? points))
         {
-            Geometry.MeshData mesh = ObjLoader.Load(path);
-            _triangles[key] = points = mesh.Indices.Select(i => mesh.Vertices[i].Position).ToArray();
+            IEnumerable<Geometry.MeshData> meshes = SceneFile.IsGltf(path)
+                ? GltfModel.Load(path).Parts.Select(part => part.Mesh)
+                : [ObjLoader.Load(path)];
+            _triangles[key] = points = meshes.SelectMany(mesh => mesh.Indices.Select(i => mesh.Vertices[i].Position)).ToArray();
         }
         Vector3[] scaled = points.Select(p => p * scale).ToArray();
         if (node.Body!.Type == BodyTypeData.Dynamic) return new Collider.ConvexHull(scaled);

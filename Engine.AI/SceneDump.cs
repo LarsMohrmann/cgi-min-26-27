@@ -49,6 +49,9 @@ public sealed class SceneDump
         File.WriteAllText(path, ToJson());
     }
 
+    // Nodes for which this is true are only listed as "parts" of their parent (the parts of a glTF model).
+    public Predicate<SceneNode> IsPart { get; init; } = _ => false;
+
     public string ToJson()
     {
         // a canvas with the size of the image: one canvas unit is one pixel
@@ -97,7 +100,7 @@ public sealed class SceneDump
 
         root["statistics"] = new JsonObject
         {
-            ["nodes"] = Scene.AllNodes().Count(),
+            ["nodes"] = Scene.AllNodes().Count(n => !IsPart(n)),
             ["drawableNodes"] = Scene.AllNodes().Count(n => n.IsDrawable),
             ["nodesInFrustum"] = inFrustum.Count,
             ["trianglesInFrustum"] = inFrustum.Sum(n => n.Mesh!.IndexCount / 3)
@@ -123,18 +126,33 @@ public sealed class SceneDump
         {
             json["mesh"] = new JsonObject { ["name"] = node.Mesh!.Name, ["triangles"] = node.Mesh.IndexCount / 3 };
             if (WithMaterials) json["material"] = Material(node.Material!);
+        }
+        SceneNode[] parts = node.Children.Where(n => IsPart(n)).ToArray();
+        if (parts.Length > 0)
+            json["parts"] = new JsonArray(parts.Select(part =>
+            {
+                var o = new JsonObject { ["name"] = part.Mesh!.Name, ["triangles"] = part.Mesh.IndexCount / 3 };
+                if (WithMaterials) o["material"] = Material(part.Material!);
+                return (JsonNode)o;
+            }).ToArray());
+
+        SceneNode[] drawn = parts.Prepend(node).Where(n => n.IsDrawable).ToArray();
+        if (drawn.Length > 0)
+        {
             // min.y is the height of the lowest point: 0 = the node stands on the ground
-            Box3 bounds = WorldBounds(node);
+            Box3 bounds = drawn.Select(WorldBounds).Aggregate((a, b) =>
+                new Box3(Vector3.ComponentMin(a.Min, b.Min), Vector3.ComponentMax(a.Max, b.Max)));
             json["worldBounds"] = new JsonObject { ["min"] = Vector(bounds.Min), ["max"] = Vector(bounds.Max) };
             // in the frustum does not mean visible: other objects can be in front of it
-            json["inFrustum"] = inFrustum.Contains(node);
+            json["inFrustum"] = drawn.Any(inFrustum.Contains);
             json["castShadows"] = node.CastShadows;
             json["receiveShadows"] = node.ReceiveShadows;
         }
         if (pixels.WorldToCanvas(node.WorldPosition, Camera) is Vector2 screen)
             json["screen"] = new JsonArray(MathF.Round(screen.X), MathF.Round(screen.Y));
-        if (node.Children.Count > 0)
-            json["children"] = new JsonArray(node.Children.Select(n => (JsonNode)Node(n, pixels, inFrustum)).ToArray());
+        SceneNode[] children = node.Children.Where(n => !IsPart(n)).ToArray();
+        if (children.Length > 0)
+            json["children"] = new JsonArray(children.Select(n => (JsonNode)Node(n, pixels, inFrustum)).ToArray());
         return json;
     }
 

@@ -14,6 +14,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SceneServer", "SceneServer\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Engine.Physics", "Engine.Physics\Engine.Physics.csproj", "{D2C8E5F1-0A47-4C39-B6E8-71F3A9D4C260}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Engine.Gltf", "Engine.Gltf\Engine.Gltf.csproj", "{0E9B7A52-6C14-4D8F-A3E5-58B2D7F61C09}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "Tests\Tests.csproj", "{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -44,5 +48,13 @@ Global
 		{D2C8E5F1-0A47-4C39-B6E8-71F3A9D4C260}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D2C8E5F1-0A47-4C39-B6E8-71F3A9D4C260}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D2C8E5F1-0A47-4C39-B6E8-71F3A9D4C260}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0E9B7A52-6C14-4D8F-A3E5-58B2D7F61C09}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0E9B7A52-6C14-4D8F-A3E5-58B2D7F61C09}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0E9B7A52-6C14-4D8F-A3E5-58B2D7F61C09}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0E9B7A52-6C14-4D8F-A3E5-58B2D7F61C09}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

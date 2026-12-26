@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Engine.AI;
 using Engine.Geometry.Loaders;
+using Engine.Gltf;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -24,7 +25,7 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         {folder.ListScenes()}
         Environments: {string.Join(", ", folder.Files(".hdr"))}
         Meshes: cube (edge length 1), sphere (radius 1), plane (horizontal), all around the origin, and:
-        {string.Join("\n", folder.Files(".obj").Select(MeshInfo))}
+        {string.Join("\n", folder.Files(".obj", ".glb", ".gltf").Select(MeshInfo))}
         Material files: {string.Join(", ", folder.Files(".material.json"))}
         Images: {string.Join(", ", folder.Files(".png", ".jpg", ".jpeg", ".tga", ".bmp"))}
         The names are relative to the asset folder; in a scene they have to be relative to the scene file.
@@ -168,9 +169,11 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
         {
             try
             {
-                Box3 box = ObjLoader.Load(path).Bounds;
+                GltfModel? model = Path.GetExtension(path) == ".obj" ? null : GltfModel.Load(path);
+                Box3 box = model?.Bounds ?? ObjLoader.Load(path).Bounds;
+                string extra = model is null ? "" : $", with own materials: {string.Join(", ", model.Parts.Select(p => p.Name))}{string.Concat(model.Warnings.Distinct().Select(w => " - " + w))}";
                 Vector3 size = box.Size;
-                return FormattableString.Invariant($"  {name}: size [{size.X:0.##}, {size.Y:0.##}, {size.Z:0.##}], lowest point y = {box.Min.Y:0.##}");
+                return FormattableString.Invariant($"  {name}: size [{size.X:0.##}, {size.Y:0.##}, {size.Z:0.##}], lowest point y = {box.Min.Y:0.##}") + extra;
             }
             catch (Exception exception)
             {

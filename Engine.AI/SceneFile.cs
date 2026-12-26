@@ -200,12 +200,13 @@ public sealed class SceneFile
             if (string.IsNullOrWhiteSpace(node.Name)) _errors.Add($"{where}: the name must not be empty.");
             else if (!names.Add(node.Name)) _errors.Add($"{where}: there is already a node with this name.");
 
-            if (node.Mesh is null != node.Material is null)
+            // a glTF model has its own materials
+            if (node.Mesh is null != node.Material is null && !(node.Material is null && IsGltf(node.Mesh)))
                 _errors.Add($"{where}: mesh and material belong together, {(node.Mesh is null ? "mesh" : "material")} is missing.");
             if (node.Mesh is string mesh && !IsBuiltIn(mesh) && Data.Meshes?.ContainsKey(mesh) != true)
             {
-                if (mesh.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)) CheckFile($"{where}.mesh", mesh, ".obj");
-                else _errors.Add($"{where}: unknown mesh '{mesh}'. Possible: cube, sphere, plane, an .obj file{Names(Data.Meshes?.Keys)}.");
+                if (mesh.Contains('.')) CheckFile($"{where}.mesh", mesh, ".obj", ".glb", ".gltf");
+                else _errors.Add($"{where}: unknown mesh '{mesh}'. Possible: cube, sphere, plane, a file (.obj, .glb, .gltf){Names(Data.Meshes?.Keys)}.");
             }
             if (node.Material is string material && Data.Materials?.ContainsKey(material) != true)
                 _errors.Add($"{where}: unknown material '{material}'{Names(Data.Materials?.Keys)}.");
@@ -247,7 +248,9 @@ public sealed class SceneFile
             _errors.Add($"{where}: the physics knows only round spheres, all three values of scale have to be the same.");
     }
 
-    // null for an .obj file
+    internal static bool IsGltf(string? mesh) => System.IO.Path.GetExtension(mesh)?.ToLowerInvariant() is ".glb" or ".gltf";
+
+    // null for a model file
     internal MeshTypeData? MeshType(string? mesh) => mesh is null ? null
         : Data.Meshes?.GetValueOrDefault(mesh)?.Type ?? (IsBuiltIn(mesh) ? Enum.Parse<MeshTypeData>(mesh, ignoreCase: true) : null);
 

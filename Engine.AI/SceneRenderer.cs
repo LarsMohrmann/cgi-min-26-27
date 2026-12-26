@@ -96,7 +96,8 @@ public sealed class SceneRenderer : IDisposable
         DirectionalLight = scene.DirectionalLight,
         PointLights = scene.PointLights,
         Rendering = _deferred,
-        WithMaterials = withMaterials
+        WithMaterials = withMaterials,
+        IsPart = node => !scene.Nodes.ContainsKey(node)
     };
 
     public void Dispose()

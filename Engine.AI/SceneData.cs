@@ -21,7 +21,7 @@ public sealed class SceneData
     public DirectionalLightData? DirectionalLight { get; set; }
     public List<PointLightData>? PointLights { get; set; }
 
-    [Description("Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or an .obj file directly.")]
+    [Description("Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or a model file (.obj, .glb, .gltf) directly.")]
     public Dictionary<string, MeshData>? Meshes { get; set; }
 
     [Description("Materials by name.")]
@@ -187,10 +187,10 @@ public sealed record NodeData
     [Description("Unique name of the object.")]
     public required string Name { get; set; }
 
-    [Description("\"cube\", \"sphere\", \"plane\", an .obj file or a name from meshes. Without mesh the node only groups its children.")]
+    [Description("\"cube\", \"sphere\", \"plane\", a model file (.obj, .glb, .gltf) or a name from meshes. Without mesh the node only groups its children.")]
     public string? Mesh { get; set; }
 
-    [Description("A name from materials. Needed if there is a mesh.")]
+    [Description("A name from materials. Needed if there is a mesh; a .glb or .gltf file brings its own materials, here they can be replaced.")]
     public string? Material { get; set; }
 
     [Description("Relative to the parent, y is up. Default: [0, 0, 0]")]
@@ -217,7 +217,7 @@ public sealed record NodeData
     [Description("A point light at the origin of the node, it moves together with it.")]
     public NodeLightData? Light { get; set; }
 
-    [Description("Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; an .obj file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull).")]
+    [Description("Takes part in the physics. Only for nodes with a mesh that are not a child of another node. The shape is a box for cube and plane, a sphere for sphere; a model file is used exactly if it is Fixed, otherwise with holes and dents filled (convex hull).")]
     public BodyData? Body { get; set; }
 
     [Description("Nodes that move together with this one.")]

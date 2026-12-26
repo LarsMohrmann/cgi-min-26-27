@@ -10,6 +10,12 @@ Changes that can break your own code are marked with **Breaking**.
   agent or a script can save a frame as PNG and the scene as JSON, without a visible window
   (`--screenshot`, `--dump`, `--view`, `--size`, `--time`, `--no-ui`). New package in this
   project: StbImageWriteSharp.
+- New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
+  scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
+- New: project `Tests` (`dotnet test Tests`) with golden image tests.
+- Fix: meshes without texture coordinates were black with materials that use a normal map.
+- Fix: on very small triangles with mirrored texture coordinates, the normal map was turned around.
+  Models with such triangles look slightly different now (about 0.15 % of the pixels in the example).
 - New: project `Engine.Physics` (optional) with `PhysicsWorld` and `Collider`: rigid bodies for scene
   nodes. New package in this project: BepuPhysics.
 - New: movement in scene files: `spin`, `move`, `light` and `body` (physics) of a node and `gravity`,

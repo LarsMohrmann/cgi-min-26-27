@@ -1,0 +1,76 @@
+using Engine.Materials.Deferred;
+using Engine.OpenGL;
+using Engine.Scenes;
+
+namespace Engine.Gltf;
+
+// The meshes, textures and materials of a model on the GPU. Dispose it when no node uses it any more.
+//   GltfResources lamp = GltfModel.Load("lamp.glb").Upload();
+//   _scene.Add(lamp.CreateNode("Lamp"));
+public sealed class GltfResources : IDisposable
+{
+    private readonly List<IDisposable> _resources = new();
+    private readonly Dictionary<GltfImage, Texture> _textures = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(string Name, Mesh Mesh, GBufferMaterial Material)> _parts = new();
+
+    internal GltfResources(GltfModel model)
+    {
+        foreach (GltfPart part in model.Parts)
+        {
+            var mesh = new Mesh(part.Mesh) { Name = part.Name };
+            _resources.Add(mesh);
+            _parts.Add((part.Name, mesh, CreateMaterial(part.Material)));
+        }
+    }
+
+    // A node that draws the model: with one part the node itself, otherwise it has a child for every part.
+    // With a material, it replaces the materials of the model.
+    public SceneNode CreateNode(string name, GBufferMaterial? material = null)
+    {
+        var node = new SceneNode(name);
+        if (_parts.Count == 1)
+        {
+            (node.Mesh, node.Material) = (_parts[0].Mesh, material ?? _parts[0].Material);
+            return node;
+        }
+        foreach (var part in _parts) node.AddChild(new SceneNode($"{name} / {part.Name}", part.Mesh, material ?? part.Material));
+        return node;
+    }
+
+    private GBufferMaterial CreateMaterial(GltfMaterial m)
+    {
+        static byte Byte(float value) => (byte)MathF.Round(value * 255);
+        Texture color = Upload(m.ColorTexture, m.Name, "color")
+            ?? Keep(Texture.FromColor(Byte(m.Color.X), Byte(m.Color.Y), Byte(m.Color.Z)));
+        return new GBufferMaterial(color, Upload(m.NormalMap, m.Name, "normal") ?? Keep(Texture.FromColor(128, 128, 255)))
+        {
+            Metalness = m.Metalness,
+            Roughness = m.Roughness,
+            MaskMap = Upload(m.MaskMap, m.Name, "mask"),
+            OcclusionStrength = m.OcclusionStrength,
+            EmissionColor = m.EmissionColor,
+            EmissionMap = Upload(m.EmissionMap, m.Name, "emission")
+        };
+    }
+
+    private Texture? Upload(GltfImage? image, string? material, string use)
+    {
+        if (image is null) return null;
+        if (!_textures.TryGetValue(image, out Texture? texture))
+            _textures[image] = texture = Keep(Texture.FromPixels(image.Width, image.Height, image.Pixels));
+        texture.Name ??= $"{material} {use}";
+        return texture;
+    }
+
+    private Texture Keep(Texture texture)
+    {
+        _resources.Add(texture);
+        return texture;
+    }
+
+    public void Dispose()
+    {
+        foreach (IDisposable resource in _resources) resource.Dispose();
+        _resources.Clear();
+    }
+}

@@ -69,9 +69,11 @@ public sealed class MeshData
             Vector2 deltaUV1 = v2.TexCoord - v1.TexCoord;
             Vector2 deltaUV2 = v3.TexCoord - v1.TexCoord;
 
-            // Without usable UVs (e.g. all zero) the determinant is 0; f = 1 avoids a division by zero.
+            // Solving the equations means dividing by the determinant. The vectors are normalized anyway, so
+            // only its sign matters (negative = mirrored UVs); this also works for tiny triangles, where
+            // the determinant is almost 0.
             float determinant = deltaUV1.X * deltaUV2.Y - deltaUV2.X * deltaUV1.Y;
-            float f = MathF.Abs(determinant) < 0.0001f ? 1.0f : 1.0f / determinant;
+            float f = determinant < 0.0f ? -1.0f : 1.0f;
 
             Vector3 tangent = SafeNormalize(f * (deltaUV2.Y * deltaPos1 - deltaUV1.Y * deltaPos2));
             Vector3 bitangent = SafeNormalize(f * (-deltaUV2.X * deltaPos1 + deltaUV1.X * deltaPos2));
@@ -87,10 +89,18 @@ public sealed class MeshData
         for (int i = 0; i < vertices.Length; i++)
         {
             Vertex v = vertices[i];
-            result[i] = new Vertex(v.Position, v.Normal, v.TexCoord, SafeNormalize(tangents[i]), SafeNormalize(bitangents[i]));
+            Vector3 tangent = SafeNormalize(tangents[i]), bitangent = SafeNormalize(bitangents[i]);
+            // Without usable UVs any two directions along the surface will do: the shaders need a direction,
+            // normalizing a zero vector there gives NaN (black pixels).
+            if (tangent == Vector3.Zero) tangent = SafeNormalize(Vector3.Cross(bitangent != Vector3.Zero ? bitangent : AnyOther(v.Normal), v.Normal));
+            if (bitangent == Vector3.Zero) bitangent = SafeNormalize(Vector3.Cross(v.Normal, tangent));
+            result[i] = new Vertex(v.Position, v.Normal, v.TexCoord, tangent, bitangent);
         }
         return result;
     }
+
+    // An axis that does not point in the same direction as the normal.
+    private static Vector3 AnyOther(Vector3 normal) => MathF.Abs(normal.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
 
     // A zero vector (no usable UVs) has no direction and stays zero instead of NaN.
     private static Vector3 SafeNormalize(Vector3 v) =>

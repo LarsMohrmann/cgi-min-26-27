@@ -51,6 +51,12 @@ internal static class Program
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
+        catch (Exception exception) when (exception is IOException or FormatException or InvalidDataException or InvalidOperationException or ArgumentException)
+        {
+            // the scene file is fine, but one of its images or models cannot be read
+            Console.Error.WriteLine(exception.Message);
+            return 1;
+        }
     }
 
     private static int Show(SceneFile file, AgentOptions options)
