@@ -4,6 +4,15 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
+## After lecture-12
+
+- Fix: meshes without texture coordinates were black with materials that use a normal map
+  (e.g. `GBufferMaterial`).
+- Fix: on very small triangles with mirrored texture coordinates, the normal map was turned around.
+  Models with such triangles look slightly different now (about 0.15 % of the pixels in the example).
+- Fix (example): the glowing bulbs were drawn one frame behind their lights, because they were
+  moved after `Scene.Update()`.
+
 ## lecture-12
 
 - New: text and UI in `Engine/UI/`, drawn after `DeferredRendering.EndFrame()`

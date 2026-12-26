@@ -266,7 +266,15 @@ internal sealed class ExampleWindow : Application
         // the gun turns slowly
         _gunNode!.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, _elapsedTime * 0.3f);
 
-        // world matrices and visible nodes
+        // the point lights and their bulbs circle around the gun
+        for (int i = 0; i < _pointLights.Count; i++)
+        {
+            float angle = _elapsedTime * 0.5f + i * 2.0f * MathF.PI / _pointLights.Count;
+            _pointLights[i].Position = new Vector3(MathF.Cos(angle) * 3.2f, 0.5f, MathF.Sin(angle) * 3.2f);
+            _bulbs[i].Position = _pointLights[i].Position;
+        }
+
+        // world matrices and visible nodes; all nodes have to be moved before
         _scene.Update();
         Frustum frustum = _renderer!.GetFrustum(camera);
         _scene.CollectVisible(frustum, camera.Position, _renderList);
@@ -276,14 +284,10 @@ internal sealed class ExampleWindow : Application
         for (int i = 0; i < _shadows.CascadeCount; i++)
             _scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
 
-        // the point lights circle around the gun
+        // only the lights whose volume is in view
         _visibleLights.Clear();
-        for (int i = 0; i < _pointLights.Count; i++)
+        foreach (PointLight light in _pointLights)
         {
-            float angle = _elapsedTime * 0.5f + i * 2.0f * MathF.PI / _pointLights.Count;
-            PointLight light = _pointLights[i];
-            light.Position = new Vector3(MathF.Cos(angle) * 3.2f, 0.5f, MathF.Sin(angle) * 3.2f);
-            _bulbs[i].Position = light.Position;
             if (frustum.SphereInFrustum(light.Position, light.Radius))
                 _visibleLights.Add(light);
         }
