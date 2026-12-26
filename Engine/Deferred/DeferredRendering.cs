@@ -41,6 +41,7 @@ public sealed class DeferredRendering : IDisposable
     private readonly FxaaMaterial _fxaaMaterial = new();
     private readonly ShadowCasterMaterial _shadowCasterMaterial = new();
     private readonly EmissionPassMaterial _emissionMaterial = new();
+    private readonly FogMaterial _fogMaterial = new();
 
     // a shadow map with a single texel, bound when there are no shadows (the shader needs a valid texture)
     private readonly CascadedShadowMap _noShadows = new([1.0f], 1);
@@ -212,6 +213,21 @@ public sealed class DeferredRendering : IDisposable
         _pointLightMaterial.Light = light;
         Matrix4 model = Matrix4.CreateScale(light.Radius) * Matrix4.CreateTranslation(light.Position);
         _renderer.Draw(_lightVolume, _pointLightMaterial, model, camera);
+    }
+
+    // 2d. Fog (optional), after all lights: distant surfaces fade into the color of the fog. It is a linear HDR
+    //     value like the lights; the color of the sky at the horizon hides best where the world ends.
+    //     density: part of the light that is lost per meter, e.g. 0.002 = half of it after 350 meters.
+    public void DrawFog(Vector3 color, float density, Camera camera)
+    {
+        ArgumentNullException.ThrowIfNull(camera);
+        BeginFullscreenLightPass();
+        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _fogMaterial.GBuffer = GBuffer;
+        _fogMaterial.Color = color;
+        _fogMaterial.Density = density;
+        _renderer.Draw(_fullscreenQuad, _fogMaterial, Matrix4.Identity, camera);
+        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
     }
 
     // 3. The light buffer holds linear HDR values (also greater than 1). Bloom lets the bright parts glow,

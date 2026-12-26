@@ -105,6 +105,7 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
 - `Example/` is the executable OpenTK application and references `Engine` and `Engine.AI`.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
+- `Racing/` is a small racing game in low-poly style (see its [README](Racing/README.md)).
 - `CgiMin.sln` loads all projects together.
 
 The example shows image based lighting, bloom and FXAA: a steampunk gun and five

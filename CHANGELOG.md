@@ -12,6 +12,8 @@ Changes that can break your own code are marked with **Breaking**.
   project: StbImageWriteSharp.
 - New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
   scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
+- New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
+- New: `DeferredRendering.DrawFog(color, density, camera)` and `GltfResources.Materials`.
 - New: project `Tests` (`dotnet test Tests`) with golden image tests.
 - Fix: meshes without texture coordinates were black with materials that use a normal map.
 - Fix: on very small triangles with mirrored texture coordinates, the normal map was turned around.

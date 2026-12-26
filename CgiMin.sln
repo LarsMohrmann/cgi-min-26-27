@@ -18,6 +18,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Engine.Gltf", "Engine.Gltf\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests", "Tests\Tests.csproj", "{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Racing", "Racing\Racing.csproj", "{F4A6D2B8-3E95-4C71-8B0D-26C9E1F7A543}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -56,5 +58,9 @@ Global
 		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5C3E8D17-42B9-4F0A-91D6-E07A3B6C8F24}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F4A6D2B8-3E95-4C71-8B0D-26C9E1F7A543}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F4A6D2B8-3E95-4C71-8B0D-26C9E1F7A543}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F4A6D2B8-3E95-4C71-8B0D-26C9E1F7A543}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F4A6D2B8-3E95-4C71-8B0D-26C9E1F7A543}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

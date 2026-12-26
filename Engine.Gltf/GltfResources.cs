@@ -23,6 +23,9 @@ public sealed class GltfResources : IDisposable
         }
     }
 
+    // The materials by their names in the file, e.g. to switch a lamp on and off (EmissionStrength).
+    public IReadOnlyDictionary<string, GBufferMaterial> Materials => _parts.ToDictionary(p => p.Name, p => p.Material);
+
     // A node that draws the model: with one part the node itself, otherwise it has a child for every part.
     // With a material, it replaces the materials of the model.
     public SceneNode CreateNode(string name, GBufferMaterial? material = null)
