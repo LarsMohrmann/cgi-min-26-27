@@ -38,6 +38,7 @@ internal sealed class Car
 
     // Strength of the engine, 1 = normal; the opponents get a little more on the higher levels of difficulty
     public float Power { get; init; } = 1;
+    public float Grip { get; init; } = 1;       // the same for the tires
 
     public Vector3 Position { get; private set; }
     public Vector3 Velocity { get; private set; }       // horizontal
@@ -91,7 +92,7 @@ internal sealed class Car
         // soft transition: the edge of the grass is not a step
         _grass += (WheelsOnGrass / 4f - _grass) * (1 - MathF.Exp(-9 * dt));
         float grass = _grass;
-        float grip = MathHelper.Lerp(1, GrassGrip, grass);
+        float grip = Grip * MathHelper.Lerp(1, GrassGrip, grass);
 
         Speed = Vector3.Dot(Velocity, Forward);
         Slide = Vector3.Dot(Velocity, Right);
