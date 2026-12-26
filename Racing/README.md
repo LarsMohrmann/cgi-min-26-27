@@ -1,6 +1,6 @@
 # Racing
 
-A small arcade racing game in low-poly style, made with the course engine.
+A small arcade racing game in low-poly style, made with the course engine: three laps against five opponents.
 
 ```
 dotnet run --project Racing
@@ -13,7 +13,7 @@ dotnet run --project Racing -- --evening
 | C | camera (near, far, hood) |
 | N | day / evening |
 | B | the test driver takes over |
-| R | back to the start |
+| R | new race |
 | P, Escape | pause, quit |
 
 ## How it works
@@ -26,8 +26,10 @@ dotnet run --project Racing -- --evening
   whole landscape needs only three materials.
 - `Track.cs` answers where a point is on the track, how high the road is there and whether it is grass.
 - `Car.cs` is the driving. The numbers at the top are the character of the car.
-- `Driver.cs` calculates the ideal line and drives along it. It tests the game without graphics:
-  `dotnet run --project Racing -- --report 3`
+- `Driver.cs` calculates the ideal line and drives along it; it overtakes slower cars and stays behind if there
+  is no room. The opponents and the test driver use it.
+- `Race.cs` is one race: grid, countdown, collisions, positions. It works without graphics, so a whole race can be
+  tested in a second: `dotnet run --project Racing -- --report-race` (or `--report 3` for a single car).
 
 After a change of the track, build it again (a few seconds, tested with Blender 5.3):
 

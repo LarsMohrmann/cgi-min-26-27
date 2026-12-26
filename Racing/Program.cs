@@ -9,6 +9,7 @@ namespace Racing;
 //   Racing                                         play
 //   Racing --evening                               start in the evening
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
+//   Racing --report-race                           all six test drivers drive a race without graphics
 //   Racing --report 3                              the test driver drives 3 laps without graphics and reports
 internal static class Program
 {
@@ -16,6 +17,8 @@ internal static class Program
     {
         var track = new Track(Path.Combine(AppContext.BaseDirectory, "Assets", "coast.points.json"));
         if (args is ["--report", string laps]) return Report(track, int.Parse(laps, CultureInfo.InvariantCulture));
+
+        if (args is ["--report-race"]) return ReportRace(track);
 
         AgentOptions options;
         try
@@ -42,6 +45,28 @@ internal static class Program
         using var game = new RacingGame(settings, options, track, args.Contains("--evening"));
         game.Run();
         return 0;
+    }
+
+    // A whole race of the test drivers, without graphics
+    private static int ReportRace(Track track)
+    {
+        var race = new Race(track, new RacingLine(track));
+        var before = race.Racers.ToDictionary(r => r, race.PositionOf);
+        int overtakes = 0;
+        while (race.Racers.Any(r => r.FinishTime is null) && race.Time < 400)
+        {
+            race.Update(null, 1 / 60f);
+            foreach (Racer racer in race.Racers)
+            {
+                int position = race.PositionOf(racer);
+                if (position < before[racer]) overtakes += before[racer] - position;
+                before[racer] = position;
+            }
+        }
+        foreach (Racer racer in race.Standings)
+            Console.WriteLine($"{racer.Name,-8} {LapTimer.Format(racer.FinishTime)}   laps {string.Join(", ", racer.Timer.Laps.Select(l => LapTimer.Format(l)))}");
+        Console.WriteLine($"{overtakes} times overtaken, {race.Contacts} contacts");
+        return race.Racers.All(r => r.FinishTime is not null) ? 0 : 1;
     }
 
     // How does the track drive? Without graphics, a lap takes a fraction of a second.

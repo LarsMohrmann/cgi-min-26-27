@@ -27,14 +27,16 @@ internal sealed class RacingGame : Application
         new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(1.5f, 0.75f, 0.42f), new(0.36f, 0.15f, 0.09f), 0.0016f, 1.05f, 1)
     ];
 
+    // on the map, in the order of the racers
+    private static readonly Vector4[] CarColors =
+        [new(0.95f, 0.15f, 0.1f, 1), new(0.25f, 0.45f, 1, 1), new(1, 0.8f, 0.2f, 1), new(0.2f, 0.75f, 0.35f, 1), new(0.6f, 0.35f, 0.85f, 1), new(0.15f, 0.75f, 0.72f, 1)];
+
     private readonly AgentOptions _options;
     private readonly Track _track;
     private readonly RacingLine _line;
-    private readonly Driver _testDriver;
     private bool _botDrives;
-    private Car _car;
-    private LapTimer _timer;
-    private double _time;
+    private Race _race;
+    private Car PlayerCar => _race.Player.Car;
 
     private OpenGlRenderer? _renderer;
     private DeferredRendering? _deferred;
@@ -44,7 +46,7 @@ internal sealed class RacingGame : Application
     private readonly RenderList[] _shadowCasters = [new(), new(), new()];
     private readonly List<GltfResources> _models = new();
     private GltfResources? _landscape;
-    private CarModel? _carModel;
+    private CarModel[] _carModels = [];
     private readonly ChaseCamera _camera = new();
 
     private readonly EnvironmentMap[] _skies = new EnvironmentMap[Moods.Length];
@@ -65,18 +67,11 @@ internal sealed class RacingGame : Application
         _track = track;
         _mood = evening ? 1 : 0;
         _line = new RacingLine(track);
-        _testDriver = new Driver(track, _line);
         _botDrives = options.HasCapture;
-        (_car, _timer) = Restart();
+        _race = new Race(track, _line);
     }
 
     private static string Asset(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", name);
-
-    private (Car, LapTimer) Restart()
-    {
-        _time = 0;
-        return (new Car(_track, _track.Length - 12, 2.5f), new LapTimer(_track));
-    }
 
     protected override void Initialize()
     {
@@ -92,7 +87,9 @@ internal sealed class RacingGame : Application
         SceneNode landscape = _scene.Add(_landscape.CreateNode("Landscape"));
         foreach (SceneNode part in landscape.Children)
             if (part.Mesh?.Name is "water" or "glow") part.CastShadows = false;
-        _carModel = new CarModel(_scene, LoadModel("car_red.glb"), LoadModel("wheel.glb"));
+        GltfResources wheel = LoadModel("wheel.glb");
+        _carModels = new[] { "red", "blue", "yellow", "green", "purple", "teal" }
+            .Select(color => new CarModel(_scene, LoadModel($"car_{color}.glb"), wheel)).ToArray();
 
         for (int i = 0; i < Moods.Length; i++) _skies[i] = EnvironmentMap.FromHdrFile(Asset(Moods[i].Sky));
         foreach (Vector3 position in _track.Lamps)
@@ -137,10 +134,8 @@ internal sealed class RacingGame : Application
 
     private void Simulate(float deltaTime)
     {
-        _time += deltaTime;
-        _car.Update(_botDrives ? _testDriver.Drive(_car) : Keyboard(), deltaTime);
-        _timer.Update(_car, _time);
-        _camera.Update(_car, deltaTime);
+        _race.Update(_botDrives ? null : Keyboard(), deltaTime);
+        _camera.Update(PlayerCar, deltaTime);
     }
 
     private Controls Keyboard()
@@ -155,7 +150,7 @@ internal sealed class RacingGame : Application
         {
             if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
             if (KeyboardState.IsKeyPressed(Keys.C)) _camera.NextView();
-            if (KeyboardState.IsKeyPressed(Keys.R)) (_car, _timer) = Restart();
+            if (KeyboardState.IsKeyPressed(Keys.R)) _race = new Race(_track, _line);
             if (KeyboardState.IsKeyPressed(Keys.B)) _botDrives = !_botDrives;
             if (KeyboardState.IsKeyPressed(Keys.P)) Paused = !Paused;
             if (KeyboardState.IsKeyPressed(Keys.N))
@@ -176,7 +171,7 @@ internal sealed class RacingGame : Application
         // after a long stutter the game continues a little later instead of jumping
         Simulate(MathF.Min(deltaTime, 0.05f));
 
-        _carModel!.Update(_car);
+        for (int i = 0; i < _carModels.Length; i++) _carModels[i].Update(_race.Racers[i].Car, deltaTime);
         _scene.Update();
         Camera camera = _camera.Camera;
         Frustum frustum = _renderer!.GetFrustum(camera);
@@ -190,7 +185,7 @@ internal sealed class RacingGame : Application
         {
             _visibleLamps.AddRange(_lamps.Where(lamp => frustum.SphereInFrustum(lamp.Position, lamp.Radius)));
             // The engine has no spotlights: a point light in front of the car does the job.
-            _headlights.Position = _car.Position + _car.Forward * 8 + Vector3.UnitY * 1.6f;
+            _headlights.Position = PlayerCar.Position + PlayerCar.Forward * 8 + Vector3.UnitY * 1.6f;
             _visibleLamps.Add(_headlights);
         }
     }
@@ -231,10 +226,25 @@ internal sealed class RacingGame : Application
         void Right(string text, float y, float size, Vector4 color) =>
             batch.DrawText(_font!, text, new Vector2(_canvas.Width - 40 - _font!.MeasureText(text, size).X, y), size, color, style);
 
-        batch.DrawText(_font!, $"LAP {_timer.LapNumber}", new Vector2(40, 30), 44, yellow, style);
-        batch.DrawText(_font!, LapTimer.Format(_timer.Current), new Vector2(40, 78), 64, white, style);
-        batch.DrawText(_font!, $"last {LapTimer.Format(_timer.Last)}    best {LapTimer.Format(_timer.Best)}", new Vector2(40, 150), 30, white, style);
-        Right($"{MathF.Abs(_car.Speed) * 3.6f:0}", _canvas.Height - 170, 120, white);
+        void Centered(string text, float y, float size, Vector4 color) =>
+            batch.DrawText(_font!, text, new Vector2((_canvas.Width - _font!.MeasureText(text, size).X) / 2, y), size, color, style);
+
+        LapTimer timer = _race.Player.Timer;
+        batch.DrawText(_font!, $"LAP {Math.Min(timer.LapNumber, _race.Laps)}/{_race.Laps}", new Vector2(40, 30), 44, yellow, style);
+        batch.DrawText(_font!, LapTimer.Format(timer.Current), new Vector2(40, 78), 64, white, style);
+        batch.DrawText(_font!, $"last {LapTimer.Format(timer.Last)}    best {LapTimer.Format(timer.Best)}", new Vector2(40, 150), 30, white, style);
+        batch.DrawText(_font!, $"{_race.PositionOf(_race.Player)}", new Vector2(40, 200), 120, yellow, style);
+        batch.DrawText(_font!, $"/ {_race.Racers.Count}", new Vector2(110, 262), 48, white, style);
+
+        if (_race.Phase == RacePhase.Countdown)
+        {
+            int count = (int)MathF.Ceiling((float)-_race.Time);
+            if (count <= 3) Centered($"{count}", 300, 260, yellow);
+        }
+        else if (_race.Time < 1.2) Centered("GO!", 300, 260, new Vector4(0.4f, 1, 0.4f, 1));
+        else if (_race.Phase == RacePhase.Finished) DrawResults(batch, Centered);
+
+        Right($"{MathF.Abs(PlayerCar.Speed) * 3.6f:0}", _canvas.Height - 170, 120, white);
         Right("km/h", _canvas.Height - 62, 34, yellow);
         if (_botDrives) batch.DrawText(_font!, "test driver (B)", new Vector2(40, _canvas.Height - 60), 30, yellow, style);
 
@@ -245,11 +255,29 @@ internal sealed class RacingGame : Application
             for (int i = 0; i < _track.PointCount; i += 3)
                 Dot(ToMap(_track.Point(i)), pass == 0 ? 4.5f : 2.5f, pass == 0 ? new Vector4(0, 0, 0, 0.7f) : white);
         Dot(ToMap(_track.Point(0)), 5, yellow);
-        Dot(ToMap(_car.Position), 7, new Vector4(0.95f, 0.15f, 0.1f, 1));
+        for (int i = _race.Racers.Count - 1; i >= 0; i--) Dot(ToMap(_race.Racers[i].Car.Position), i == 0 ? 8 : 6, CarColors[i]);
         batch.End();
 
         void Dot(Vector2 center, float size, Vector4 color) =>
             batch.DrawRectangle(new Box2(center - new Vector2(size), center + new Vector2(size)), color);
+    }
+
+    private void DrawResults(SpriteBatch batch, Action<string, float, float, Vector4> centered)
+    {
+        var center = new Vector2(_canvas.Width / 2, 520);
+        batch.DrawRectangle(new Box2(center - new Vector2(420, 290), center + new Vector2(420, 290)), new Vector4(0.05f, 0.07f, 0.12f, 0.82f));
+        int place = _race.PositionOf(_race.Player);
+        centered(place == 1 ? "YOU WIN!" : $"FINISHED {place}.", 250, 84, new Vector4(1, 0.8f, 0.2f, 1));
+        IReadOnlyList<Racer> standings = _race.Standings;
+        for (int i = 0; i < standings.Count; i++)
+        {
+            float y = 365 + i * 58;
+            Vector4 color = standings[i].IsPlayer ? new Vector4(1, 0.8f, 0.2f, 1) : Vector4.One;
+            batch.DrawText(_font!, $"{i + 1}", new Vector2(center.X - 340, y), 44, color);
+            batch.DrawText(_font!, standings[i].Name, new Vector2(center.X - 260, y), 44, color);
+            batch.DrawText(_font!, LapTimer.Format(standings[i].FinishTime), new Vector2(center.X + 150, y), 44, color);
+        }
+        centered("R = race again", 735, 36, Vector4.One);
     }
 
     protected override void Shutdown()

@@ -14,8 +14,9 @@ internal sealed class Car
     private const float TopSpeed = 64;              // 230 km/h
     private const float Acceleration = 13;
     private const float Braking = 24;
-    private const float SideGrip = 25;              // how fast it can go through curves
-    private const float TurnRadius = 9;             // the tightest curve when driving slowly
+    private const float SideGrip = 31;              // how fast it can go through curves
+    private const float TurnRadius = 6.5f;          // the tightest curve when driving slowly
+    private const float SteeringSpeed = 10;         // how directly the wheels follow the driver, per second
     private const float GrassGrip = 0.45f;          // part of the grip that is left on grass
     private const float GrassDrag = 0.75f;          // how strongly grass slows down
     private const float HalfWidth = 0.95f;
@@ -47,6 +48,7 @@ internal sealed class Car
     public float Steering { get; private set; }         // the wheels follow the driver with a small delay
     public float WheelAngle { get; private set; }       // turning of the wheels in radians
     public int WheelsOnGrass { get; private set; }
+    public Ground[] WheelGrounds { get; } = new Ground[4];     // front right, front left, back right, back left
     public float Impact { get; private set; }           // strength of the last contact with the guard rail, fades out
     public float SideForce { get; private set; }        // -1 to 1, for leaning
     public float ForwardForce { get; private set; }     // -1 to 1, for diving and squatting
@@ -65,10 +67,11 @@ internal sealed class Car
     {
         // every wheel on its own ground: with two wheels on the grass it is half as bad
         WheelsOnGrass = 0;
-        foreach (Vector2 wheel in Wheels)
+        for (int i = 0; i < 4; i++)
         {
-            float offset = Place.Offset + Vector3.Dot(Forward * wheel.X + Right * wheel.Y, Place.Right);
-            if (_track.GroundAt(Place.Index, offset) == Ground.Grass) WheelsOnGrass++;
+            float offset = Place.Offset + Vector3.Dot(Forward * Wheels[i].X + Right * Wheels[i].Y, Place.Right);
+            WheelGrounds[i] = _track.GroundAt(Place.Index, offset);
+            if (WheelGrounds[i] == Ground.Grass) WheelsOnGrass++;
         }
         float grass = WheelsOnGrass / 4f;
         float grip = MathHelper.Lerp(1, GrassGrip, grass);
@@ -91,9 +94,9 @@ internal sealed class Car
         ForwardForce = Approach(ForwardForce, Math.Clamp(force / Braking, -1, 1), 8 * dt);
 
         // ---- steering: at low speed limited by the angle of the wheels, at high speed by the grip
-        Steering = Approach(Steering, Math.Clamp(controls.Steering, -1, 1), 5.5f * dt);
+        Steering = Approach(Steering, Math.Clamp(controls.Steering, -1, 1), SteeringSpeed * dt);
         float speed = MathF.Abs(Speed);
-        float turn = Steering * MathF.Min(speed / TurnRadius, SideGrip * grip * 1.12f / MathF.Max(speed, 1)) * MathF.Sign(Speed);
+        float turn = Steering * MathF.Min(speed / TurnRadius, SideGrip * grip * 1.15f / MathF.Max(speed, 1)) * MathF.Sign(Speed);
         Heading += turn * dt;
 
         // ---- sideways: the tires stop the sliding, but only with limited force
@@ -113,6 +116,35 @@ internal sealed class Car
         TotalDistance += _track.Difference(before.Distance, Place.Distance);
         WheelAngle += Vector3.Dot(Velocity, Forward) / 0.34f * dt;
         Impact = MathF.Max(0, Impact - 3 * dt);
+    }
+
+    // Two cars touch: both are pushed apart and exchange a part of their speed.
+    public static bool Collide(Car a, Car b)
+    {
+        bool touched = false;
+        // Every car is seen as two circles, one at the front and one at the back.
+        const float Radius = 1.02f, Middle = 1.1f;
+        foreach (float ca in new[] { Middle, -Middle })
+            foreach (float cb in new[] { Middle, -Middle })
+            {
+                Vector3 between = (b.Position + b.Forward * cb - a.Position - a.Forward * ca) with { Y = 0 };
+                float distance = between.Length;
+                if (distance >= 2 * Radius || distance < 0.001f) continue;
+
+                Vector3 normal = between / distance;
+                Vector3 apart = normal * ((2 * Radius - distance) / 2);
+                a.Position -= apart;
+                b.Position += apart;
+                float closing = Vector3.Dot(a.Velocity - b.Velocity, normal);
+                if (closing <= 0) continue;
+                touched |= closing > 0.5f;
+                Vector3 push = normal * (closing * 0.6f);       // 0.5 = they stick together, 1 = billiard balls
+                a.Velocity -= push;
+                b.Velocity += push;
+                a.Impact = MathF.Max(a.Impact, MathF.Min(0.6f, closing / 12));
+                b.Impact = MathF.Max(b.Impact, MathF.Min(0.6f, closing / 12));
+            }
+        return touched;
     }
 
     private void HitGuardRail()

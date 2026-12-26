@@ -11,7 +11,7 @@ internal sealed class RacingLine
     private readonly float[] _speeds;
 
     // sideAcceleration, braking: what the drivers dare, in m/s²
-    public RacingLine(Track track, float sideAcceleration = 19, float braking = 15)
+    public RacingLine(Track track, float sideAcceleration = 24, float braking = 16)
     {
         _track = track;
         int n = track.PointCount;
@@ -48,24 +48,64 @@ internal sealed class RacingLine
         }
     }
 
-    public Vector3 Position(int index) => _track.At(index, _offsets[_track.Wrap(index)]);
+    public float Offset(int index) => _offsets[_track.Wrap(index)];
+    public Vector3 Position(int index) => _track.At(index, Offset(index));
     public float Speed(int index) => _speeds[_track.Wrap(index)];
 }
 
-// Drives a car along the racing line: the test driver of the game, later also the opponents.
+// Drives a car along the racing line: the opponents and the test driver.
 internal sealed class Driver(Track track, RacingLine line, float skill = 1)
 {
-    public Controls Drive(Car car)
+    private const float CarWidth = 2.1f;
+
+    private float _shift;       // how far beside the racing line, to overtake
+    private float _side = 1;    // the side on which it is overtaking: 1 = right
+
+    // skill: which part of the possible speed is used; can change during the race
+    public float Skill { get; set; } = skill;
+
+    public Controls Drive(Car car, IReadOnlyList<Car>? others = null)
     {
+        (float wantedShift, float speedLimit) = Avoid(car, others ?? []);
+        _shift += Math.Clamp(wantedShift - _shift, -0.12f, 0.12f);
+
         // aims at a point ahead, further away the faster it goes
-        int ahead = car.Place.Index + (int)((6 + car.Speed * 0.38f) / track.Spacing);
-        Vector3 toTarget = line.Position(ahead) - car.Position;
+        int ahead = car.Place.Index + (int)((6 + car.Speed * 0.34f) / track.Spacing);
+        float room = track.RoadHalfWidth - 1.2f;
+        Vector3 toTarget = track.At(ahead, Math.Clamp(line.Offset(ahead) + _shift, -room, room)) - car.Position;
         float angle = MathF.Atan2(Vector3.Dot(toTarget, car.Right), Vector3.Dot(toTarget, car.Forward));
-        float steering = Math.Clamp(angle * 3.2f - car.Slide * 0.02f, -1, 1);
+        float steering = Math.Clamp(angle * 2.6f - car.Slide * 0.02f, -1, 1);
 
         // looks a little ahead, because braking takes a moment
-        float wanted = line.Speed(car.Place.Index + (int)(car.Speed * 0.08f / track.Spacing)) * skill;
+        float wanted = line.Speed(car.Place.Index + (int)(car.Speed * 0.08f / track.Spacing)) * Skill;
+        // beside the racing line the curves are tighter
+        wanted = MathF.Min(wanted * (1 - MathF.Abs(_shift) * 0.012f), speedLimit);
         float difference = wanted - car.Speed;
         return new Controls(Math.Clamp(difference * 0.6f + 0.3f, 0, 1), Math.Clamp(-difference * 0.35f - 0.2f, 0, 1), steering);
+    }
+
+    // Looks for a slower car ahead: drives past it if there is room, otherwise it stays behind.
+    private (float Shift, float SpeedLimit) Avoid(Car car, IReadOnlyList<Car> others)
+    {
+        Car? next = null;
+        float gap = 8 + MathF.Max(0, car.Speed) * 0.7f;     // how far ahead it looks
+        foreach (Car other in others)
+        {
+            if (other == car) continue;
+            float distance = track.Difference(car.Place.Distance, other.Place.Distance);
+            // also cars directly beside it count, otherwise it would pull over into them
+            if (distance > -4 && distance < gap && other.Speed < car.Speed + 3) (next, gap) = (other, distance);
+        }
+        if (next is null) return (0, float.MaxValue);
+
+        // the side with more room between the other car and the edge of the road; the choice stays while passing
+        float free = track.RoadHalfWidth - next.Place.Offset, freeLeft = track.RoadHalfWidth + next.Place.Offset;
+        if (MathF.Abs(free - freeLeft) > 3 && gap > 5) _side = free > freeLeft ? 1 : -1;
+        float passing = next.Place.Offset + _side * (CarWidth + 0.7f);
+        float shift = passing - line.Offset(next.Place.Index);
+
+        bool isBeside = MathF.Abs(car.Place.Offset - next.Place.Offset) > CarWidth;
+        float limit = isBeside || gap > 9 ? float.MaxValue : MathF.Max(5, next.Speed + (gap - 5.5f) * 1.5f);
+        return (shift, limit);
     }
 }

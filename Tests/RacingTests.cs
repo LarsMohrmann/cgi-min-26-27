@@ -71,6 +71,33 @@ public class RacingTests
     }
 
     [Fact]
+    public void WholeFieldFinishesTheRace()
+    {
+        var race = new Race(_track, new RacingLine(_track));
+        while (race.Time < 0)
+        {
+            race.Update(new Controls(1, 0, 0), Step);
+            if (race.Time < 0) Assert.All(race.Racers, r => Assert.Equal(0, r.Car.Speed, 0.01f));      // nobody starts early
+        }
+        while (race.Time < 240 && race.Racers.Any(r => r.FinishTime is null)) race.Update(null, Step);
+
+        Assert.All(race.Racers, r => Assert.NotNull(r.FinishTime));
+        Assert.Equal(race.Standings.Select(r => r.FinishTime), race.Racers.Select(r => r.FinishTime).Order());
+        Assert.True(race.Player.FinishTime - race.Standings[0].FinishTime < 15);
+        Assert.InRange(race.Contacts, 0, 40);
+    }
+
+    [Fact]
+    public void StandingPlayerIsPassedByTheOthers()
+    {
+        // a player who does not drive must not block the field
+        var race = new Race(_track, new RacingLine(_track));
+        while (race.Time < 70) race.Update(default(Controls), Step);
+        Assert.Equal(6, race.PositionOf(race.Player));
+        Assert.All(race.Racers.Skip(1), r => Assert.True(r.Car.TotalDistance > _track.Length + 200, $"{r.Name} {r.Car.TotalDistance}"));
+    }
+
+    [Fact]
     public void DrivingBackwardsIsNoLap()
     {
         var car = new Car(_track, 5);
