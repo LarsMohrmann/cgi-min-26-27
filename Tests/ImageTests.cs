@@ -42,13 +42,30 @@ public class ImageTests
             $"Reference:  {reference}\nNow:        {actual}\nDifference: {difference} (white = different)");
     }
 
-    private static void Draw(string scene, string view, string time, string image)
+    // The painted styles have no reference image: they are an experiment and their look still changes. But they have
+    // to work, change the image, and keep it recognizable.
+    [Theory]
+    [InlineData("oil")]
+    [InlineData("watercolor")]
+    public void PaintedImageStaysSimilar(string style)
+    {
+        string normal = Path.Combine(AppContext.BaseDirectory, "Images", $"painting_{style}_normal.png");
+        string painted = Path.Combine(AppContext.BaseDirectory, "Images", $"painting_{style}.png");
+        Draw(Repository.Asset("steampunk.scene.json"), "final", "0", normal);
+        Draw(Repository.Asset("steampunk.scene.json"), "final", "0", painted, "--style", style);
+
+        byte[] a = Load(normal).Data, b = Load(painted).Data;
+        double difference = a.Zip(b, (x, y) => Math.Abs(x - y)).Average();
+        Assert.InRange(difference, 3, 60);
+    }
+
+    private static void Draw(string scene, string view, string time, string image, params string[] more)
     {
         // the same build configuration (Debug or Release) as the tests: .../bin/Debug/net10.0/
         string[] output = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar).Split(Path.DirectorySeparatorChar)[^2..];
         string viewer = Path.Combine([Repository.Root, "SceneViewer", "bin", .. output, "SceneViewer.dll"]);
         using Process process = Process.Start(new ProcessStartInfo("dotnet",
-            [viewer, scene, "--screenshot", image, "--view", view, "--time", time, "--size", "480x270"]) { RedirectStandardError = true })!;
+            [viewer, scene, "--screenshot", image, "--view", view, "--time", time, "--size", "480x270", .. more]) { RedirectStandardError = true })!;
         string errors = process.StandardError.ReadToEnd();
         process.WaitForExit();
         Assert.True(process.ExitCode == 0, errors);

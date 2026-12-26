@@ -19,7 +19,7 @@ namespace Engine.Deferred;
 //     tone mapping and gamma correction, from the light buffer onto the
 //     screen - or, with FXAA, into an image that EndFrame() brings onto the screen.
 //  4. Transparent objects: BeginTransparentPass(), then draw them forward, sorted from back to front.
-//  5. EndFrame(): anti-aliasing with FXAA (only if Fxaa is switched on).
+//  5. EndFrame(): anti-aliasing with FXAA (only if Fxaa is switched on), then the ImageEffect (only if there is one).
 // Effort: number of objects + number of lights (instead of objects * lights in forward rendering).
 // The draw calls go through the OpenGlRenderer, so the camera and the directional light are taken from there.
 public sealed class DeferredRendering : IDisposable
@@ -60,8 +60,12 @@ public sealed class DeferredRendering : IDisposable
     // bloom: a chain of smaller and smaller textures (1/2, 1/4, 1/8, ... of the screen size)
     private List<RenderTarget> _bloomMips;
 
-    // with FXAA the tone mapping renders into this image (and the transparent objects), EndFrame() reads it
+    // with FXAA or an image effect the tone mapping renders into this image (and the transparent objects),
+    // EndFrame() reads it
     private RenderTarget _image;
+
+    // the image between FXAA and the image effect, only created if both are used
+    private RenderTarget? _smoothedImage;
 
     public DeferredRendering(OpenGlRenderer renderer, int width, int height)
     {
@@ -101,6 +105,13 @@ public sealed class DeferredRendering : IDisposable
 
     // Anti-aliasing with FXAA; if switched on, call EndFrame() at the end of Render.
     public bool Fxaa { get; set; }
+
+    // An effect on the finished image (optional), e.g. to make it look painted. Needs EndFrame() like FXAA.
+    // It is not disposed here: whoever created it has to do that.
+    public IImageEffect? ImageEffect { get; set; }
+
+    // is the image still changed in EndFrame()? Then it is not drawn directly onto the screen.
+    private bool UsesImage => Fxaa || ImageEffect is not null;
 
     // The buffers must have the size of the screen; call this whenever the window size changes.
     public void Resize(int width, int height)
@@ -257,7 +268,7 @@ public sealed class DeferredRendering : IDisposable
         DrawEmission();
         if (BloomIntensity > 0) DrawBloom();
 
-        BeginScreenPass(Fxaa ? _image.Framebuffer : 0);
+        BeginScreenPass(UsesImage ? _image.Framebuffer : 0);
         _toneMappingMaterial.LightBuffer = LightBuffer;
         _toneMappingMaterial.BloomTexture = _bloomMips[0].ColorTexture;
         _toneMappingMaterial.BloomIntensity = BloomIntensity;
@@ -283,7 +294,7 @@ public sealed class DeferredRendering : IDisposable
         if (!_toneMapped) ToneMapToScreen();
 
         // with FXAA the transparent objects are drawn into the image, so that their edges are smoothed too
-        int target = Fxaa ? _image.Framebuffer : 0;
+        int target = UsesImage ? _image.Framebuffer : 0;
         GBuffer.CopyDepthTo(target);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, target);
         SetFullViewport();
@@ -294,15 +305,27 @@ public sealed class DeferredRendering : IDisposable
         GL.CullFace(TriangleFace.Back);
     }
 
-    // 5. Anti-aliasing: FXAA reads the finished image and writes the smoothed image onto the screen.
-    //    Does nothing if Fxaa is switched off (then the image is already on the screen).
+    // 5. Anti-aliasing: FXAA reads the finished image and writes the smoothed image onto the screen - or, if there
+    //    is an image effect, into another image that the effect reads.
+    //    Does nothing without both (then the image is already on the screen).
     public void EndFrame()
     {
-        if (!Fxaa || !_toneMapped) return;
+        if (!UsesImage || !_toneMapped) return;
+
+        Texture image = _image.ColorTexture;
+        if (Fxaa)
+        {
+            if (ImageEffect is not null)
+                _smoothedImage ??= new RenderTarget(GBuffer.Width, GBuffer.Height, PixelInternalFormat.Rgba8, false);
+            BeginScreenPass(ImageEffect is null ? 0 : _smoothedImage!.Framebuffer);
+            _fxaaMaterial.Texture = image;
+            _renderer.Draw(_fullscreenQuad, _fxaaMaterial, Matrix4.Identity, ScreenCamera);
+            if (ImageEffect is not null) image = _smoothedImage!.ColorTexture;
+        }
+        if (ImageEffect is null) return;
 
         BeginScreenPass(0);
-        _fxaaMaterial.Texture = _image.ColorTexture;
-        _renderer.Draw(_fullscreenQuad, _fxaaMaterial, Matrix4.Identity, ScreenCamera);
+        ImageEffect.Draw(image, GBuffer);
     }
 
     // Debug view: shows one G-buffer texture instead of the lit image.
@@ -380,6 +403,8 @@ public sealed class DeferredRendering : IDisposable
         foreach (RenderTarget mip in _bloomMips)
             mip.Dispose();
         _image.Dispose();
+        _smoothedImage?.Dispose();
+        _smoothedImage = null;
     }
 
     // The full-screen passes use the size of the screen (the bloom passes use half the size).

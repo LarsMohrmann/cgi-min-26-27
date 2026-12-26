@@ -6,7 +6,7 @@ namespace Engine.Deferred;
 // An offscreen framebuffer with one color texture and an optional depth buffer, used by the
 // post processing steps (bloom textures, the image before FXAA). Linear filtering, so that a
 // texture with half the size can be read smoothly on the full screen.
-internal sealed class RenderTarget : IDisposable
+public sealed class RenderTarget : IDisposable
 {
     private int _framebuffer;
     private int _depthBuffer;
@@ -46,7 +46,7 @@ internal sealed class RenderTarget : IDisposable
     public int Width { get; }
     public int Height { get; }
     public Texture ColorTexture { get; }
-    public int Framebuffer => _framebuffer;
+    internal int Framebuffer => _framebuffer;
 
     // All following draw calls render into this target (with a viewport of its size).
     public void Bind()

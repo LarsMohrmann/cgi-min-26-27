@@ -5,6 +5,7 @@ using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
+using Painting;
 
 namespace SceneViewer;
 
@@ -12,7 +13,7 @@ namespace SceneViewer;
 // material files or an image changes, the scene is built again; if there is an error in the file, the
 // last working scene stays and the error is shown.
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
-// 1 = final image, 2-6 = G-buffer views, C = back to the camera of the file,
+// 1 = final image, 2-6 = G-buffer views, V = normal / oil / watercolor, C = back to the camera of the file,
 // R = restart the movement, P = pause, . = one time step, Tab = text on/off, Escape = quit.
 internal sealed class ViewerWindow : Application
 {
@@ -30,6 +31,8 @@ internal sealed class ViewerWindow : Application
 
     private SceneRenderer? _renderer;
     private SceneBuilder? _builder;
+    private readonly PaintingStyle _startStyle;
+    private PaintingEffect? _painting;
 
     // The camera of the scene file, until it is moved with mouse and keyboard
     private readonly Camera _camera = new(Vector3.Zero, -Vector3.UnitZ);
@@ -42,12 +45,13 @@ internal sealed class ViewerWindow : Application
     private bool _showText = true;
     private int _view;
 
-    public ViewerWindow(NativeWindowSettings windowSettings, SceneFile file, AgentOptions options)
+    public ViewerWindow(NativeWindowSettings windowSettings, SceneFile file, AgentOptions options, PaintingStyle style)
         : base(GameWindowSettings.Default, windowSettings)
     {
         _file = file;
         _options = options;
         _view = options.View;
+        _startStyle = style;
     }
 
     protected override void Initialize()
@@ -55,6 +59,7 @@ internal sealed class ViewerWindow : Application
         VSync = VSyncMode.On;
 
         _renderer = new SceneRenderer(FramebufferSize.X, FramebufferSize.Y);
+        _painting = new PaintingEffect(_renderer.Renderer) { Style = _startStyle, Camera = _camera };
         _builder = new SceneBuilder();
         _spriteBatch = new SpriteBatch();
         _font = Font.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", "fonts", "Roboto-Regular.ttf"));
@@ -151,6 +156,8 @@ internal sealed class ViewerWindow : Application
                 if (KeyboardState.IsKeyPressed(Keys.D1 + i)) _view = i;
             if (KeyboardState.IsKeyPressed(Keys.C)) ResetCamera();
             if (KeyboardState.IsKeyPressed(Keys.R)) Restart();
+            if (KeyboardState.IsKeyPressed(Keys.V))
+                _painting!.Style = (PaintingStyle)(((int)_painting.Style + 1) % Enum.GetValues<PaintingStyle>().Length);
             if (KeyboardState.IsKeyPressed(Keys.P)) Paused = !Paused;
             if (KeyboardState.IsKeyPressed(Keys.Period)) Step();
             // after a long stutter the simulation continues a little later instead of catching up
@@ -174,7 +181,8 @@ internal sealed class ViewerWindow : Application
 
     protected override void Render()
     {
-        _renderer!.Render(_scene!, _camera, _view);
+        _renderer!.ImageEffect = _painting!.Style == PaintingStyle.None ? null : _painting;
+        _renderer.Render(_scene!, _camera, _view);
 
         if (_options.HasCapture)
         {
@@ -191,7 +199,7 @@ internal sealed class ViewerWindow : Application
         var style = new TextStyle { OutlineWidth = 0.15f };
         _spriteBatch!.Begin(_canvas);
         if (_showText)
-            _spriteBatch.DrawText(_font!, $"{Path.GetFileName(_file.Path)}   ·   right mouse button + WASD: move   ·   1-6: views   ·   C: camera of the file   ·   R: restart   ·   P: pause",
+            _spriteBatch.DrawText(_font!, $"{Path.GetFileName(_file.Path)}   ·   right mouse button + WASD: move   ·   1-6: views   ·   V: painted   ·   C: camera of the file   ·   R: restart   ·   P: pause",
                 new Vector2(24, _canvas.Height - 50), 26, Vector4.One, style);
         if (_errors.Count > 0)
         {
@@ -209,6 +217,7 @@ internal sealed class ViewerWindow : Application
         _font?.Dispose();
         _spriteBatch?.Dispose();
         _builder?.Dispose();
+        _painting?.Dispose();
         _renderer?.Dispose();
     }
 }

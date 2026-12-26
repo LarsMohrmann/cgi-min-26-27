@@ -27,6 +27,12 @@ public sealed class SceneRenderer : IDisposable
         Resize(width, height);
     }
 
+    // An effect on the finished image (optional), as in DeferredRendering
+    public IImageEffect? ImageEffect { get => _deferred.ImageEffect; set => _deferred.ImageEffect = value; }
+
+    // Needed to create an image effect
+    public OpenGlRenderer Renderer => _renderer;
+
     public void Resize(int width, int height)
     {
         if (width <= 0 || height <= 0) return;

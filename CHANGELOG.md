@@ -12,6 +12,11 @@ Changes that can break your own code are marked with **Breaking**.
   project: StbImageWriteSharp.
 - New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
   scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
+- New: project `Painting` (optional, experiment): `PaintingEffect` makes the finished image look like an oil
+  painting or a watercolor. In `Racing` and `SceneViewer`: key V or `--style oil|watercolor`; `Racing` can also
+  save consecutive frames (`--frames`) and measure the time per frame (`--benchmark`).
+- New: `DeferredRendering.ImageEffect` (`IImageEffect`): an own effect on the finished image, drawn by
+  `EndFrame()`. `RenderTarget` is public now.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
 - New: `SpotLight` and `DeferredRendering.DrawSpotLight`: a light with a direction and a soft edge, drawn on a
   cone (`Primitives.CreateCone`). In scene files: `spotLights`. The cars in `Racing` use it as headlights.

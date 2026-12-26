@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Engine;
 using Engine.AI;
 using Engine.Deferred;
@@ -6,18 +7,25 @@ using Engine.Lighting;
 using Engine.OpenGL;
 using Engine.Scenes;
 using Engine.UI;
+using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
+using Painting;
 
 namespace Racing;
 
 // What the command line says about the start; Track, Difficulty and Time are the numbers of the choices in the menu
-internal sealed record StartOptions(int Track, int Difficulty, int Time, bool Menu, bool Clumsy);
+internal sealed record StartOptions(int Track, int Difficulty, int Time, bool Menu, bool Clumsy,
+    PaintingStyle Style = PaintingStyle.None, int Frames = 1, int Benchmark = 0)
+{
+    // For screenshots and measurements the test driver drives, without a visible window
+    public bool IsHidden(AgentOptions options) => options.HasCapture || Benchmark > 0;
+}
 
 // A small arcade racing game in low-poly style.
-// Keys: arrow keys or WASD = drive, C = camera, N = day / evening / night, R = back to the start, B = the test driver takes
+// Keys: arrow keys or WASD = drive, C = camera, N = day / evening / night, V = normal / oil / watercolor, R = back to the start, B = the test driver takes
 // over, P = pause, Escape = menu.
 internal sealed class RacingGame : Application
 {
@@ -32,6 +40,8 @@ internal sealed class RacingGame : Application
     ];
 
     private readonly AgentOptions _options;
+    private readonly StartOptions _start;
+    private readonly bool _isHidden;
     private readonly (string Name, Track Track)[] _tracks;
     private readonly World?[] _worlds;          // loaded when they are needed
     private World _world = null!;               // the selected one
@@ -49,6 +59,7 @@ internal sealed class RacingGame : Application
     private OpenGlRenderer? _renderer;
     private DeferredRendering? _deferred;
     private CascadedShadowMap? _shadows;
+    private PaintingEffect? _painting;
     private readonly RenderList _renderList = new();
     private readonly RenderList[] _shadowCasters = [new(), new(), new()];
     private readonly Dictionary<string, GltfResources> _models = new();
@@ -60,6 +71,9 @@ internal sealed class RacingGame : Application
     private readonly List<PointLight> _visibleLamps = new();
     private readonly List<SpotLight> _visibleHeadlights = new();
     private int _frames;
+    private const int WarmUpFrames = 60;
+    private int _captured;                  // frames without a visible window
+    private readonly Stopwatch _stopwatch = new();
     private float _titleTime;
 
     private readonly Canvas _canvas = new(1920, 1080);
@@ -77,6 +91,8 @@ internal sealed class RacingGame : Application
         : base(GameWindowSettings.Default, settings)
     {
         _options = options;
+        _start = start;
+        _isHidden = start.IsHidden(options);
         _clumsy = start.Clumsy;
         _tracks = tracks;
         _worlds = new World?[tracks.Length];
@@ -85,19 +101,20 @@ internal sealed class RacingGame : Application
             [TrackRow] = start.Track, [DifficultyRow] = start.Difficulty, [MoodRow] = start.Time
         };
         _isInMenu = start.Menu;
-        _botDrives = options.HasCapture;
+        _botDrives = _isHidden;
     }
 
     private static string Asset(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", name);
 
     protected override void Initialize()
     {
-        VSync = _options.HasCapture ? VSyncMode.Off : VSyncMode.On;
+        VSync = _isHidden ? VSyncMode.Off : VSyncMode.On;
         _renderer = new OpenGlRenderer();
         _deferred = new DeferredRendering(_renderer, FramebufferSize.X, FramebufferSize.Y)
         {
             ToneMappingOperator = ToneMappingOperator.Aces, BloomIntensity = 0.05f, Fxaa = true
         };
+        _painting = new PaintingEffect(_renderer) { Style = _start.Style };
         _shadows = new CascadedShadowMap([18, 60, 190], 2048);
 
         _effects = new Effects(LoadModel("coast.glb").Materials["palette"], Asset("palette.json"));
@@ -109,7 +126,7 @@ internal sealed class RacingGame : Application
         _hud = new Hud(_font, _canvas);
 
         // for a screenshot: the test driver drives until the requested moment, without drawing
-        if (!_options.HasCapture) return;
+        if (!_isHidden) return;
         for (int i = 0; i < Math.Round(_options.Time * 60); i++) Simulate(1 / 60f);
         Paused = true;
     }
@@ -206,6 +223,8 @@ internal sealed class RacingGame : Application
         }
     }
 
+    private void NextStyle() => _painting!.Style = (PaintingStyle)(((int)_painting.Style + 1) % Enum.GetValues<PaintingStyle>().Length);
+
     private void RaceKeys()
     {
         bool isFinished = _race.Phase == RacePhase.Finished;
@@ -229,11 +248,15 @@ internal sealed class RacingGame : Application
 
     protected override void Update(float deltaTime)
     {
-        if (!_options.HasCapture)
+        if (!_isHidden)
         {
+            if (KeyboardState.IsKeyPressed(Keys.V)) NextStyle();
             if (_isInMenu) MenuKeys();
             else RaceKeys();
         }
+        // several screenshots or a measurement: one step per frame, always the same
+        else if (_captured > 0) deltaTime = 1 / 60f;
+
         // frame rate in the title, twice per second
         _frames++;
         _titleTime += UnscaledDeltaTime;
@@ -275,6 +298,12 @@ internal sealed class RacingGame : Application
         Mood mood = Moods[MoodIndex];
 
         for (int i = 0; i < _shadows!.CascadeCount; i++) deferred.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
+        // the boxes around the cars begin a little above the road, so that the road is not in them
+        _painting!.Camera = camera;
+        _painting.MovingObjects.Clear();
+        foreach (Matrix4 car in _world.CarMatrices) _painting.MovingObjects.Add(new MovingObject(car, new Vector3(0, 1.1f, 0), new Vector3(2.4f, 0.95f, 1.2f)));
+        deferred.ImageEffect = _painting.Style == PaintingStyle.None ? null : _painting;
+
         deferred.BeginGeometryPass();
         foreach (SceneNode node in _renderList.Opaque) _renderer!.Draw(node, camera);
         _effects!.Draw(_renderer!, camera);
@@ -294,13 +323,35 @@ internal sealed class RacingGame : Application
             else _hud!.DrawRace(_race, _world.Track, Difficulty.Name, _botDrives);
         }
 
-        if (!_options.HasCapture) return;
-        if (_options.ScreenshotPath is not null) Screenshot.SavePng(_options.ScreenshotPath, FramebufferSize.X, FramebufferSize.Y);
-        Close();
+        if (_isHidden) Capture();
+    }
+
+    // For images and measurements, at the end of every frame
+    private void Capture()
+    {
+        if (_start.Benchmark > 0)
+        {
+            // wait until the graphics card has really drawn the frame; the first frames also load and compile
+            GL.Finish();
+            if (_captured == WarmUpFrames) _stopwatch.Restart();
+            if (_captured++ < WarmUpFrames + _start.Benchmark) return;
+            double milliseconds = _stopwatch.Elapsed.TotalMilliseconds / _start.Benchmark;
+            Console.WriteLine(FormattableString.Invariant($"{_painting!.Style}, {FramebufferSize.X}x{FramebufferSize.Y}: {milliseconds:0.00} ms per frame = {1000 / milliseconds:0} fps"));
+            Close();
+            return;
+        }
+
+        if (_options.ScreenshotPath is string path)
+        {
+            string file = _start.Frames == 1 ? path : Path.ChangeExtension(path, null) + $"-{_captured}" + Path.GetExtension(path);
+            Screenshot.SavePng(file, FramebufferSize.X, FramebufferSize.Y);
+        }
+        if (++_captured >= _start.Frames) Close();
     }
 
     protected override void Shutdown()
     {
+        _painting?.Dispose();
         _effects?.Dispose();
         _font?.Dispose();
         _hud?.Dispose();

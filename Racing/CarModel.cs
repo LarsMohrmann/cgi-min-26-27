@@ -30,6 +30,9 @@ internal sealed class CarModel
     private float _beam = float.NaN;    // brightness of the headlights, 1 = full beam
     private float _way, _bodyHeight, _bodyRoll, _bodyPitch;
 
+    // Where the car is, for effects that have to move with it
+    public Matrix4 WorldMatrix => _root.WorldMatrix;
+
     public SpotLight[] Headlights { get; } = Lamps.Select(lamp => new SpotLight
     {
         Range = 50, AngleDegrees = lamp.Angle, InnerAngleDegrees = 5

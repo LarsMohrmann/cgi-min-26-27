@@ -11,6 +11,7 @@
     <ProjectReference Include="..\Engine\Engine.csproj" />
     <ProjectReference Include="..\Engine.AI\Engine.AI.csproj" />
     <ProjectReference Include="..\Engine.Gltf\Engine.Gltf.csproj" />
+    <ProjectReference Include="..\Painting\Painting.csproj" />
   </ItemGroup>
 
   <ItemGroup>

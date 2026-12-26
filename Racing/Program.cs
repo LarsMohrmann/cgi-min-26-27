@@ -3,6 +3,7 @@ using Engine.AI;
 using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
+using Painting;
 
 namespace Racing;
 
@@ -11,6 +12,9 @@ namespace Racing;
 //   Racing --evening, Racing --night               start in the evening or at night
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
 //   Racing --look 0,50,0,10,0,10 --screenshot ...  image from another position
+//   Racing --style oil, --style watercolor         looks painted
+//   Racing --screenshot out.png --frames 8         several consecutive frames: out-0.png, out-1.png, ...
+//   Racing --benchmark 500                         measures the time of this many frames, without a visible window
 //   Racing --menu --screenshot ...                  image of the menu
 //   Racing --clumsy ...                            the test driver leaves the road (to look at the effects)
 //   Racing --report-race                           all six test drivers drive a race without graphics
@@ -38,16 +42,19 @@ internal static class Program
 
             // --look x,y,z,x,y,z: camera position and target
             look = TakeValue(rest, "--look")?.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            PaintingStyle style = PaintingEffect.ParseStyle(TakeValue(rest, "--style"));
+            int frames = int.Parse(TakeValue(rest, "--frames") ?? "1", CultureInfo.InvariantCulture);
+            int benchmark = int.Parse(TakeValue(rest, "--benchmark") ?? "0", CultureInfo.InvariantCulture);
             bool menu = rest.Remove("--menu");
-            start = new StartOptions(track, difficulty, rest.Remove("--night") ? 2 : rest.Remove("--evening") ? 1 : 0, menu, rest.Remove("--clumsy"));
+            start = new StartOptions(track, difficulty, rest.Remove("--night") ? 2 : rest.Remove("--evening") ? 1 : 0, menu, rest.Remove("--clumsy"), style, frames, benchmark);
             options = AgentOptions.Parse(rest.ToArray(), ["final"]);
             // with a track on the command line or for a screenshot the race starts at once
-            if (trackName is null && !options.HasCapture) start = start with { Menu = true };
+            if (trackName is null && !options.HasCapture && benchmark == 0) start = start with { Menu = true };
         }
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day, also --night\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
+            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day, also --night\n  --style NAME         oil or watercolor\n  --frames COUNT       consecutive screenshots\n  --benchmark FRAMES   measures the time per frame\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
             Console.Error.WriteLine(AgentOptions.Usage(["final"]));
             return 2;
         }
@@ -55,8 +62,8 @@ internal static class Program
         var settings = new NativeWindowSettings
         {
             ClientSize = new Vector2i(options.Width, options.Height),
-            StartVisible = !options.HasCapture,
-            WindowBorder = options.HasCapture ? WindowBorder.Hidden : WindowBorder.Resizable,
+            StartVisible = !start.IsHidden(options),
+            WindowBorder = start.IsHidden(options) ? WindowBorder.Hidden : WindowBorder.Resizable,
             Title = "Racing",
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core

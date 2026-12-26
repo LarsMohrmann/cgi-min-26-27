@@ -39,6 +39,7 @@ internal sealed class World
     public IReadOnlyList<PointLight> Lamps { get; }         // only in the evening and at night
     public IReadOnlyList<PointLight> TunnelLamps { get; }   // always on
 
+    public IEnumerable<Matrix4> CarMatrices => _cars.Select(car => car.WorldMatrix);
     public IEnumerable<SpotLight> Headlights => _cars.SelectMany(car => car.Headlights);
 
     // Street lamps and lit windows: 0 = off
