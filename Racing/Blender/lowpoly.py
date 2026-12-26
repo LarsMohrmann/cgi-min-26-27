@@ -9,7 +9,7 @@ import bpy
 
 PALETTE = {
     # track
-    'asphalt': '#55585f', 'asphalt2': '#5c5f67', 'white': '#f2f0e8', 'red': '#d93a2f', 'black': '#26282d',
+    'asphalt': '#55585f', 'asphalt2': '#5c5f67', 'asphalt3': '#3a3d44', 'white': '#f2f0e8', 'red': '#d93a2f', 'black': '#26282d',
     # nature
     'grass1': '#6fb544', 'grass2': '#7dc04c', 'grass3': '#5fa63d', 'grass4': '#8ac653', 'meadow': '#a5cc5a',
     'sand': '#ead9a0', 'sand2': '#dcc98c', 'rock': '#9a948c', 'rock2': '#857f79', 'rock3': '#aea79d', 'snow': '#f4f7fa',
@@ -22,6 +22,7 @@ PALETTE = {
     'blue': '#2b5fc0', 'yellow': '#f5c433', 'orange': '#ee7d2b', 'green': '#2f9e5b', 'purple': '#7d4bb0', 'teal': '#1fa3a0',
     'pink': '#e8779c', 'glass': '#22303d', 'lamp': '#ffd9a0', 'headlight': '#fff6dd', 'brakelight': '#ff3020',
 }
+assert len(PALETTE) <= 64
 GRID, CELL = 8, 8       # 8 x 8 fields of 8 x 8 pixels
 
 
@@ -52,7 +53,8 @@ class Model:
     """Collects faces: a list of corners (counter-clockwise seen from outside), a color and a material."""
 
     # name: (roughness, strength of the emitted light)
-    MATERIALS = {'palette': (0.85, 0), 'shiny': (0.25, 0), 'water': (0.12, 0), 'glow': (0.6, 6)}
+    MATERIALS = {'palette': (0.85, 0), 'shiny': (0.25, 0), 'water': (0.12, 0), 'glow': (0.6, 6), 'brake': (0.5, 5),
+                 'always': (0.6, 6)}      # like glow, but also shines during the day
 
     def __init__(self):
         self.vertices, self.faces = [], []
@@ -80,6 +82,51 @@ class Model:
             return [(center[0] + (x * c + z * s), center[1] + y, center[2] + (-x * s + z * c))
                     for x, z in ((a * size[0] / 2 * k, b * size[2] / 2 * k) for a, b in corners)]
         self.prism(outline(0, 1), outline(size[1], taper), color, top_color, material, bottom)
+
+    def plate(self, corners, color, material='palette'):
+        """A thin surface that can be seen from both sides"""
+        self.face(corners, color, material)
+        self.face(corners[::-1], color, material)
+
+    def tube(self, a, b, radius, color, sides=6, material='palette', end_color=None):
+        """A round bar between two points"""
+        d = [b[k] - a[k] for k in range(3)]
+        length = math.sqrt(sum(v * v for v in d))
+        d = [v / length for v in d]
+        helper = (0, 1, 0) if abs(d[1]) < 0.9 else (1, 0, 0)
+        u = (d[1] * helper[2] - d[2] * helper[1], d[2] * helper[0] - d[0] * helper[2], d[0] * helper[1] - d[1] * helper[0])
+        size = math.sqrt(sum(v * v for v in u))
+        u = [v / size for v in u]
+        w = (d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0])
+
+        def ring(p): return [tuple(p[k] + (u[k] * math.cos(math.tau * i / sides) + w[k] * math.sin(math.tau * i / sides)) * radius
+                                   for k in range(3)) for i in range(sides)]
+        start, end = ring(a), ring(b)
+        for i in range(sides):
+            j = (i + 1) % sides
+            self.face([start[i], start[j], end[j], end[i]], color, material)
+        self.face(start[::-1], end_color or color, material)
+        self.face(end, end_color or color, material)
+
+    def number(self, text, center, right, up, height, color, background=None):
+        """Digits like on a digital clock, on a surface given by two directions"""
+        SEGMENTS = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'}
+        LINES = {'a': (0, 1, 1, 1), 'b': (1, 1, 1, .5), 'c': (1, .5, 1, 0), 'd': (0, 0, 1, 0), 'e': (0, .5, 0, 0), 'f': (0, 1, 0, .5), 'g': (0, .5, 1, .5)}
+        normal = (right[1] * up[2] - right[2] * up[1], right[2] * up[0] - right[0] * up[2], right[0] * up[1] - right[1] * up[0])
+
+        def point(x, y, lift): return tuple(center[k] + right[k] * x + up[k] * y + normal[k] * lift for k in range(3))
+        if background:
+            r = height * 0.92
+            self.plate([point(math.cos(math.tau * i / 10) * r, math.sin(math.tau * i / 10) * r, 0) for i in range(10)], background)
+        w, thick = height * 0.5, height * 0.075
+        total = len(text) * w + (len(text) - 1) * height * 0.25
+        for k, digit in enumerate(text):
+            x0 = -total / 2 + k * (w + height * 0.25)
+            for segment in SEGMENTS[digit]:
+                a, b, c, d = LINES[segment]
+                xa, xb = x0 + min(a, c) * w - thick, x0 + max(a, c) * w + thick
+                ya, yb = (min(b, d) - .5) * height - thick, (max(b, d) - .5) * height + thick
+                self.plate([point(xa, ya, .006), point(xb, ya, .006), point(xb, yb, .006), point(xa, yb, .006)], color)
 
     def cone(self, center, radius, height, color, sides=6, top=0.0, turn=0.0, top_color=None, material='palette', bottom=False):
         """A cone or, with a top radius, a cylinder"""

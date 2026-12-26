@@ -1,4 +1,5 @@
 using Engine.Gltf;
+using Engine.Materials.Deferred;
 using Engine.Scenes;
 using OpenTK.Mathematics;
 
@@ -7,10 +8,11 @@ namespace Racing;
 // The nodes that draw a car: the body leans in curves, the wheels turn and steer.
 internal sealed class CarModel
 {
-    private static readonly Vector3[] WheelPositions = [new(1.3f, 0.34f, 0.84f), new(1.3f, 0.34f, -0.84f), new(-1.3f, 0.34f, 0.84f), new(-1.3f, 0.34f, -0.84f)];
+    private static readonly Vector3[] WheelPositions = [new(1.3f, 0.34f, 0.91f), new(1.3f, 0.34f, -0.91f), new(-1.3f, 0.34f, 0.91f), new(-1.3f, 0.34f, -0.91f)];
 
     private readonly SceneNode _root = new("Car");
     private readonly SceneNode _body;
+    private readonly GBufferMaterial _brakeLights;
     private readonly SceneNode[] _wheels;
     private readonly float[] _bumps = new float[4];     // how far every wheel is lifted at the moment
     private readonly float[] _roughness = new float[4];     // of the ground under every wheel, follows slowly
@@ -18,6 +20,7 @@ internal sealed class CarModel
 
     public CarModel(Scene scene, GltfResources body, GltfResources wheel)
     {
+        _brakeLights = body.Materials["brake"];
         _body = _root.AddChild(body.CreateNode("Body"));
         _wheels = WheelPositions.Select((position, i) =>
         {
@@ -56,6 +59,8 @@ internal sealed class CarModel
         _body.Rotation = Quaternion.FromAxisAngle(Vector3.UnitX, -car.SideForce * 0.06f + _bodyRoll)
                        * Quaternion.FromAxisAngle(Vector3.UnitZ, car.ForwardForce * 0.035f + _bodyPitch);
         _body.Position = new Vector3(0, _bodyHeight, 0);
+
+        _brakeLights.EmissionStrength = car.IsBraking ? 2.2f : 0.12f;
 
         Quaternion spin = Quaternion.FromAxisAngle(Vector3.UnitZ, -car.WheelAngle % MathF.Tau);
         Quaternion steer = Quaternion.FromAxisAngle(Vector3.UnitY, -car.Steering * 0.4f);

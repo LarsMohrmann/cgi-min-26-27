@@ -20,12 +20,13 @@ internal readonly record struct TrackPosition(
 internal sealed class Track
 {
     private sealed record Data(string Name, float Length, float KerbWidth, float GrassWidth,
-        float[][] Points, int[] CurveKerbs, float[][] Lamps);
+        float[][] Points, int[] CurveKerbs, int[] Tunnel, float[][] Lamps, float[][] TunnelLamps, float[][] Turbines, float[]? Ferris);
 
     private readonly Vector3[] _points;
     private readonly float[] _bank;         // meters down per meter to the right
     private readonly float[] _halfWidth;    // the road is not equally wide everywhere
     private readonly bool[] _hasKerb;
+    private readonly bool[] _isTunnel;
 
     public Track(string path)
     {
@@ -41,7 +42,13 @@ internal sealed class Track
         _halfWidth = data.Points.Select(p => p[4]).ToArray();
         _hasKerb = new bool[_points.Length];
         foreach (int i in data.CurveKerbs) _hasKerb[i] = true;
-        Lamps = data.Lamps.Select(p => new Vector3(p[0], p[1], p[2])).ToArray();
+        _isTunnel = new bool[_points.Length];
+        foreach (int i in data.Tunnel) _isTunnel[i] = true;
+        static Vector3 ToVector(float[] p) => new(p[0], p[1], p[2]);
+        Lamps = data.Lamps.Select(ToVector).ToArray();
+        TunnelLamps = data.TunnelLamps.Select(ToVector).ToArray();
+        Turbines = data.Turbines.Select(ToVector).ToArray();
+        FerrisWheel = data.Ferris is null ? null : ToVector(data.Ferris);
     }
 
     public string Name { get; }
@@ -51,6 +58,9 @@ internal sealed class Track
     public float RoadHalfWidth(int index) => _halfWidth[Wrap(index)];
     public float Limit(int index) => RoadHalfWidth(index) + GrassWidth;     // here stands the guard rail
     public IReadOnlyList<Vector3> Lamps { get; }
+    public IReadOnlyList<Vector3> TunnelLamps { get; }
+    public IReadOnlyList<Vector3> Turbines { get; }        // the axes of the wind turbines
+    public Vector3? FerrisWheel { get; }
 
     public int PointCount => _points.Length;
     public float Spacing => Length / _points.Length;
@@ -107,7 +117,7 @@ internal sealed class Track
     public Ground GroundAt(int index, float offset)
     {
         float beside = MathF.Abs(offset) - RoadHalfWidth(index);
-        if (beside <= 0) return Ground.Road;
+        if (beside <= 0 || _isTunnel[Wrap(index)]) return Ground.Road;     // the tunnel is paved up to the wall
         return _hasKerb[Wrap(index)] && beside <= KerbWidth ? Ground.Kerb : Ground.Grass;
     }
 

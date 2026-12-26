@@ -49,6 +49,8 @@ internal sealed class Car
     public float Steering { get; private set; }         // the wheels follow the driver with a small delay
     public float WheelAngle { get; private set; }       // turning of the wheels in radians
     public int WheelsOnGrass { get; private set; }
+    public bool IsSkidding { get; private set; }        // the tires are at their limit: smoke and black marks
+    public bool IsBraking { get; private set; }
     public Ground[] WheelGrounds { get; } = new Ground[4];     // front right, front left, back right, back left
     public float Impact { get; private set; }           // strength of the last contact with the guard rail, fades out
     public float SideForce { get; private set; }        // -1 to 1, for leaning
@@ -56,6 +58,15 @@ internal sealed class Car
 
     public Vector3 Forward => new(MathF.Cos(Heading), 0, MathF.Sin(Heading));
     public Vector3 Right => new(-MathF.Sin(Heading), 0, MathF.Cos(Heading));
+
+    // Where a wheel touches the ground; the order is the one of WheelGrounds
+    public Vector3 WheelPosition(int wheel)
+    {
+        Vector3 position = Position + Forward * Wheels[wheel].X + Right * Wheels[wheel].Y;
+        Vector3 up = Vector3.Cross(Place.Right, Place.Forward).Normalized();
+        position.Y = Position.Y - ((position.X - Position.X) * up.X + (position.Z - Position.Z) * up.Z) / up.Y;
+        return position;
+    }
 
     public void Update(Controls controls, float deltaTime)
     {
@@ -109,6 +120,8 @@ internal sealed class Car
         float wanted = -Slide / 0.09f;
         float limit = SideGrip * grip * (1 - 0.35f * controls.Brake);
         float side = Math.Clamp(wanted, -limit, limit);
+        IsBraking = controls.Brake > 0.1f;
+        IsSkidding = MathF.Abs(wanted) > limit * 1.15f || (controls.Brake > 0.85f && Speed > 14);
         SideForce = Approach(SideForce, Math.Clamp(turn * Speed / SideGrip, -1, 1), 6 * dt);
 
         Velocity += (Forward * force + Right * side) * dt;

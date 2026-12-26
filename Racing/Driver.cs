@@ -64,6 +64,9 @@ internal sealed class Driver(Track track, RacingLine line, float skill = 1)
     // skill: which part of the possible speed is used; can change during the race
     public float Skill { get; set; } = skill;
 
+    // Drives this far beyond the right edge of the road, to look at the effects on the grass. 0 = normal
+    public float BesideRoad { get; set; }
+
     public Controls Drive(Car car, IReadOnlyList<Car>? others = null)
     {
         (float wantedShift, float speedLimit) = Avoid(car, others ?? []);
@@ -72,7 +75,8 @@ internal sealed class Driver(Track track, RacingLine line, float skill = 1)
         // aims at a point ahead, further away the faster it goes
         int ahead = car.Place.Index + (int)((6 + car.Speed * 0.34f) / track.Spacing);
         float room = track.RoadHalfWidth(ahead) - 1.2f;
-        Vector3 toTarget = track.At(ahead, Math.Clamp(line.Offset(ahead) + _shift, -room, room)) - car.Position;
+        float offset = BesideRoad > 0 ? track.RoadHalfWidth(ahead) + BesideRoad : Math.Clamp(line.Offset(ahead) + _shift, -room, room);
+        Vector3 toTarget = track.At(ahead, offset) - car.Position;
         float angle = MathF.Atan2(Vector3.Dot(toTarget, car.Right), Vector3.Dot(toTarget, car.Forward));
         float steering = Math.Clamp(angle * 2.6f - car.Slide * 0.02f, -1, 1);
 

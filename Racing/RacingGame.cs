@@ -48,9 +48,13 @@ internal sealed class RacingGame : Application
     private GltfResources? _landscape;
     private CarModel[] _carModels = [];
     private readonly ChaseCamera _camera = new();
+    private Effects? _effects;
+    private Scenery? _scenery;
+    private float _sceneryTime;
 
     private readonly EnvironmentMap[] _skies = new EnvironmentMap[Moods.Length];
     private readonly List<PointLight> _lamps = new();
+    private readonly List<PointLight> _tunnelLamps = new();     // always on
     private readonly List<PointLight> _visibleLamps = new();
     private readonly PointLight _headlights = new() { DiffuseColor = new Vector3(1, 0.93f, 0.8f) * 42, Radius = 20 };
     private int _mood;
@@ -61,9 +65,17 @@ internal sealed class RacingGame : Application
     private SpriteBatch? _spriteBatch;
     private Font? _font;
 
-    public RacingGame(NativeWindowSettings settings, AgentOptions options, Track track, bool evening) : base(GameWindowSettings.Default, settings)
+    // For screenshots: looks at the world from this point instead of following the car
+    public Vector3? LookFrom { get; init; }
+    public Vector3 LookAt { get; init; }
+
+    // For screenshots of the effects: the test driver steers a little too far to the right
+    private readonly bool _clumsy;
+
+    public RacingGame(NativeWindowSettings settings, AgentOptions options, Track track, bool evening, bool clumsy = false) : base(GameWindowSettings.Default, settings)
     {
         _options = options;
+        _clumsy = clumsy;
         _track = track;
         _mood = evening ? 1 : 0;
         _line = new RacingLine(track);
@@ -86,14 +98,19 @@ internal sealed class RacingGame : Application
         _landscape = LoadModel("coast.glb");
         SceneNode landscape = _scene.Add(_landscape.CreateNode("Landscape"));
         foreach (SceneNode part in landscape.Children)
-            if (part.Mesh?.Name is "water" or "glow") part.CastShadows = false;
+            if (part.Mesh?.Name is "water" or "glow" or "always") part.CastShadows = false;
+        _scenery = new Scenery(_scene, _track, LoadModel);
         GltfResources wheel = LoadModel("wheel.glb");
         _carModels = new[] { "red", "blue", "yellow", "green", "purple", "teal" }
             .Select(color => new CarModel(_scene, LoadModel($"car_{color}.glb"), wheel)).ToArray();
 
+        _effects = new Effects(_landscape.Materials["palette"], Asset("palette.json"));
+
         for (int i = 0; i < Moods.Length; i++) _skies[i] = EnvironmentMap.FromHdrFile(Asset(Moods[i].Sky));
         foreach (Vector3 position in _track.Lamps)
             _lamps.Add(new PointLight { Position = position, DiffuseColor = new Vector3(1, 0.68f, 0.36f) * 420, Radius = 38 });
+        foreach (Vector3 position in _track.TunnelLamps)
+            _tunnelLamps.Add(new PointLight { Position = position, DiffuseColor = new Vector3(1, 0.9f, 0.72f) * 110, Radius = 20 });
         ApplyMood();
 
         _spriteBatch = new SpriteBatch();
@@ -134,8 +151,23 @@ internal sealed class RacingGame : Application
 
     private void Simulate(float deltaTime)
     {
-        _race.Update(_botDrives ? null : Keyboard(), deltaTime);
+        _race.Update(_clumsy ? Clumsy() : _botDrives ? null : Keyboard(), deltaTime);
         _camera.Update(PlayerCar, deltaTime);
+        if (deltaTime <= 0) return;
+        _sceneryTime += deltaTime;
+        foreach (Racer racer in _race.Racers)
+        {
+            // far away nobody sees them
+            if (Vector3.DistanceSquared(racer.Car.Position, PlayerCar.Position) < 150 * 150) _effects!.Emit(racer.Car, deltaTime);
+        }
+        _effects!.EmitWind(PlayerCar, _camera.Camera, deltaTime);
+        _effects.Update(deltaTime);
+    }
+
+    private Controls Clumsy()
+    {
+        _race.Player.Driver.BesideRoad = 0.4f;
+        return _race.Player.Driver.Drive(PlayerCar) with { Throttle = 1, Brake = 0 };
     }
 
     private Controls Keyboard()
@@ -150,7 +182,11 @@ internal sealed class RacingGame : Application
         {
             if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
             if (KeyboardState.IsKeyPressed(Keys.C)) _camera.NextView();
-            if (KeyboardState.IsKeyPressed(Keys.R)) _race = new Race(_track, _line);
+            if (KeyboardState.IsKeyPressed(Keys.R))
+            {
+                _race = new Race(_track, _line);
+                _effects!.Clear();
+            }
             if (KeyboardState.IsKeyPressed(Keys.B)) _botDrives = !_botDrives;
             if (KeyboardState.IsKeyPressed(Keys.P)) Paused = !Paused;
             if (KeyboardState.IsKeyPressed(Keys.N))
@@ -172,7 +208,12 @@ internal sealed class RacingGame : Application
         Simulate(MathF.Min(deltaTime, 0.05f));
 
         for (int i = 0; i < _carModels.Length; i++) _carModels[i].Update(_race.Racers[i].Car, deltaTime);
+        _effects!.Build(PlayerCar);
+        // the crowd jumps at the start, and whenever the player passes the grandstands
+        float toStart = MathF.Abs(_track.Difference(0, PlayerCar.Place.Distance));
+        _scenery!.Update(_sceneryTime, _race.Phase == RacePhase.Countdown ? 0.35f : Math.Clamp(1.5f - toStart / 200, 0.1f, 1));
         _scene.Update();
+        if (LookFrom is Vector3 from) _camera.Camera.LookAt(from, LookAt);
         Camera camera = _camera.Camera;
         Frustum frustum = _renderer!.GetFrustum(camera);
         _scene.CollectVisible(frustum, camera.Position, _renderList);
@@ -181,6 +222,7 @@ internal sealed class RacingGame : Application
             _scene.CollectVisible(_shadows.GetFrustum(i), camera.Position, _shadowCasters[i]);
 
         _visibleLamps.Clear();
+        _visibleLamps.AddRange(_tunnelLamps.Where(lamp => frustum.SphereInFrustum(lamp.Position, lamp.Radius)));
         if (Moods[_mood].LampStrength > 0)     // it is evening
         {
             _visibleLamps.AddRange(_lamps.Where(lamp => frustum.SphereInFrustum(lamp.Position, lamp.Radius)));
@@ -201,6 +243,7 @@ internal sealed class RacingGame : Application
         for (int i = 0; i < _shadows!.CascadeCount; i++) deferred.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
         deferred.BeginGeometryPass();
         foreach (SceneNode node in _renderList.Opaque) _renderer!.Draw(node, camera);
+        _effects!.Draw(_renderer!, camera);
 
         deferred.DrawEnvironmentLight(_skies[_mood], camera);
         deferred.DrawDirectionalLight(camera, _shadows);
@@ -282,6 +325,7 @@ internal sealed class RacingGame : Application
 
     protected override void Shutdown()
     {
+        _effects?.Dispose();
         _font?.Dispose();
         _spriteBatch?.Dispose();
         foreach (GltfResources model in _models) model.Dispose();

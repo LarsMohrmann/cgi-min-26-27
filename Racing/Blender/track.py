@@ -77,6 +77,9 @@ curvature = smooth(curvature, 4)
 # the road leans into the curve, at most about 6 degrees
 bank = smooth([max(-0.1, min(0.1, c * 6)) for c in curvature], 12)
 curve = [max(abs(curvature[(i + k) % N]) for k in range(-6, 7)) > 1 / 95 for i in range(N)]
+# the tunnel: about 70 meters around the point that is given in the track file
+tunnel_at = min(range(N), key=lambda i: math.dist((line[i][0], line[i][2]), track['tunnel']))
+tunnel = {(tunnel_at + k) % N for k in range(-17, 18)}
 print(f'{length:.0f} m, smallest radius {1 / max(map(abs, curvature)):.0f} m')
 
 
@@ -103,6 +106,8 @@ for i in range(N):
     band = i // 6 % 2                   # changing colors make the speed visible
     asphalt = 'asphalt2' if band else 'asphalt'
     grass = 'grass2' if band else 'grass1'
+    if i in tunnel:
+        asphalt = grass = 'asphalt3'
     if i < 2:                           # start line
         for k in range(12):
             strip(i, (-1 + k / 6, 0), (-1 + (k + 1) / 6, 0), 'white' if (k + i) % 2 else 'black')
@@ -118,7 +123,7 @@ for i in range(N):
             strip(i, (s, 0), (s, s * KERB), color, 0.0, 0.07)
             inner = KERB
         strip(i, (s, s * inner), (s, s * (GRASS + 1)), grass)
-        strip(i, (s, s * (GRASS + 1)), (s, s * (GRASS + VERGE)), 'grass3', 0.0, -4.0)
+        strip(i, (s, s * (GRASS + 1)), (s, s * (GRASS + VERGE)), 'rock2' if i in tunnel else 'grass3', 0.0, -4.0)
 
         # guard rail along the whole track, white and red in the curves
         if i % 2 == 0:
@@ -262,6 +267,8 @@ for k in range(18):
         model.box(q, (0.06, 1.2, 0.9), 'white' if k % 2 else 'yellow', turn=turn_of(1))
 
 # grandstands on the side away from the sea
+# The people are in two models of their own, which the game moves up and down in turns.
+people = Model(), Model()
 crowd = ['red', 'blue', 'yellow', 'white', 'orange', 'green', 'purple', 'teal', 'pink']
 for stand in (-14, 8, 30):
     i = stand % N
@@ -272,7 +279,9 @@ for stand in (-14, 8, 30):
         for seat in range(30):
             if rng.random() < 0.8:
                 p = beside(i, -(limit[i] + 4 + level * 1.3), (seat - 14.5) * 1.1)
-                model.box(add(p, (0, 1.2 + level * 0.75, 0)), (0.55, 0.75, 0.45), rng.choice(crowd), 'wall3', turn=t)
+                fan = people[(seat + level) % 2]
+                fan.box(add(p, (0, 1.15 + level * 0.75, 0)), (0.5, 0.6, 0.36), rng.choice(crowd), turn=t)
+                fan.box(add(p, (0, 1.75 + level * 0.75, 0)), (0.24, 0.26, 0.24), rng.choice(['wall2', 'wall3', 'trunk']), rng.choice(['black', 'trunk', 'yellow', 'red']), turn=t)
     for k in (-16, -5.3, 5.3, 16):
         model.box(add(beside(i, -(limit[i] + 14.6), k), (0, -2, 0)), (0.4, 14.4, 0.4), 'metal2', turn=t)
     model.box(add(beside(i, -(limit[i] + 9.6)), (0, 12.2, 0)), (36, 0.35, 11.5), 'roof', 'white', turn=t, bottom=True)
@@ -306,6 +315,8 @@ while i < N:
 # street lamps, alternating left and right; the game puts a point light at every lamp
 lamps = []
 for k, i in enumerate(range(10, N, 21)):
+    if any((i + d) % N in tunnel for d in range(-4, 5)):
+        continue
     s = -1 if k % 2 else 1
     foot = side(i, s * (limit[i] + 1))
     dx, dz = direction(i)
@@ -317,6 +328,124 @@ for k, i in enumerate(range(10, N, 21)):
     model.box(head, (0.8, 0.2, 1.1), 'metal2', turn=turn_of(i))
     model.box((head[0], head[1] - 0.1, head[2]), (0.65, 0.1, 0.95), 'lamp', turn=turn_of(i), material='glow', bottom=True)
     lamps.append([round(v, 2) for v in (head[0], head[1] - 0.5, head[2])])
+
+# ----- tunnel through a rock --------------------------------------------------------------------------------
+tunnel_lamps = []
+shell = {}
+for k in range(-17, 19):
+    i = (tunnel_at + k) % N
+    w = limit[i] + 0.8
+    end = 1 - 0.35 * blend(abs(k), 12, 18)          # the rock gets lower towards the ends
+    inner = [(-w, -0.6), (-w, 4.6), (-w * .68, 8), (0, 9.4), (w * .68, 8), (w, 4.6), (w, -0.6)]
+    outer = [(-w - 13, -7), (-w - 7, 6.5 * end), (-w * .6, 15.5 * end), (0, 18 * end), (w * .6, 15.5 * end), (w + 7, 6.5 * end), (w + 13, -7)]
+    shell[k] = ([side(i, *p) for p in inner],
+                [add(side(i, *p), (rng.uniform(-1, 1), rng.uniform(-.8, .8) if 0 < n < 6 else 0, rng.uniform(-1, 1))) for n, p in enumerate(outer)])
+for k in range(-17, 18):
+    (a, oa), (b, ob) = shell[k], shell[k + 1]
+    for n in range(6):
+        model.face([a[n], b[n], b[n + 1], a[n + 1]], 'black' if n in (0, 5) else 'asphalt3')
+        color = rng.choice(['rock', 'rock2', 'rock3']) if n in (0, 1, 4, 5) else rng.choice(['grass1', 'grass3', 'rock'])
+        model.face([oa[n], ob[n + 1], ob[n]], color)
+        model.face([oa[n], oa[n + 1], ob[n + 1]], color)
+for k, flip in ((-17, -1), (18, 1)):                # the portals: concrete around the opening, then rock
+    a, o = shell[k]
+    rim = [tuple(p[c] + (q[c] - p[c]) * 0.16 for c in range(3)) for p, q in zip(a, o)]
+    for n in range(6):
+        model.face([a[n], rim[n], rim[n + 1], a[n + 1]][::flip], 'concrete')
+        model.face([rim[n], o[n], o[n + 1], rim[n + 1]][::flip], 'rock2' if n % 2 else 'rock')
+for k in range(-15, 17, 6):
+    i = (tunnel_at + k) % N
+    for s in (-1, 1):
+        p = side(i, s * 4.4, 8.3)
+        model.box(p, (2.2, 0.12, 0.5), 'headlight', turn=turn_of(i), material='always', bottom=True)
+    tunnel_lamps.append([round(v, 2) for v in side(i, 0, 7.4)])
+
+
+# ----- footbridge, pit building, advertising, stacks of tires ---------------------------------------------------
+bridge = min(range(N), key=lambda i: math.dist((line[i][0], line[i][2]), track['bridge']))
+t, reach = turn_of(bridge), limit[bridge] + 3
+for s in (-1, 1):
+    model.box(side(bridge, s * reach, -4), (3.6, 13.6, 3), 'wall', 'concrete', turn=t)
+    model.box(side(bridge, s * reach, 9.6), (4.2, 0.4, 3.6), 'roof2', turn=t, bottom=True)
+    for h in (1.5, 5):
+        model.box(side(bridge, s * (reach - 1.52), h), (1.4, 1.8, 0.1), 'window', turn=t)
+model.box(side(bridge, 0, 6.8), (3, 0.5, 2 * reach), 'concrete', turn=t, bottom=True)
+dx, dz = direction(bridge)
+for face in (-1, 1):
+    p = side(bridge, 0, 7.3)
+    model.box((p[0] + dx * 1.45 * face, p[1], p[2] + dz * 1.45 * face), (0.12, 1.5, 2 * reach - 3), 'orange', 'white', turn=t, bottom=True)
+    for k in range(-5, 6):                      # white triangles
+        o = side(bridge, k * 2.1, 7.45)
+        q = [(o[0] + dx * 1.54 * face - dz * a, o[1] + h, o[2] + dz * 1.54 * face + dx * a) for a, h in ((-.7, 0), (.7, 0), (0, 1.15))]
+        model.plate(q, 'white')
+
+for part in range(9):                           # pit building on the side of the sea
+    i = (-16 + part * 4) % N
+    t = turn_of(i)
+    def pit(across, height, along=0.0): return add(beside(i, limit[i] + across, along), (0, height, 0))
+    model.box(pit(8, -4), (8.1, 8.2, 8), 'white', 'concrete', turn=t)
+    model.box(pit(3.95, 0.05), (5.6, 3.2, 0.12), 'black', turn=t)
+    model.box(pit(3.9, 3.3), (8.1, 0.7, 0.2), crowd[part], turn=t)
+    model.box(pit(9, 4.2), (8.1, 2.7, 5), 'window', turn=t)
+    model.box(pit(8.6, 6.9), (8.4, 0.35, 7.6), 'white', turn=t, bottom=True)
+    pole = pit(5.4, 7.2)
+    model.tube(pole, add(pole, (0, 3.4, 0)), 0.05, 'metal', 5)
+    a = turn_of(i) + 0.5
+    model.plate([add(pole, (0, 3.3, 0)), add(pole, (0, 2.2, 0)), add(pole, (1.9 * math.cos(a), 2.6, -1.9 * math.sin(a)))], crowd[(part + 3) % 9])
+    occupied.append((pit(8, 0)[0], pit(8, 0)[2], 9))
+i = 22
+tower = beside(i, limit[i] + 8)
+model.box(add(tower, (0, -4, 0)), (5, 16, 5), 'white', turn=turn_of(i))
+model.box(add(tower, (0, 12, 0)), (7, 2.6, 7), 'window', turn=turn_of(i), bottom=True, taper=1.12)
+model.box(add(tower, (0, 14.6, 0)), (8.4, 0.5, 8.4), 'red', turn=turn_of(i), bottom=True)
+
+i = 40
+while i < N - 30:                               # advertising boards at the guard rail
+    if not curve[i] and i not in tunnel:
+        s = rng.choice((-1, 1))
+        a, b = rng.choice([('blue', 'white'), ('yellow', 'black'), ('white', 'red'), ('teal', 'white'), ('orange', 'black'), ('purple', 'yellow'), ('black', 'orange')])
+        t, (dx, dz) = turn_of(i), direction(i)
+        nx, nz = dz * s, -dx * s
+        for board in range(rng.choice((1, 2, 3))):
+            c = side(i + board * 3, s * (limit[(i + board * 3) % N] + 0.45), 0.95)
+            model.box(c, (5.6, 1.15, 0.12), a, turn=t, bottom=True)
+            motif = rng.randrange(3)
+            for k in range(5):
+                def q(along, h): return (c[0] + dx * ((k - 2) * 1.05 + along) + nx * .075, c[1] + h, c[2] + dz * ((k - 2) * 1.05 + along) + nz * .075)
+                if motif == 0: shape = [q(-.4, .2), q(0, .2), q(.4, .95), q(0, .95)]
+                elif motif == 1: shape = [q(-.36, .25), q(.36, .25), q(0, .92)]
+                else: shape = [q(math.cos(math.tau * j / 8) * .36, .575 + math.sin(math.tau * j / 8) * .36) for j in range(8)]
+                model.plate(shape, b)
+        i += 24
+    i += 6
+for i in range(N):                              # tires on the outside of the sharp curves
+    if abs(curvature[i]) > 1 / 55 and i not in tunnel:
+        s = -1 if curvature[i] > 0 else 1
+        for level in range(3):
+            model.cone(side(i, s * (limit[i] - 0.55), level * 0.32), 0.5, 0.31, 'white' if (i // 2 + level) % 2 else 'red', 7, top=0.5, turn=i)
+
+# things that move are models of their own; here only their fixed parts and their places
+turbines = []
+for _ in range(3000):
+    if len(turbines) == 6: break
+    x, z = rng.uniform(-260, 420), rng.uniform(-330, 60)
+    y, distance = ground(x, z)
+    if 55 < distance < 170 and 18 < y < 75 and is_free(x, z, 26):
+        model.cone((x, y - 2, z), 1.5, 36, 'white', 8, top=0.7)
+        model.box((x, y + 33.4, z), (4, 1.6, 1.6), 'snow', bottom=True)
+        turbines.append([round(v, 2) for v in (x + 2.2, y + 34.2, z)])
+ferris = None
+for _ in range(3000):
+    x, z = rng.uniform(-450, -360), rng.uniform(110, 215)
+    y, distance = ground(x, z)
+    if distance > 48 and y > 2.3 and is_free(x, z, 14):
+        for s in (-1, 1):
+            for a in (-7, 7):
+                model.tube((x + a, y - 1, z + s * 3.2), (x, y + 19, z + s * 1.6), 0.35, 'metal')
+        model.tube((x, y + 19, z - 2.4), (x, y + 19, z + 2.4), 0.5, 'metal2', 8)
+        ferris = [round(v, 2) for v in (x, y + 19, z)]
+        break
+
 
 # a village by the sea
 for _ in range(400):
@@ -414,11 +543,13 @@ for _ in range(160):
 
 base = path.replace('.track.json', '')
 model.export(os.path.abspath(base + '.glb'))
+for k in (0, 1):
+    people[k].export(os.path.abspath(f'{base}_crowd{k}.glb'))
 with open(base + '.points.json', 'w') as file:
     json.dump({
         'comment': 'Generated by Racing/Blender/track.py, do not edit. points: x, y, z, bank (sideways slope), half width of the road.',
         'name': track['name'], 'length': round(length, 3), 'kerbWidth': KERB, 'grassWidth': GRASS,
         'points': [[round(v, 3) for v in (*line[i], bank[i], half[i])] for i in range(N)],
         'curveKerbs': [i for i in range(N) if curve[i]],
-        'lamps': lamps}, file)
+        'tunnel': sorted(tunnel), 'lamps': lamps, 'tunnelLamps': tunnel_lamps, 'turbines': turbines, 'ferris': ferris}, file)
 print(f'{N} points, {len(lamps)} lamps, {count} trees')

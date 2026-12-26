@@ -13,6 +13,7 @@ Changes that can break your own code are marked with **Breaking**.
 - New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
   scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
+- New: `Mesh.CreateDynamic` and `SetTriangles` for geometry that changes every frame (particles).
 - New: `DeferredRendering.DrawFog(color, density, camera)` and `GltfResources.Materials`.
 - New: project `Tests` (`dotnet test Tests`) with golden image tests.
 - Fix: meshes without texture coordinates were black with materials that use a normal map.

@@ -14,7 +14,7 @@ public sealed class Mesh : IDisposable
     private int _indexBuffer;
 
     internal int VertexArray => _vertexArray;
-    public int IndexCount { get; }
+    public int IndexCount { get; private set; }
 
     // Name for debug output, e.g. the file name; may be null.
     public string? Name { get; set; }
@@ -50,6 +50,35 @@ public sealed class Mesh : IDisposable
         SetAttribute(4, 3, nameof(Vertex.Bitangent));
 
         GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+    }
+
+    // An empty mesh whose triangles are replaced again and again, e.g. every frame for particles. Every three
+    // vertices are a triangle. All particles together are one draw call.
+    public static Mesh CreateDynamic(int maxVertices)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxVertices, 3);
+        var vertices = new Vertex[maxVertices / 3 * 3];
+        var mesh = new Mesh(new MeshData(vertices, Enumerable.Range(0, vertices.Length).Select(i => (uint)i).ToArray()));
+        mesh.IndexCount = 0;
+        mesh._maxVertices = vertices.Length;
+        return mesh;
+    }
+
+    private int _maxVertices;       // only of a dynamic mesh
+
+    // Replaces the triangles of a dynamic mesh by the first 'count' vertices.
+    public void SetTriangles(Vertex[] vertices, int count)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        if (count > _maxVertices || count > vertices.Length || count % 3 != 0) throw new ArgumentOutOfRangeException(nameof(count));
+        IndexCount = count;
+        if (count == 0) return;
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _vertexBuffer);
+        // new memory instead of overwriting the old one, which the GPU may still be reading ("orphaning")
+        int size = Marshal.SizeOf<Vertex>();
+        GL.BufferData(BufferTarget.ArrayBuffer, _maxVertices * size, IntPtr.Zero, BufferUsageHint.StreamDraw);
+        GL.BufferSubData(BufferTarget.ArrayBuffer, IntPtr.Zero, count * size, vertices);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
 

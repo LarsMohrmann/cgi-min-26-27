@@ -9,6 +9,8 @@ namespace Racing;
 //   Racing                                         play
 //   Racing --evening                               start in the evening
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
+//   Racing --look 0,50,0,10,0,10 --screenshot ...  image from another position
+//   Racing --clumsy ...                            the test driver leaves the road (to look at the effects)
 //   Racing --report-race                           all six test drivers drive a race without graphics
 //   Racing --report 3                              the test driver drives 3 laps without graphics and reports
 internal static class Program
@@ -20,10 +22,19 @@ internal static class Program
 
         if (args is ["--report-race"]) return ReportRace(track);
 
+        // --look x,y,z,x,y,z: camera position and target
+        string[] rest = args;
+        float[]? look = null;
+        if (Array.IndexOf(args, "--look") is >= 0 and int at && at + 1 < args.Length)
+        {
+            look = args[at + 1].Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            rest = [.. args[..at], .. args[(at + 2)..]];
+        }
+
         AgentOptions options;
         try
         {
-            options = AgentOptions.Parse(args.Where(a => a != "--evening").ToArray(), ["final"]);
+            options = AgentOptions.Parse(rest.Except(["--evening", "--clumsy"]).ToArray(), ["final"]);
         }
         catch (ArgumentException exception)
         {
@@ -42,7 +53,11 @@ internal static class Program
             APIVersion = new Version(3, 3),
             Profile = ContextProfile.Core
         };
-        using var game = new RacingGame(settings, options, track, args.Contains("--evening"));
+        using var game = new RacingGame(settings, options, track, args.Contains("--evening"), args.Contains("--clumsy"))
+        {
+            LookFrom = look is null ? null : new Vector3(look[0], look[1], look[2]),
+            LookAt = look is null ? default : new Vector3(look[3], look[4], look[5])
+        };
         game.Run();
         return 0;
     }
