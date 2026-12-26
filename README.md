@@ -52,7 +52,7 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   (16-bit float texture in which the light passes add up the light, HDR) and
   `DeferredRendering` (geometry pass into the G-buffer; light pass into the light
   buffer: the directional light and the environment light (IBL, also draws the sky)
-  on a fullscreen quad, every point light on a sphere as light volume, all added with
+  on a fullscreen quad, every point light on a sphere and every spotlight on a cone as light volume, all added with
   additive blending; `ToneMapToScreen()` with bloom (a chain of smaller and smaller
   textures, as in Unity and Unreal), tone mapping (`ToneMappingOperator`: Reinhard,
   Exposure, ACES) and gamma correction; `BeginTransparentPass()` copies the depth
@@ -127,7 +127,7 @@ foreach (SceneNode node in _renderList.Opaque)
 _deferred.DrawEnvironmentLight(environment, camera); // 2. light pass into the light buffer (HDR)
 _deferred.DrawDirectionalLight(camera);
 foreach (PointLight light in _visibleLights)
-    _deferred.DrawPointLight(light, camera);
+    _deferred.DrawPointLight(light, camera);          // DrawSpotLight for a SpotLight
 _deferred.ToneMapToScreen();                       // 3. bloom, tone mapping + gamma
 _deferred.BeginTransparentPass();                  // 4. transparent objects, back to front
 foreach (SceneNode node in _renderList.Transparent)
@@ -294,6 +294,7 @@ dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --screen
   point light and `"body": { "type": "Dynamic", "mass": 2 }` hands it over to the physics.
   `Example/Assets/physics.scene.json` shows all of them. In the viewer, R restarts, P pauses and
   . moves the time by one step; `--time 3` captures the state after three seconds.
+- `Example/Assets/spotlights.scene.json` shows spotlights with soft and hard edges (`"spotLights"`).
 - `--check` only checks the file, without graphics, and lists all problems.
 - All options of the section above work as well (`--screenshot`, `--dump`, `--view`, ...).
 - File names are relative to the folder of the scene file.

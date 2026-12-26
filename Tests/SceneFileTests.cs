@@ -20,6 +20,7 @@ public sealed class SceneFileTests : IDisposable
     [InlineData("steampunk")]
     [InlineData("physics")]
     [InlineData("exhibition")]
+    [InlineData("spotlights")]
     public void ExampleScenesAreValidAndSurviveSaving(string name)
     {
         SceneFile file = SceneFile.Load(Repository.Asset(name + ".scene.json"));

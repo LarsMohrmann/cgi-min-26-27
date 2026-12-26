@@ -18,6 +18,7 @@ public sealed class SceneRenderer : IDisposable
     private readonly RenderList _renderList = new();
     private readonly RenderList[] _shadowCasters = [new(), new(), new()];
     private readonly List<PointLight> _visibleLights = new();
+    private readonly List<SpotLight> _visibleSpotLights = new();
     private int _width, _height;
 
     public SceneRenderer(int width, int height)
@@ -53,6 +54,9 @@ public sealed class SceneRenderer : IDisposable
         _visibleLights.Clear();
         foreach (PointLight light in scene.PointLights)
             if (frustum.SphereInFrustum(light.Position, light.Radius)) _visibleLights.Add(light);
+        _visibleSpotLights.Clear();
+        foreach (SpotLight light in scene.SpotLights)
+            if (frustum.SphereInFrustum(light.BoundingSphere.Center, light.BoundingSphere.Radius)) _visibleSpotLights.Add(light);
     }
 
     // view: index into Views
@@ -79,6 +83,7 @@ public sealed class SceneRenderer : IDisposable
         if (scene.Environment is not null) _deferred.DrawEnvironmentLight(scene.Environment, camera);
         _deferred.DrawDirectionalLight(camera, scene.Shadows ? _shadows : null);
         foreach (PointLight light in _visibleLights) _deferred.DrawPointLight(light, camera);
+        foreach (SpotLight light in _visibleSpotLights) _deferred.DrawSpotLight(light, camera);
         _deferred.ToneMapToScreen();
         _deferred.EndFrame();
     }
@@ -95,6 +100,7 @@ public sealed class SceneRenderer : IDisposable
         Environment = scene.File.Data.Environment,
         DirectionalLight = scene.DirectionalLight,
         PointLights = scene.PointLights,
+        SpotLights = scene.SpotLights,
         Rendering = _deferred,
         WithMaterials = withMaterials,
         IsPart = node => !scene.Nodes.ContainsKey(node)

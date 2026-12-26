@@ -1,0 +1,97 @@
+{
+  "$schema": "scene.schema.json",
+  "camera": {
+    "position": [0, 3.2, 8],
+    "target": [0, 1.1, 0]
+  },
+  "directionalLight": {
+    "color": [0.05, 0.06, 0.1],
+    "directionToLight": [0.3, 1, 0.4]
+  },
+  "rendering": {
+    "shadows": false
+  },
+  "spotLights": [
+    {
+      "position": [-3.2, 4.5, 1],
+      "direction": [0.15, -1, -0.2],
+      "color": [90, 14, 10],
+      "range": 9,
+      "angleDegrees": 28
+    },
+    {
+      "position": [0, 4.5, 1],
+      "direction": [0, -1, -0.2],
+      "color": [14, 80, 20],
+      "range": 9,
+      "angleDegrees": 28,
+      "innerAngleDegrees": 28
+    },
+    {
+      "position": [3.2, 4.5, 1],
+      "direction": [-0.15, -1, -0.2],
+      "color": [14, 24, 110],
+      "range": 9,
+      "angleDegrees": 28,
+      "innerAngleDegrees": 0
+    },
+    {
+      "position": [-6.5, 0.7, 2.5],
+      "direction": [1, 0.02, -0.45],
+      "color": [160, 130, 80],
+      "range": 16,
+      "angleDegrees": 14
+    }
+  ],
+  "meshes": {
+    "floor": {
+      "type": "Plane",
+      "size": 24
+    }
+  },
+  "materials": {
+    "floor": {
+      "color": [0.6, 0.6, 0.62],
+      "roughness": 0.55
+    },
+    "ball": {
+      "color": [0.9, 0.9, 0.9],
+      "roughness": 0.3
+    }
+  },
+  "nodes": [
+    {
+      "name": "floor",
+      "mesh": "floor",
+      "material": "floor"
+    },
+    {
+      "name": "wall",
+      "mesh": "cube",
+      "material": "floor",
+      "position": [0, 2, -4],
+      "scale": [14, 5, 0.4]
+    },
+    {
+      "name": "ball 0",
+      "mesh": "sphere",
+      "material": "ball",
+      "position": [-3, 0.8, 0],
+      "scale": [0.8, 0.8, 0.8]
+    },
+    {
+      "name": "ball 1",
+      "mesh": "sphere",
+      "material": "ball",
+      "position": [0, 0.8, 0],
+      "scale": [0.8, 0.8, 0.8]
+    },
+    {
+      "name": "ball 2",
+      "mesh": "sphere",
+      "material": "ball",
+      "position": [3, 0.8, 0],
+      "scale": [0.8, 0.8, 0.8]
+    }
+  ]
+}

@@ -137,6 +137,17 @@ public sealed class SceneFile
             CheckRange($"{where}.radius", light.Radius, 0.001f, 1e6f);
         }
 
+        for (int i = 0; i < (Data.SpotLights?.Count ?? 0); i++)
+        {
+            string where = $"spotLights[{i}]";
+            if (Data.SpotLights![i] is not SpotLightData light) { _errors.Add($"{where}: must not be null."); continue; }
+            if (light.Direction is Vector3 direction && direction.LengthSquared < 1e-8f) _errors.Add($"{where}.direction: must not be [0, 0, 0].");
+            CheckColor($"{where}.color", light.Color, 1e6f);
+            CheckRange($"{where}.range", light.Range, 0.001f, 1e6f);
+            CheckRange($"{where}.angleDegrees", light.AngleDegrees, 1, 80);
+            CheckRange($"{where}.innerAngleDegrees", light.InnerAngleDegrees, 0, 80);
+        }
+
         foreach ((string name, MeshData? mesh) in Data.Meshes ?? [])
         {
             string where = $"meshes.{name}";

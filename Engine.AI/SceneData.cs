@@ -20,6 +20,7 @@ public sealed class SceneData
     public RenderingData? Rendering { get; set; }
     public DirectionalLightData? DirectionalLight { get; set; }
     public List<PointLightData>? PointLights { get; set; }
+    public List<SpotLightData>? SpotLights { get; set; }
 
     [Description("Own meshes by name. Nodes can also use \"cube\", \"sphere\", \"plane\" or a model file (.obj, .glb, .gltf) directly.")]
     public Dictionary<string, MeshData>? Meshes { get; set; }
@@ -70,6 +71,26 @@ public sealed record DirectionalLightData
 
     [Description("Color and brightness, may be greater than 1. Default: [1, 1, 1]")]
     public Vector3? Color { get; set; }
+}
+
+public sealed record SpotLightData
+{
+    public required Vector3 Position { get; set; }
+
+    [Description("Where the light shines to. Default: [0, -1, 0]")]
+    public Vector3? Direction { get; set; }
+
+    [Description("Color and brightness, may be greater than 1. Default: [10, 10, 10]")]
+    public Vector3? Color { get; set; }
+
+    [Description("Distance at which the light ends. Default: 10")]
+    public float? Range { get; set; }
+
+    [Description("Between the middle and the edge of the light, 1 to 80. Default: 30")]
+    public float? AngleDegrees { get; set; }
+
+    [Description("Up to this angle the light has its full brightness, then it fades to the edge. Default: two thirds of angleDegrees")]
+    public float? InnerAngleDegrees { get; set; }
 }
 
 public sealed record PointLightData

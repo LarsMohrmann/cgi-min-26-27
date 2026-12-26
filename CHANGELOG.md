@@ -13,6 +13,8 @@ Changes that can break your own code are marked with **Breaking**.
 - New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
   scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
+- New: `SpotLight` and `DeferredRendering.DrawSpotLight`: a light with a direction and a soft edge, drawn on a
+  cone (`Primitives.CreateCone`). In scene files: `spotLights`. The cars in `Racing` use it as headlights.
 - New: `Mesh.CreateDynamic` and `SetTriangles` for geometry that changes every frame (particles).
 - New: `DeferredRendering.DrawFog(color, density, camera)` and `GltfResources.Materials`.
 - New: project `Tests` (`dotnet test Tests`) with golden image tests.

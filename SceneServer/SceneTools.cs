@@ -58,7 +58,7 @@ internal sealed class SceneTools(SceneFolder folder, RenderThread renderThread)
     [McpServerTool(Name = "get_scene", ReadOnly = true), Description("The current content of the open scene file.")]
     public Task<string> GetScene() => Run(() => Task.FromResult(Load().ToText()));
 
-    [McpServerTool(Name = "set_scene"), Description("Changes environment, camera, rendering, directionalLight, pointLights, gravity or meshes. " + PatchHelp + "Lists like pointLights are replaced completely.")]
+    [McpServerTool(Name = "set_scene"), Description("Changes environment, camera, rendering, directionalLight, pointLights, spotLights, gravity or meshes. " + PatchHelp + "Lists like pointLights are replaced completely.")]
     public Task<string> SetScene([Description("e.g. { \"environment\": \"sky.hdr\", \"camera\": { \"position\": [0, 2, 6] } }")] JsonObject changes) => Edit(scene =>
     {
         foreach (string list in new[] { "nodes", "materials" })

@@ -32,6 +32,7 @@ public sealed class SceneDump
     public string? Environment { get; init; }
     public DirectionalLight? DirectionalLight { get; init; }
     public IReadOnlyList<PointLight> PointLights { get; init; } = [];
+    public IReadOnlyList<SpotLight> SpotLights { get; init; } = [];
     public DeferredRendering? Rendering { get; init; }
 
     // Without materials the text is about half as long, e.g. for somebody who already knows the scene file.
@@ -95,6 +96,17 @@ public sealed class SceneDump
             ["color"] = Vector(light.DiffuseColor),
             ["radius"] = Number(light.Radius)
         }).ToArray());
+
+        if (SpotLights.Count > 0)
+            root["spotLights"] = new JsonArray(SpotLights.Select(light => (JsonNode)new JsonObject
+            {
+                ["position"] = Vector(light.Position),
+                ["direction"] = Vector(light.Direction),
+                ["color"] = Vector(light.DiffuseColor),
+                ["range"] = Number(light.Range),
+                ["angleDegrees"] = Number(light.AngleDegrees),
+                ["innerAngleDegrees"] = Number(light.InnerAngleDegrees)
+            }).ToArray());
 
         root["nodes"] = new JsonArray(Scene.Root.Children.Select(n => (JsonNode)Node(n, pixels, inFrustum)).ToArray());
 

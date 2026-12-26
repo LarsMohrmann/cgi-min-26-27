@@ -102,6 +102,44 @@ public static class Primitives
         return new MeshData(vertices.ToArray(), indices.ToArray());
     }
 
+    // A cone with its tip at the origin that opens downwards (-Y), like the light of a lamp on the ceiling.
+    // The base is closed.
+    public static MeshData CreateCone(float radius = 1.0f, float height = 1.0f, int segments = 24)
+    {
+        if (radius <= 0) throw new ArgumentOutOfRangeException(nameof(radius));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (segments < 3) throw new ArgumentOutOfRangeException(nameof(segments));
+
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+
+        // the side: one triangle per segment, every triangle has its own corner at the tip
+        for (int segment = 0; segment <= segments; segment++)
+        {
+            float u = (float)segment / segments;
+            (float sin, float cos) = MathF.SinCos(u * 2.0f * MathF.PI);
+            Vector3 normal = new Vector3(sin * height, radius, cos * height).Normalized();
+            vertices.Add(new Vertex(Vector3.Zero, normal, new Vector2(u, 1)));
+            vertices.Add(new Vertex(new Vector3(sin * radius, -height, cos * radius), normal, new Vector2(u, 0)));
+            if (segment == segments) break;
+            uint tip = (uint)(segment * 2);
+            indices.AddRange([tip, tip + 1, tip + 3]);
+        }
+
+        // the base, seen from below
+        uint center = (uint)vertices.Count;
+        vertices.Add(new Vertex(new Vector3(0, -height, 0), -Vector3.UnitY, new Vector2(0.5f, 0.5f)));
+        for (int segment = 0; segment <= segments; segment++)
+        {
+            (float sin, float cos) = MathF.SinCos(2.0f * MathF.PI * segment / segments);
+            vertices.Add(new Vertex(new Vector3(sin * radius, -height, cos * radius), -Vector3.UnitY, new Vector2(0.5f + sin / 2, 0.5f + cos / 2)));
+            if (segment == segments) break;
+            indices.AddRange([center, center + (uint)segment + 2, center + (uint)segment + 1]);
+        }
+
+        return new MeshData(vertices.ToArray(), indices.ToArray());
+    }
+
     // A flat square in the XZ plane (normal +Y), centered at the origin. The texture is repeated
     // textureRepeat times along each side, e.g. for a floor.
     public static MeshData CreatePlane(float size = 1.0f, float textureRepeat = 1.0f)

@@ -14,7 +14,7 @@ namespace Engine.Deferred;
 //     Nothing is lit yet; color, position, normal, metalness and roughness of every pixel end up in the G-buffer.
 //  2. Light pass into the light buffer (HDR), every light adds its part (additive blending):
 //     DrawDirectionalLight() and DrawEnvironmentLight() draw a fullscreen quad that lights every pixel,
-//     DrawPointLight() a sphere as light volume. The environment light also draws the sky.
+//     DrawPointLight() a sphere and DrawSpotLight() a cone as light volume. The environment light also draws the sky.
 //  3. ToneMapToScreen(): the emission of the G-buffer is added to the light buffer, then bloom (optional),
 //     tone mapping and gamma correction, from the light buffer onto the
 //     screen - or, with FXAA, into an image that EndFrame() brings onto the screen.
@@ -24,15 +24,19 @@ namespace Engine.Deferred;
 // The draw calls go through the OpenGlRenderer, so the camera and the directional light are taken from there.
 public sealed class DeferredRendering : IDisposable
 {
+    private const int ConeSegments = 24;
+
     // the fullscreen passes need no camera; the renderer still expects one
     private static readonly Camera ScreenCamera = new(Vector3.Zero, -Vector3.UnitZ);
 
     private readonly OpenGlRenderer _renderer;
     private readonly Mesh _fullscreenQuad;
     private readonly Mesh _lightVolume;
+    private readonly Mesh _coneVolume;
 
     private readonly DirectionalLightPassMaterial _directionalLightMaterial = new();
     private readonly PointLightPassMaterial _pointLightMaterial = new();
+    private readonly SpotLightPassMaterial _spotLightMaterial = new();
     private readonly EnvironmentLightPassMaterial _environmentLightMaterial = new();
     private readonly ToneMappingMaterial _toneMappingMaterial = new();
     private readonly BloomBrightPassMaterial _bloomBrightMaterial = new();
@@ -64,6 +68,8 @@ public sealed class DeferredRendering : IDisposable
         _renderer = renderer ?? throw new ArgumentNullException(nameof(renderer));
         _fullscreenQuad = new Mesh(Primitives.CreateFullscreenQuad());
         _lightVolume = new Mesh(Primitives.CreateSphere(1.0f));
+        // The mesh has flat sides, which cut a little off the round cone: it is made as much wider as is missing.
+        _coneVolume = new Mesh(Primitives.CreateCone(1.0f / MathF.Cos(MathF.PI / ConeSegments), 1.0f, ConeSegments));
         GBuffer = new GBuffer(width, height);
         LightBuffer = new LightBuffer(width, height);
         (_bloomMips, _image) = CreatePostProcessingTargets(width, height, BloomLevels);
@@ -201,13 +207,7 @@ public sealed class DeferredRendering : IDisposable
     {
         ArgumentNullException.ThrowIfNull(light);
 
-        LightBuffer.Bind();
-        GL.Enable(EnableCap.Blend);
-        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
-        GL.Disable(EnableCap.DepthTest);
-        // the back faces of the sphere are drawn, so the light also works when the camera is inside the sphere
-        GL.Enable(EnableCap.CullFace);
-        GL.CullFace(TriangleFace.Front);
+        BeginLightVolumePass();
 
         _pointLightMaterial.GBuffer = GBuffer;
         _pointLightMaterial.Light = light;
@@ -215,7 +215,26 @@ public sealed class DeferredRendering : IDisposable
         _renderer.Draw(_lightVolume, _pointLightMaterial, model, camera);
     }
 
-    // 2d. Fog (optional), after all lights: distant surfaces fade into the color of the fog. It is a linear HDR
+    // 2d. Light pass, spotlight: the same with a cone. Its tip is the light, it is as long as the range and as
+    //     wide as the angle demands: radius = tan(angle) * length.
+    public void DrawSpotLight(SpotLight light, Camera camera)
+    {
+        ArgumentNullException.ThrowIfNull(light);
+        BeginLightVolumePass();
+
+        _spotLightMaterial.GBuffer = GBuffer;
+        _spotLightMaterial.Light = light;
+        float radius = light.Range * MathF.Tan(MathHelper.DegreesToRadians(light.AngleDegrees));
+        // the cone of the mesh opens downwards: the axes of the matrix turn -Y into the direction of the light
+        Vector3 up = -light.Direction;
+        Vector3 helper = MathF.Abs(up.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 right = Vector3.Cross(helper, up).Normalized();
+        Vector3 forward = Vector3.Cross(right, up);
+        var model = new Matrix4(new Vector4(right * radius, 0), new Vector4(up * light.Range, 0), new Vector4(forward * radius, 0), new Vector4(light.Position, 1));
+        _renderer.Draw(_coneVolume, _spotLightMaterial, model, camera);
+    }
+
+    // 2e. Fog (optional), after all lights: distant surfaces fade into the color of the fog. It is a linear HDR
     //     value like the lights; the color of the sky at the horizon hides best where the world ends.
     //     density: part of the light that is lost per meter, e.g. 0.002 = half of it after 350 meters.
     public void DrawFog(Vector3 color, float density, Camera camera)
@@ -376,6 +395,18 @@ public sealed class DeferredRendering : IDisposable
         GL.Disable(EnableCap.CullFace);
     }
 
+    // Light volumes (sphere, cone): additive blending into the light buffer.
+    private void BeginLightVolumePass()
+    {
+        LightBuffer.Bind();
+        GL.Enable(EnableCap.Blend);
+        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
+        GL.Disable(EnableCap.DepthTest);
+        // the back faces are drawn, so the light also works when the camera is inside the volume
+        GL.Enable(EnableCap.CullFace);
+        GL.CullFace(TriangleFace.Front);
+    }
+
     // Back to the screen (or the image for FXAA): clear it and draw without depth test and culling
     // (the G-buffer already has the depth).
     private void BeginScreenPass(int framebuffer)
@@ -398,5 +429,6 @@ public sealed class DeferredRendering : IDisposable
         _noShadows.Dispose();
         _fullscreenQuad.Dispose();
         _lightVolume.Dispose();
+        _coneVolume.Dispose();
     }
 }

@@ -19,6 +19,7 @@ public sealed class BuiltScene
     public required EnvironmentMap? Environment { get; init; }
     public required DirectionalLight DirectionalLight { get; init; }
     public required IReadOnlyList<PointLight> PointLights { get; init; }
+    public required IReadOnlyList<SpotLight> SpotLights { get; init; }
     public required bool Shadows { get; init; }
 
     // The nodes with their data from the file
@@ -91,6 +92,15 @@ public sealed class SceneBuilder : IDisposable
                 DiffuseColor = light.Color ?? new Vector3(10),
                 Radius = light.Radius ?? 4
             }).Concat(nodeLights.Values).ToList(),
+            SpotLights = (data.SpotLights ?? []).Select(light => new SpotLight
+            {
+                Position = light.Position,
+                Direction = light.Direction ?? -Vector3.UnitY,
+                DiffuseColor = light.Color ?? new Vector3(10),
+                Range = light.Range ?? 10,
+                AngleDegrees = light.AngleDegrees ?? 30,
+                InnerAngleDegrees = light.InnerAngleDegrees ?? (light.AngleDegrees ?? 30) * 2 / 3
+            }).ToList(),
             Shadows = (data.Rendering?.Shadows ?? true) && directionalLight.DiffuseColor != Vector3.Zero,
             Nodes = nodes,
             Colliders = nodes.Where(n => n.Value.Body is not null).ToDictionary(n => n.Key, n => BuildCollider(file, n.Value)),

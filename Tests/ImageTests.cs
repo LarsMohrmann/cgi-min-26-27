@@ -22,6 +22,7 @@ public class ImageTests
     [InlineData("steampunk", "normal", "0")]
     [InlineData("physics", "final", "1")]
     [InlineData("exhibition", "final", "0")]
+    [InlineData("spotlights", "final", "0")]
     public void SceneLooksLikeTheReference(string scene, string view, string time)
     {
         string name = $"{scene}_{view}";

@@ -76,6 +76,40 @@
         "additionalProperties": false
       }
     },
+    "spotLights": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "properties": {
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "direction": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the light shines to. Default: [0, -1, 0]"
+          },
+          "color": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Color and brightness, may be greater than 1. Default: [10, 10, 10]"
+          },
+          "range": { "type": ["number", "null"], "description": "Distance at which the light ends. Default: 10" },
+          "angleDegrees": {
+            "type": ["number", "null"],
+            "description": "Between the middle and the edge of the light, 1 to 80. Default: 30"
+          },
+          "innerAngleDegrees": {
+            "type": ["number", "null"],
+            "description": "Up to this angle the light has its full brightness, then it fades to the edge. Default: two thirds of angleDegrees"
+          }
+        },
+        "required": ["position"],
+        "additionalProperties": false
+      }
+    },
     "meshes": {
       "type": ["object", "null"],
       "additionalProperties": {
