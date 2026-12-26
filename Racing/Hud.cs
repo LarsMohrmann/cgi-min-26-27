@@ -1,5 +1,6 @@
 using Engine.UI;
 using OpenTK.Mathematics;
+using Painting;
 
 namespace Racing;
 
@@ -16,7 +17,7 @@ internal sealed class Hud(Font font, Canvas canvas) : IDisposable
 
     private readonly SpriteBatch _batch = new();
 
-    public void DrawRace(Race race, Track track, string difficulty, bool botDrives)
+    public void DrawRace(Race race, Track track, string difficulty, bool botDrives, PaintingStyle style)
     {
         _batch.Begin(canvas);
         LapTimer timer = race.Player.Timer;
@@ -36,7 +37,8 @@ internal sealed class Hud(Font font, Canvas canvas) : IDisposable
 
         Right($"{MathF.Abs(race.Player.Car.Speed) * 3.6f:0}", canvas.Height - 170, 120, White);
         Right("km/h", canvas.Height - 62, 34, Yellow);
-        if (botDrives) Text("test driver (B)", 40, canvas.Height - 60, 30, Yellow);
+        if (botDrives) Text("test driver (B)", 40, canvas.Height - 100, 30, Yellow);
+        Text($"V = look: {StyleName(style)}", 40, canvas.Height - 60, 30, White);
 
         DrawMap(track, new Vector2(canvas.Width - 160, 150), 230, race);
         _batch.End();
@@ -61,7 +63,7 @@ internal sealed class Hud(Font font, Canvas canvas) : IDisposable
         Centered("Enter = menu     R = race again", center.X, 755, 34, White);
     }
 
-    public void DrawMenu(Menu menu, Track track)
+    public void DrawMenu(Menu menu, Track track, PaintingStyle style)
     {
         _batch.Begin(canvas);
         float left = canvas.Width / 2 - 800;
@@ -79,7 +81,7 @@ internal sealed class Hud(Font font, Canvas canvas) : IDisposable
             Text(">", left + 790, y + 32, 58, Yellow);
         }
         Text("Enter = start", left + 70, 785, 54, Green);
-        Text("arrow keys = select     Escape = quit", left + 70, 880, 30, Gray);
+        Text($"arrow keys = select     Escape = quit     V = look: {StyleName(style)}", left + 70, 880, 30, Gray);
 
         // the selected track
         _batch.DrawRectangle(new Box2(left + 940, 110, left + 1600, 800), Panel);
@@ -101,6 +103,8 @@ internal sealed class Hud(Font font, Canvas canvas) : IDisposable
         if (race is null) return;
         for (int i = race.Racers.Count - 1; i >= 0; i--) Dot(ToMap(race.Racers[i].Car.Position), i == 0 ? 8 : 6, CarColors[i]);
     }
+
+    private static string StyleName(PaintingStyle style) => style == PaintingStyle.None ? "normal" : style.ToString().ToLowerInvariant();
 
     private void Dot(Vector2 center, float size, Vector4 color) =>
         _batch.DrawRectangle(new Box2(center - new Vector2(size), center + new Vector2(size)), color);

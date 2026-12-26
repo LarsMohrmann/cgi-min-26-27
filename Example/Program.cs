@@ -12,6 +12,7 @@ using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
+using Painting;
 
 namespace Example;
 
@@ -23,13 +24,22 @@ internal static class Program
     private static int Main(string[] args)
     {
         AgentOptions options;
+        PaintingStyle style = PaintingStyle.None;
         try
         {
+            // our own option is taken out of the list, the rest is for AgentOptions
+            int at = Array.IndexOf(args, "--style");
+            if (at >= 0)
+            {
+                style = PaintingEffect.ParseStyle(at + 1 < args.Length ? args[at + 1] : "");
+                args = [.. args[..at], .. args[(at + 2)..]];
+            }
             options = AgentOptions.Parse(args, Views);
         }
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
+            Console.Error.WriteLine("  --style NAME         oil or watercolor");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }
@@ -45,7 +55,7 @@ internal static class Program
             Profile = ContextProfile.Core
         };
 
-        using var window = new ExampleWindow(GameWindowSettings.Default, windowSettings, options);
+        using var window = new ExampleWindow(GameWindowSettings.Default, windowSettings, options, style);
         if (options.HasCapture && window.FramebufferSize != windowSettings.ClientSize)
         {
             Console.Error.WriteLine($"The image size {options.Width}x{options.Height} is not possible here " +
@@ -68,7 +78,7 @@ internal static class Program
 // Keys: right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster,
 // 1 = final image, 2-6 = color/normal/position/material/emission G-buffer, N = next environment, I = environment light on/off,
 // B = bloom on/off, M = tone mapping operator, T = tone mapping on/off, G = gamma correction on/off,
-// F = FXAA on/off, H = shadows on/off, Page up/down = exposure, Tab = UI on/off,
+// F = FXAA on/off, H = shadows on/off, V = normal / oil / watercolor (project Painting), Page up/down = exposure, Tab = UI on/off,
 // P = pause, . = one time step, Escape = quit.
 // UI (lecture 12): a settings panel at the right edge, a title, the frame rate and the names of the
 // spheres, in canvas units: the layout stays the same at every resolution and aspect ratio.
@@ -80,6 +90,7 @@ internal sealed class ExampleWindow : Application
 
     private OpenGlRenderer? _renderer;
     private DeferredRendering? _deferred;
+    private PaintingEffect? _painting;      // makes the final image look painted
     private MouseCamera? _mouseCamera;
     private bool _environmentLight = true;
 
@@ -129,11 +140,13 @@ internal sealed class ExampleWindow : Application
 
     // what an AI agent wants to see (command line)
     private readonly AgentOptions _options;
+    private readonly PaintingStyle _startStyle;
 
-    public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings, AgentOptions options)
+    public ExampleWindow(GameWindowSettings gameSettings, NativeWindowSettings windowSettings, AgentOptions options, PaintingStyle style)
         : base(gameSettings, windowSettings)
     {
         _options = options;
+        _startStyle = style;
         _displayMode = options.View;
         _showUi = options.ShowUi;
     }
@@ -154,6 +167,7 @@ internal sealed class ExampleWindow : Application
         };
         _mouseCamera = new MouseCamera(new Vector3(0, 1.8f, 7.0f), 0.0f, -0.12f);
         _mouseCamera.Camera.FieldOfViewDegrees = 55.0f;
+        _painting = new PaintingEffect(_renderer) { Style = _startStyle, Camera = _mouseCamera.Camera };
 
         // the environments: HDR panoramas (polyhaven.com, CC0); the maps for IBL are calculated on the GPU
         _environments.Add(new EnvironmentSetup("Venice sunset",
@@ -296,6 +310,7 @@ internal sealed class ExampleWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.G)) deferred.GammaCorrection = !deferred.GammaCorrection;
         if (KeyboardState.IsKeyPressed(Keys.F)) deferred.Fxaa = !deferred.Fxaa;
         if (KeyboardState.IsKeyPressed(Keys.H)) _shadowsEnabled = !_shadowsEnabled;
+        if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
         if (KeyboardState.IsKeyDown(Keys.PageUp)) deferred.Exposure *= 1.0f + UnscaledDeltaTime;
         if (KeyboardState.IsKeyDown(Keys.PageDown)) deferred.Exposure /= 1.0f + UnscaledDeltaTime;
         if (KeyboardState.IsKeyPressed(Keys.Tab)) _showUi = !_showUi;
@@ -371,7 +386,7 @@ internal sealed class ExampleWindow : Application
         // the settings panel at the right edge; its rows are placed relative to the panel
         const float rowHeight = 46, rowStep = 56, side = 22;
         float y = 18;
-        ui.BeginPanel(UiRect.At(Anchor.TopRight, new Vector2(440, 710), new Vector2(24, 24)));
+        ui.BeginPanel(UiRect.At(Anchor.TopRight, new Vector2(440, 766), new Vector2(24, 24)));
         ui.Label(UiRect.Row(y, rowHeight, side), "Rendering", TextAlign.Center, 34);
         y += rowStep + 6;
 
@@ -406,6 +421,9 @@ internal sealed class ExampleWindow : Application
         y += rowStep;
         ui.Toggle(UiRect.Row(y, rowHeight, side), "Shadows", ref _shadowsEnabled);
         y += rowStep;
+        string look = _painting!.Style == PaintingStyle.None ? "Normal" : _painting.Style.ToString();
+        if (ui.Button(UiRect.Row(y, rowHeight, side), $"Look (V): {look}")) _painting.NextStyle();
+        y += rowStep;
 
         // buttons with relative anchors: three per row, each takes a third of the width
         string[] views = ["Final", "Color", "Normal", "Position", "Material", "Emission"];
@@ -421,7 +439,7 @@ internal sealed class ExampleWindow : Application
 
         // a hint at the bottom center
         ui.Label(UiRect.At(Anchor.Bottom, new Vector2(1400, 40), new Vector2(0, 20)),
-            "Right mouse button: look around   ·   WASD, Q/E: move   ·   Tab: hide UI",
+            "Right mouse button: look around   ·   WASD, Q/E: move   ·   V: painted look   ·   Tab: hide UI",
             TextAlign.Center, 24, new Vector4(1, 1, 1, 0.8f), shadowed);
 
         ui.End();
@@ -462,7 +480,14 @@ internal sealed class ExampleWindow : Application
                 foreach (SceneNode node in _renderList.Transparent)
                     _renderer!.Draw(node, camera);
 
-                // 5. anti-aliasing (FXAA) onto the screen
+                // 5. anti-aliasing (FXAA) and the painted look onto the screen;
+                // the gun turns, and the pattern of the paint has to turn with it
+                _painting!.MovingObjects.Clear();
+                Box3 box = _gun!.Bounds;
+                Matrix4 gun = Matrix4.CreateFromQuaternion(_gunNode!.Rotation) * Matrix4.CreateTranslation(_gunNode.Position);
+                // the box in meters (the gun is scaled), a little larger so that the surface is surely inside
+                _painting.MovingObjects.Add(new MovingObject(gun, box.Center * _gunNode.Scale, box.HalfSize * _gunNode.Scale * 1.02f));
+                _deferred.ImageEffect = _painting.Style == PaintingStyle.None ? null : _painting;
                 _deferred.EndFrame();
                 break;
             case 1:
@@ -531,6 +556,7 @@ internal sealed class ExampleWindow : Application
         _gun?.Dispose();
         foreach (Texture texture in _textures)
             texture.Dispose();
+        _painting?.Dispose();
         _deferred?.Dispose();
         _renderer?.Dispose();
     }

@@ -47,6 +47,9 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // With None the image stays as it is; then better set DeferredRendering.ImageEffect to null, that costs nothing.
     public PaintingStyle Style { get; set; }
 
+    // None -> Oil -> Watercolor -> None, for a key or a button
+    public void NextStyle() => Style = (PaintingStyle)(((int)Style + 1) % 3);
+
     // The camera the image is drawn with
     public Camera Camera { get; set; } = new(Vector3.Zero, -Vector3.UnitZ);
 

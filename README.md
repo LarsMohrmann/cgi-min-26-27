@@ -102,7 +102,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   makes a `Scene` out of them (see "Scenes as JSON files").
 - `SceneViewer/` (optional) shows a scene file and loads it again whenever it changes.
 - `SceneServer/` (optional) is an MCP server: AI assistants build and look at scenes with it.
-- `Example/` is the executable OpenTK application and references `Engine` and `Engine.AI`.
+- `Example/` is the executable OpenTK application and references `Engine`, `Engine.AI` and `Painting`
+  (key V: normal, oil, watercolor).
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
 - `Racing/` is a small racing game in low-poly style (see its [README](Racing/README.md)).

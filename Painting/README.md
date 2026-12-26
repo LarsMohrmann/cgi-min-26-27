@@ -3,7 +3,8 @@
 An experiment: post-processing that makes the image of the engine look painted, in oil or watercolor.
 
 ```
-dotnet run --project Racing -- --track city --evening --style watercolor       (key V switches the style)
+dotnet run --project Example                                                   (key V switches the style, in all three)
+dotnet run --project Racing -- --track city --evening --style watercolor
 dotnet run --project SceneViewer -- Example/Assets/steampunk.scene.json --style oil
 ```
 

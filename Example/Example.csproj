@@ -10,6 +10,7 @@
     <PackageReference Include="OpenTK" Version="4.9.4" />
     <ProjectReference Include="..\Engine\Engine.csproj" />
     <ProjectReference Include="..\Engine.AI\Engine.AI.csproj" />
+    <ProjectReference Include="..\Painting\Painting.csproj" />
   </ItemGroup>
 
   <ItemGroup>

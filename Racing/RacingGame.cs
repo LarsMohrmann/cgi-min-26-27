@@ -223,8 +223,6 @@ internal sealed class RacingGame : Application
         }
     }
 
-    private void NextStyle() => _painting!.Style = (PaintingStyle)(((int)_painting.Style + 1) % Enum.GetValues<PaintingStyle>().Length);
-
     private void RaceKeys()
     {
         bool isFinished = _race.Phase == RacePhase.Finished;
@@ -250,7 +248,7 @@ internal sealed class RacingGame : Application
     {
         if (!_isHidden)
         {
-            if (KeyboardState.IsKeyPressed(Keys.V)) NextStyle();
+            if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
             if (_isInMenu) MenuKeys();
             else RaceKeys();
         }
@@ -319,8 +317,8 @@ internal sealed class RacingGame : Application
         deferred.EndFrame();
         if (_options.ShowUi)
         {
-            if (_isInMenu) _hud!.DrawMenu(_menu, _world.Track);
-            else _hud!.DrawRace(_race, _world.Track, Difficulty.Name, _botDrives);
+            if (_isInMenu) _hud!.DrawMenu(_menu, _world.Track, _painting.Style);
+            else _hud!.DrawRace(_race, _world.Track, Difficulty.Name, _botDrives, _painting.Style);
         }
 
         if (_isHidden) Capture();

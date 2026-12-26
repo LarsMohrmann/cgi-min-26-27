@@ -156,8 +156,7 @@ internal sealed class ViewerWindow : Application
                 if (KeyboardState.IsKeyPressed(Keys.D1 + i)) _view = i;
             if (KeyboardState.IsKeyPressed(Keys.C)) ResetCamera();
             if (KeyboardState.IsKeyPressed(Keys.R)) Restart();
-            if (KeyboardState.IsKeyPressed(Keys.V))
-                _painting!.Style = (PaintingStyle)(((int)_painting.Style + 1) % Enum.GetValues<PaintingStyle>().Length);
+            if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
             if (KeyboardState.IsKeyPressed(Keys.P)) Paused = !Paused;
             if (KeyboardState.IsKeyPressed(Keys.Period)) Step();
             // after a long stutter the simulation continues a little later instead of catching up
