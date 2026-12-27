@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Engine.AI\Engine.AI.csproj" />
     <ProjectReference Include="..\Racing\Racing.csproj" />
+    <ProjectReference Include="..\Landscape\Landscape.csproj" />
     <!-- only so that it is built before the tests run; they start it as a program -->
     <ProjectReference Include="..\SceneViewer\SceneViewer.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

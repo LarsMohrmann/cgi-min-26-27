@@ -107,6 +107,7 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   Images and other files in `Example/Assets/` are copied next to the application
   during the build.
 - `Racing/` is a small racing game in low-poly style (see its [README](Racing/README.md)).
+- `Landscape/` (optional) is a mountain lake with calculated terrain (see its [README](Landscape/README.md)).
 - `Painting/` (optional) makes the image look painted: oil, watercolor or single brush strokes (see its [README](Painting/README.md)).
 - `CgiMin.sln` loads all projects together.
 

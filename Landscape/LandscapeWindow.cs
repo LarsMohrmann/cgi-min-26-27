@@ -1,0 +1,265 @@
+using System.Diagnostics;
+using Engine;
+using Engine.AI;
+using Engine.Deferred;
+using Engine.Geometry;
+using Engine.Lighting;
+using Engine.OpenGL;
+using Engine.Scenes;
+using Engine.UI;
+using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.Common;
+using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
+using Painting;
+
+namespace Landscape;
+
+// What the command line says about the start; Look = camera position and target
+internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, int Benchmark);
+
+// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes, N = day / evening, C = ride around the lake or
+// steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
+internal sealed class LandscapeWindow : Application
+{
+    private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure);
+
+    private static readonly Mood[] Moods =
+    [
+        new("sky_day.hdr", new(0.80f, 0.45f, 0.30f), new(3.8f, 3.3f, 2.6f), new(0.50f, 0.68f, 0.88f), 0.00017f, 0.8f),
+        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(2.2f, 1.1f, 0.6f), new(0.34f, 0.20f, 0.24f), 0.00022f, 1.05f)
+    ];
+
+    private readonly AgentOptions _options;
+    private readonly StartOptions _start;
+    private readonly bool _isHidden;
+
+    private OpenGlRenderer? _renderer;
+    private DeferredRendering? _deferred;
+    private PaintingEffect? _painting;
+    private CascadedShadowMap? _shadows;
+    private readonly EnvironmentMap[] _skies = new EnvironmentMap[Moods.Length];
+    private int _mood;
+
+    private readonly Scene _scene = new();
+    private readonly RenderList _renderList = new();
+    private readonly RenderList[] _shadowCasters = [new(), new(), new()];
+    private Terrain? _terrain;
+    private readonly TerrainMaterial _terrainMaterial = new();
+    private Mesh? _water;
+    private SceneNode? _lake;
+    private readonly WaterMaterial _waterMaterial = new();
+
+    // the mirror image in the lake, in half the size
+    private DeferredRendering? _mirror;
+    private readonly Camera _mirrorCamera = new(Vector3.Zero, -Vector3.UnitZ);
+    private readonly RenderList _mirrorList = new();
+
+    private readonly MouseCamera _mouseCamera = new(new Vector3(25, 9, 215), -0.05f, 0.03f) { MoveSpeed = 12 };
+    private readonly Camera _camera = new(Vector3.Zero, -Vector3.UnitZ) { FieldOfViewDegrees = 50, NearPlane = 0.5f, FarPlane = 4000 };
+    private bool _isRiding = true;
+    private float _time;
+
+    private readonly Canvas _canvas = new(1920, 1080);
+    private SpriteBatch? _spriteBatch;
+    private Font? _font;
+    private bool _showText = true;
+    private float _framesPerSecond;
+
+    private const int WarmUpFrames = 60;
+    private int _measured;
+    private readonly Stopwatch _stopwatch = new();
+
+    public LandscapeWindow(NativeWindowSettings settings, AgentOptions options, StartOptions start)
+        : base(GameWindowSettings.Default, settings)
+    {
+        _options = options;
+        _start = start;
+        _isHidden = options.HasCapture || start.Benchmark > 0;
+        _mood = start.Evening ? 1 : 0;
+        _showText = options.ShowUi;
+    }
+
+    private static string Asset(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", name);
+
+    protected override void Initialize()
+    {
+        VSync = _isHidden ? VSyncMode.Off : VSyncMode.On;
+        if (_options.HasCapture) Step((int)Math.Round(_options.Time / FixedDeltaTime));
+
+        _renderer = new OpenGlRenderer();
+        _deferred = new DeferredRendering(_renderer, FramebufferSize.X, FramebufferSize.Y)
+        {
+            ToneMappingOperator = ToneMappingOperator.Aces, BloomIntensity = 0.04f, Fxaa = true
+        };
+        _mirror = new DeferredRendering(_renderer, FramebufferSize.X / 2, FramebufferSize.Y / 2);
+        _painting = new PaintingEffect(_renderer) { Style = _start.Style, Camera = _camera };
+        // the shadow of a mountain is long: the last cascade reaches far, but is coarse
+        _shadows = new CascadedShadowMap([60, 300, 1400], 2048) { CasterDistance = 900 };
+        for (int i = 0; i < Moods.Length; i++) _skies[i] = EnvironmentMap.FromHdrFile(Asset(Moods[i].Sky));
+        ApplyMood();
+
+        _terrain = new Terrain(_scene, _terrainMaterial);
+        _water = new Mesh(Primitives.CreatePlane(3 * Terrain.LakeSize.Y)) { Name = "water" };
+        _lake = _scene.Add(new SceneNode("Lake", _water, _waterMaterial)
+        {
+            Position = new Vector3(Terrain.LakeCenter.X, 0, Terrain.LakeCenter.Y), CastShadows = false
+        });
+
+        _spriteBatch = new SpriteBatch();
+        _font = Font.FromFile(Asset("fonts/Roboto-Regular.ttf"));
+    }
+
+    private void ApplyMood()
+    {
+        _renderer!.DirectionalLight = new DirectionalLight
+        {
+            Direction = Moods[_mood].SunDirection, AmbientColor = Vector3.Zero, DiffuseColor = Moods[_mood].SunColor
+        };
+        _deferred!.Exposure = Moods[_mood].Exposure;
+    }
+
+    protected override void FramebufferResized(int width, int height)
+    {
+        _renderer!.Resize(width, height);
+        _deferred!.Resize(width, height);
+        _mirror!.Resize(Math.Max(width / 2, 1), Math.Max(height / 2, 1));
+        _canvas.Resize(width, height);
+    }
+
+    protected override void Update(float deltaTime)
+    {
+        _time += deltaTime;
+        _waterMaterial.Time = _time;
+        if (!_isHidden) Keyboard();
+        MoveCamera();
+
+        _scene.Update();
+        _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);
+
+        // the same camera on the other side of the water surface
+        _mirrorCamera.LookAt(_camera.Position * new Vector3(1, -1, 1), _camera.Target * new Vector3(1, -1, 1));
+        (_mirrorCamera.FieldOfViewDegrees, _mirrorCamera.NearPlane, _mirrorCamera.FarPlane) = (_camera.FieldOfViewDegrees, _camera.NearPlane, _camera.FarPlane);
+        _scene.CollectVisible(_renderer.GetFrustum(_mirrorCamera), _mirrorCamera.Position, _mirrorList);
+
+        _shadows!.Update(_camera, _renderer.DirectionalLight.Direction, _renderer.AspectRatio);
+        for (int i = 0; i < _shadows.CascadeCount; i++)
+            _scene.CollectVisible(_shadows.GetFrustum(i), _camera.Position, _shadowCasters[i]);
+
+        if (UnscaledDeltaTime > 0) _framesPerSecond = MathHelper.Lerp(_framesPerSecond, 1 / UnscaledDeltaTime, 0.05f);
+    }
+
+    private void Keyboard()
+    {
+        if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
+        if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
+        if (KeyboardState.IsKeyPressed(Keys.C)) _isRiding = !_isRiding;
+        if (KeyboardState.IsKeyPressed(Keys.Tab)) _showText = !_showText;
+        if (KeyboardState.IsKeyPressed(Keys.N))
+        {
+            _mood = (_mood + 1) % Moods.Length;
+            ApplyMood();
+        }
+        if (!_isRiding) _mouseCamera.Update(KeyboardState, MouseState, UnscaledDeltaTime);
+    }
+
+    private void MoveCamera()
+    {
+        Vector3 position, target;
+        if (_start.Look is float[] look)
+        {
+            position = new Vector3(look[0], look[1], look[2]);
+            target = new Vector3(look[3], look[4], look[5]);
+        }
+        else if (_isRiding)
+        {
+            // slowly along the southern shore, back and forth, always looking over the lake to the mountains
+            float angle = 0.75f * MathF.Sin(_time * 0.03f);
+            Vector2 place = Terrain.LakeCenter + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * Terrain.LakeSize * 1.22f;
+            position = new Vector3(place.X, 0, place.Y);
+            target = new Vector3(-place.X * 0.5f, 45, -600);
+        }
+        else
+        {
+            position = _mouseCamera.Position;
+            target = position + _mouseCamera.Forward;
+        }
+        // never below the ground or the water
+        float ground = MathF.Max(Terrain.Height(position.X, position.Z), 0) + (_isRiding && _start.Look is null ? 13 : 1.7f);
+        if (position.Y < ground) (position.Y, target.Y) = (ground, target.Y + (_isRiding ? 0 : ground - position.Y));
+        _camera.LookAt(position, target);
+    }
+
+    protected override void Render()
+    {
+        DeferredRendering deferred = _deferred!;
+        for (int i = 0; i < _shadows!.CascadeCount; i++) deferred.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
+
+        // First the mirror image, without the lake. Only its light buffer is needed: it is not shown on the screen.
+        _terrainMaterial.OnlyAboveWater = true;
+        DrawScene(_mirror!, _mirrorCamera, _mirrorList.Opaque.Where(node => node != _lake));
+        _terrainMaterial.OnlyAboveWater = false;
+        _waterMaterial.MirrorImage = _mirror!.LightBuffer.HdrTexture;
+        _waterMaterial.MirrorViewProjection = _mirrorCamera.ViewMatrix * _mirrorCamera.GetProjectionMatrix(_renderer!.AspectRatio);
+
+        DrawScene(deferred, _camera, _renderList.Opaque);
+        deferred.ToneMapToScreen();
+        deferred.ImageEffect = _painting!.Style == PaintingStyle.None ? null : _painting;
+        deferred.EndFrame();
+
+        if (_showText) DrawText();
+        if (_isHidden) Capture();
+    }
+
+    private void DrawScene(DeferredRendering deferred, Camera camera, IEnumerable<SceneNode> nodes)
+    {
+        deferred.BeginGeometryPass();
+        foreach (SceneNode node in nodes) _renderer!.Draw(node, camera);
+        deferred.DrawEnvironmentLight(_skies[_mood], camera);
+        deferred.DrawDirectionalLight(camera, _shadows);
+        deferred.DrawFog(Moods[_mood].HazeColor, Moods[_mood].HazeDensity, camera);
+    }
+
+    private void DrawText()
+    {
+        _spriteBatch!.Begin(_canvas);
+        string camera = _isRiding ? "C: steer yourself" : "right mouse button + WASD, Q/E: move   ·   C: ride around the lake";
+        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   V: {_painting!.Style}   ·   N: day / evening   ·   {camera}   ·   Tab: hide text",
+            new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
+        _spriteBatch.End();
+    }
+
+    private void Capture()
+    {
+        if (_start.Benchmark > 0)
+        {
+            // wait until the graphics card has really drawn the frame; the first frames also load and compile
+            GL.Finish();
+            if (_measured == WarmUpFrames) _stopwatch.Restart();
+            if (_measured++ < WarmUpFrames + _start.Benchmark) return;
+            double milliseconds = _stopwatch.Elapsed.TotalMilliseconds / _start.Benchmark;
+            Console.WriteLine(FormattableString.Invariant($"{_painting!.Style}, {FramebufferSize.X}x{FramebufferSize.Y}: {milliseconds:0.00} ms per frame = {1000 / milliseconds:0} fps"));
+            Close();
+        }
+        else if (StepsRemaining == 0)
+        {
+            if (_options.ScreenshotPath is string path) Screenshot.SavePng(path, FramebufferSize.X, FramebufferSize.Y);
+            Close();
+        }
+    }
+
+    protected override void Shutdown()
+    {
+        _terrain?.Dispose();
+        _water?.Dispose();
+        foreach (EnvironmentMap? sky in _skies) sky?.Dispose();
+        _shadows?.Dispose();
+        _font?.Dispose();
+        _spriteBatch?.Dispose();
+        _painting?.Dispose();
+        _mirror?.Dispose();
+        _deferred?.Dispose();
+        _renderer?.Dispose();
+    }
+}

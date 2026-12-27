@@ -18,6 +18,8 @@ Changes that can break your own code are marked with **Breaking**.
 - New: `OpenGlRenderer.Draw(..., instances)` draws a mesh many times with one call (`gl_InstanceID` in the shader).
 - New: `DeferredRendering.ImageEffect` (`IImageEffect`): an own effect on the finished image, drawn by
   `EndFrame()`. `RenderTarget` is public now.
+- New: `Landscape` (optional), a mountain lake: calculated terrain in tiles, a material without textures and a
+  mirror image in the water.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
 - New: `SpotLight` and `DeferredRendering.DrawSpotLight`: a light with a direction and a soft edge, drawn on a
   cone (`Primitives.CreateCone`). In scene files: `spotLights`. The cars in `Racing` use it as headlights.
