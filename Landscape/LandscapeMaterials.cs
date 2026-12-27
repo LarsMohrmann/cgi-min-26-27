@@ -27,6 +27,17 @@ internal sealed class PlantMaterial(Vector3 leafColor) : Material
     protected override void ApplyUniforms(ShaderProgram shader) => shader.SetVector3("uLeafColor", leafColor);
 }
 
+// Grass and flowers. For the geometry pass.
+internal sealed class GrassMaterial : Material
+{
+    protected override ShaderSource ShaderSource { get; } =
+        ShaderSource.FromEmbeddedResources(typeof(GrassMaterial), "grass.vert.glsl", "grass.frag.glsl");
+
+    public float Time { get; set; }
+
+    protected override void ApplyUniforms(ShaderProgram shader) => shader.SetFloat("uTime", Time);
+}
+
 // People, clothes and the campfire: one color for every part, see Part. For the geometry pass.
 internal sealed class FigureMaterial(Vector3[] colors) : Material
 {
@@ -51,8 +62,10 @@ internal sealed class CloudMaterial : Material
         ShaderSource.FromEmbeddedResources(typeof(CloudMaterial), "clouds.vert.glsl", "clouds.frag.glsl");
 
     public Texture ColorTexture { get; set; } = null!;          // of the G-buffer: where is the sky?
+    public Texture PositionTexture { get; set; } = null!;
     public Matrix4 InverseViewProjection { get; set; }          // screen position -> world position
     public float Time { get; set; }
+    public bool ShadowsOnGround { get; set; }                   // false: the clouds, true: their shadows
     public Vector3 SunDirection { get; set; }
     public Vector3 LitColor { get; set; }                       // linear HDR
     public Vector3 ShadowColor { get; set; }
@@ -61,6 +74,8 @@ internal sealed class CloudMaterial : Material
     {
         shader.SetTexture("gColor", ColorTexture, 0);
         shader.SetMatrix4("uInverseViewProjection", InverseViewProjection);
+        shader.SetTexture("gPosition", PositionTexture, 1);
+        shader.SetFloat("uShadowsOnGround", ShadowsOnGround ? 1 : 0);
         shader.SetFloat("uTime", Time);
         shader.SetVector3("uSunDirection", SunDirection.Normalized());
         shader.SetVector3("uLitColor", LitColor);

@@ -18,7 +18,7 @@ dotnet run --project Landscape -- --style watercolor --evening
 | Escape | quit |
 
 Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pictures/evening.jpg),
-[people around the fire](Pictures/people.jpg).
+[meadow](Pictures/meadow.jpg), [people around the fire](Pictures/people.jpg).
 
 ## How it works
 
@@ -31,6 +31,9 @@ Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pi
   mesh per kind with the places of all its plants (`new Mesh(data, instances)`), drawn with one call ("instancing").
   Rules decide what grows where: no tree on a steep wall, above the tree line, or in the way of the view over the lake;
   noise makes forests and clearings; broadleaf trees only grow low in the valley.
+- **Grass** (`Grass.cs`, `grass.vert.glsl`): patches of 16 x 16 meters with 2800 tufts each, only around the camera. New
+  ones are made in front of it, old ones are removed behind it. The vertex shader gives a tuft the color of the ground,
+  lets the wind bend it and makes it smaller in the distance, so that no patch appears suddenly.
 - **People** (`FigureShapes.cs`, `People.cs`): tubes and balls. The head is a ball whose surface is pushed in and out for
   nose, eye sockets and chin; hair, beard, hood and helmet are shells around it. They do not move.
 - **Mirror image** (`LandscapeWindow.Render`, `water.frag.glsl`): the scene is drawn a second time, by a camera that is as
@@ -39,6 +42,8 @@ Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pi
 - **Clouds** (`clouds.frag.glsl`): no geometry either. For every pixel of the sky the shader walks through a layer of
   air in 48 steps ("ray marching") and asks 3D noise how dense the cloud is. Two more samples towards the sun make the
   shaded side. The pass is drawn with `DeferredRendering.DrawFullscreen`, also into the mirror image.
+- **Shadows of the clouds**: the same shader, the other way round. From the ground it walks towards the sun and adds up
+  how much cloud is in between.
 - **Haze**: `DeferredRendering.DrawFog` in the color of the sky makes distant mountains paler.
 
 ## How much detail does a person need?
@@ -49,9 +54,10 @@ noticed without the painted look, hardly in watercolor and not with brush stroke
 
 ## Time per frame
 
-GeForce RTX 4060, 1920x1080, `--benchmark 200`: without people: normal 11.3 ms (88 fps), oil 14.6 ms (68 fps), watercolor 14.9 ms
-(67 fps), brush strokes 17.9 ms (56 fps).
+GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 13.3 ms (75 fps), oil 16.6 ms (60 fps), watercolor 17.0 ms
+(59 fps), brush strokes 20.1 ms (50 fps).
 
 ## Still missing
 
-The people have no animation. The clouds cast no shadows on the ground. Tiles and trees are equally fine, near and far (no level of detail). The camera can fly through trees.
+The people have no animation. The grass casts no shadows and is missing in the mirror
+image. Tiles and trees are equally fine, near and far (no level of detail). The camera can fly through trees.

@@ -30,6 +30,23 @@ public class TerrainTests
         }
     }
 
+    // Grass stands on the drawn triangles. At the corners of the quads they have exactly the calculated height, in
+    // between they lie between the lowest and the highest corner.
+    [Fact]
+    public void GroundOfPatchFitsToTheTerrain()
+    {
+        Vector2 corner = new(-32, 192);
+        Func<float, float, float> ground = Terrain.GroundOfPatch(corner, 16);
+        for (int x = 0; x <= 16; x += 4)
+            for (int z = 0; z <= 16; z += 4)
+                Assert.Equal(Terrain.Height(corner.X + x, corner.Y + z), ground(corner.X + x, corner.Y + z), 0.001f);
+
+        float[] corners = [ground(-32, 192), ground(-28, 192), ground(-32, 196), ground(-28, 196)];
+        for (float x = -32; x <= -28; x += 0.5f)
+            for (float z = 192; z <= 196; z += 0.5f)
+                Assert.InRange(ground(x, z), corners.Min() - 0.001f, corners.Max() + 0.001f);
+    }
+
     [Fact]
     public void NormalPointsUp()
     {

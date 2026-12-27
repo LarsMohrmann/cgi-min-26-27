@@ -52,6 +52,8 @@ internal sealed class LandscapeWindow : Application
     private Terrain? _terrain;
     private Plants? _plants;
     private People? _people;
+    private Grass? _grass;
+    private readonly GrassMaterial _grassMaterial = new();
     private bool _isAtGroup;
     private readonly TerrainMaterial _terrainMaterial = new();
     private Mesh? _water;
@@ -112,6 +114,7 @@ internal sealed class LandscapeWindow : Application
 
         _terrain = new Terrain(_scene, _terrainMaterial);
         _plants = new Plants(_scene);
+        _grass = new Grass(_scene, _grassMaterial);
         _people = new People(_scene) { Faces = !_start.NoFaces };
         _water = new Mesh(Primitives.CreatePlane(3 * Terrain.LakeSize.Y)) { Name = "water" };
         _lake = _scene.Add(new SceneNode("Lake", _water, _waterMaterial)
@@ -144,10 +147,11 @@ internal sealed class LandscapeWindow : Application
     protected override void Update(float deltaTime)
     {
         _time += deltaTime;
-        _waterMaterial.Time = _clouds.Time = _time;
+        _waterMaterial.Time = _clouds.Time = _grassMaterial.Time = _time;
         if (!_isHidden) Keyboard();
         MoveCamera();
         _people!.Update(_time);
+        _grass!.Update(_camera.Position, _isHidden ? int.MaxValue : 6);
 
         _scene.Update();
         _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);
@@ -217,12 +221,15 @@ internal sealed class LandscapeWindow : Application
 
     protected override void Render()
     {
+        // for a screenshot at a later time only the last frames are drawn
+        if (_options.HasCapture && StepsRemaining > 5) return;
+
         DeferredRendering deferred = _deferred!;
         for (int i = 0; i < _shadows!.CascadeCount; i++) deferred.DrawShadowMap(_shadows, i, _shadowCasters[i].Opaque);
 
         // First the mirror image, without the lake. Only its light buffer is needed: it is not shown on the screen.
         _terrainMaterial.OnlyAboveWater = true;
-        DrawScene(_mirror!, _mirrorCamera, _mirrorList.Opaque.Where(node => node != _lake));
+        DrawScene(_mirror!, _mirrorCamera, _mirrorList.Opaque.Where(node => node != _lake && node.Material != _grassMaterial));
         _terrainMaterial.OnlyAboveWater = false;
         _waterMaterial.MirrorImage = _mirror!.LightBuffer.HdrTexture;
         _waterMaterial.MirrorViewProjection = _mirrorCamera.ViewMatrix * _mirrorCamera.GetProjectionMatrix(_renderer!.AspectRatio);
@@ -242,11 +249,17 @@ internal sealed class LandscapeWindow : Application
         foreach (SceneNode node in nodes) _renderer!.Draw(node, camera);
         deferred.DrawEnvironmentLight(_skies[_mood], camera);
         deferred.DrawDirectionalLight(camera, _shadows);
+
+        _clouds.ColorTexture = deferred.GBuffer.ColorTexture;
+        _clouds.PositionTexture = deferred.GBuffer.PositionTexture;
+        _clouds.InverseViewProjection = (camera.ViewMatrix * camera.GetProjectionMatrix(_renderer!.AspectRatio)).Inverted();
+        _clouds.ShadowsOnGround = true;
+        deferred.DrawFullscreen(_clouds, camera);       // darkens the light of sun and sky, but not the fire
+
         deferred.DrawPointLight(_people!.FireLight, camera);
         deferred.DrawFog(Moods[_mood].HazeColor, Moods[_mood].HazeDensity, camera);
 
-        _clouds.ColorTexture = deferred.GBuffer.ColorTexture;
-        _clouds.InverseViewProjection = (camera.ViewMatrix * camera.GetProjectionMatrix(_renderer!.AspectRatio)).Inverted();
+        _clouds.ShadowsOnGround = false;
         deferred.DrawFullscreen(_clouds, camera);
     }
 
@@ -283,6 +296,7 @@ internal sealed class LandscapeWindow : Application
         _terrain?.Dispose();
         _plants?.Dispose();
         _people?.Dispose();
+        _grass?.Dispose();
         _water?.Dispose();
         foreach (EnvironmentMap? sky in _skies) sky?.Dispose();
         _shadows?.Dispose();

@@ -19,7 +19,7 @@ Changes that can break your own code are marked with **Breaking**.
 - New: `DeferredRendering.ImageEffect` (`IImageEffect`): an own effect on the finished image, drawn by
   `EndFrame()`. `RenderTarget` is public now.
 - New: `Landscape` (optional), a mountain lake: calculated terrain in tiles, a material without textures, a
-  forest, clouds, a mirror image in the water and a group of medieval people around a campfire.
+  forest, a meadow, clouds with shadows, a mirror image in the water and a group of medieval people around a campfire.
 - New: `DeferredRendering.DrawFullscreen(material, camera)`, an own fullscreen pass over the lit image, e.g. for clouds.
 - New: `new Mesh(data, instances)` draws the same geometry at many places with one draw call, with shadows. Existing
   meshes and own shaders are not affected.

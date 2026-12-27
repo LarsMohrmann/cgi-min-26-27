@@ -3,6 +3,8 @@
 // Clouds without any geometry ("ray marching"): for every pixel of the sky we walk along the line of sight through a
 // layer of air, step by step, and collect how much cloud there is and how much sunlight reaches it.
 uniform sampler2D gColor;                   // alpha 0 = no geometry (sky)
+uniform sampler2D gPosition;                // in the world
+uniform float uShadowsOnGround;             // 0 = draw the clouds in the sky, 1 = draw their shadows on the ground
 uniform mat4 uInverseViewProjection;        // screen position -> world position
 uniform vec3 uCameraPosition;
 uniform vec3 uSunDirection;
@@ -58,9 +60,27 @@ float density(vec3 p)
     return clamp((cloud * shape - 0.54) * 8.0, 0.0, 1.0);
 }
 
+// From a place on the ground we walk towards the sun through the layer: how much cloud is in between?
+void drawShadow()
+{
+    vec3 ground = texture(gPosition, uv).xyz;
+    vec3 from = ground + uSunDirection * (Bottom - ground.y) / uSunDirection.y;
+    vec3 through = uSunDirection * (Top - Bottom) / uSunDirection.y;
+    float cloud = 0.0;
+    for (int i = 0; i < 6; i++) cloud += density(from + through * (float(i) + 0.5) / 6.0);
+    // some light always comes from the sky, therefore the shadow is not black
+    outColor = vec4(uShadowColor * 0.03, 0.62 * smoothstep(0.0, 1.6, cloud));
+}
+
 void main()
 {
-    if (texture(gColor, uv).a > 0.0) discard;
+    bool isSky = texture(gColor, uv).a == 0.0;
+    if (isSky == (uShadowsOnGround > 0.5)) discard;
+    if (!isSky)
+    {
+        drawShadow();
+        return;
+    }
 
     vec4 far = vec4(uv * 2.0 - 1.0, 1.0, 1.0) * uInverseViewProjection;
     vec3 direction = normalize(far.xyz / far.w - uCameraPosition);

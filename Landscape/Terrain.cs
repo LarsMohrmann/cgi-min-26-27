@@ -12,6 +12,7 @@ internal sealed class Terrain : IDisposable
 {
     public const float TileSize = 128;
     private const int Quads = 32;           // per side of a tile: one quad is 4 x 4 meters
+    private const float QuadSize = TileSize / Quads;
     private const int TilesX = 20, TilesZ = 20;
     public const int TileCount = TilesX * TilesZ;
     private static readonly Vector2 Corner = new(-TileSize * TilesX / 2, -1700);     // smallest x and z
@@ -61,6 +62,26 @@ internal sealed class Terrain : IDisposable
         float peak = MathF.Max(1 - (p - new Vector2(130, -1330)).Length / 620, 0);
         float ridges = Noise.Ridges(p / 900 + new Vector2(3.4f, 1.7f), 5);
         return height + (ridges * 430 * valley * north + peak * (0.55f + 0.75f * ridges) * 560) * Smooth(0.6f, 4.5f, outside);
+    }
+
+    // The height of the drawn triangles in a square; between their corners it differs a little from Height. Fast for many
+    // points: the heights are calculated only once per corner. The square must fit to the quads of the terrain.
+    public static Func<float, float, float> GroundOfPatch(Vector2 corner, float size)
+    {
+        int points = (int)MathF.Round(size / QuadSize) + 1;
+        var heights = new float[points, points];
+        for (int z = 0; z < points; z++)
+            for (int x = 0; x < points; x++) heights[x, z] = Height(corner.X + x * QuadSize, corner.Y + z * QuadSize);
+
+        return (worldX, worldZ) =>
+        {
+            float x = (worldX - corner.X) / QuadSize, z = (worldZ - corner.Y) / QuadSize;
+            int i = Math.Clamp((int)x, 0, points - 2), k = Math.Clamp((int)z, 0, points - 2);
+            (x, z) = (x - i, z - k);
+            // the two triangles of a quad, see CreateTile
+            float a = heights[i, k], b = heights[i, k + 1], c = heights[i + 1, k + 1], d = heights[i + 1, k];
+            return z > x ? a + (b - a) * z + (c - b) * x : a + (d - a) * x + (c - d) * z;
+        };
     }
 
     // The slope is measured between two points left and right, and in front and behind.
