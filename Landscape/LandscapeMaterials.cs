@@ -27,6 +27,23 @@ internal sealed class PlantMaterial(Vector3 leafColor) : Material
     protected override void ApplyUniforms(ShaderProgram shader) => shader.SetVector3("uLeafColor", leafColor);
 }
 
+// People, clothes and the campfire: one color for every part, see Part. For the geometry pass.
+internal sealed class FigureMaterial(Vector3[] colors) : Material
+{
+    private static readonly ShaderSource Source =
+        ShaderSource.FromEmbeddedResources(typeof(FigureMaterial), "figure.vert.glsl", "figure.frag.glsl");
+
+    protected override ShaderSource ShaderSource => Source;
+
+    public float Glow { get; init; }
+
+    protected override void ApplyUniforms(ShaderProgram shader)
+    {
+        for (int i = 0; i < colors.Length; i++) shader.SetVector3($"uColors[{i}]", colors[i]);
+        shader.SetFloat("uGlow", Glow);
+    }
+}
+
 // Clouds in the sky, for DeferredRendering.DrawFullscreen.
 internal sealed class CloudMaterial : Material
 {
