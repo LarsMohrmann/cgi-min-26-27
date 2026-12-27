@@ -31,13 +31,16 @@ Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pi
 - **Mirror image** (`LandscapeWindow.Render`, `water.frag.glsl`): the scene is drawn a second time, by a camera that is as
   far below the water as the real one is above it, with its own `DeferredRendering` in half the size. The water reads
   this image; the flatter the view, the more it mirrors (Fresnel). Waves shift the image a little.
+- **Clouds** (`clouds.frag.glsl`): no geometry either. For every pixel of the sky the shader walks through a layer of
+  air in 48 steps ("ray marching") and asks 3D noise how dense the cloud is. Two more samples towards the sun make the
+  shaded side. The pass is drawn with `DeferredRendering.DrawFullscreen`, also into the mirror image.
 - **Haze**: `DeferredRendering.DrawFog` in the color of the sky makes distant mountains paler.
 
 ## Time per frame
 
-GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 8.7 ms (114 fps), oil 12.1 ms (83 fps), watercolor 12.3 ms
-(81 fps), brush strokes 15.7 ms (64 fps).
+GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 11.3 ms (88 fps), oil 14.6 ms (68 fps), watercolor 14.9 ms
+(67 fps), brush strokes 17.9 ms (56 fps).
 
 ## Still missing
 
-Clouds. Tiles and trees are equally fine, near and far (no level of detail). The camera can fly through trees.
+The clouds cast no shadows on the ground. Tiles and trees are equally fine, near and far (no level of detail). The camera can fly through trees.

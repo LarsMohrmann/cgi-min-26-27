@@ -23,12 +23,15 @@ internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? 
 // steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
 internal sealed class LandscapeWindow : Application
 {
-    private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure);
+    private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure,
+        Vector3 CloudLit, Vector3 CloudShadow);
 
     private static readonly Mood[] Moods =
     [
-        new("sky_day.hdr", new(0.80f, 0.45f, 0.30f), new(3.8f, 3.3f, 2.6f), new(0.50f, 0.68f, 0.88f), 0.00017f, 0.8f),
-        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(2.2f, 1.1f, 0.6f), new(0.34f, 0.20f, 0.24f), 0.00022f, 1.05f)
+        new("sky_day.hdr", new(0.80f, 0.45f, 0.30f), new(3.8f, 3.3f, 2.6f), new(0.50f, 0.68f, 0.88f), 0.00017f, 0.8f,
+            new(1.55f, 1.48f, 1.36f), new(0.36f, 0.48f, 0.68f)),
+        new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(2.2f, 1.1f, 0.6f), new(0.34f, 0.20f, 0.24f), 0.00022f, 1.05f,
+            new(0.85f, 0.30f, 0.17f), new(0.10f, 0.045f, 0.12f))
     ];
 
     private readonly AgentOptions _options;
@@ -51,6 +54,7 @@ internal sealed class LandscapeWindow : Application
     private Mesh? _water;
     private SceneNode? _lake;
     private readonly WaterMaterial _waterMaterial = new();
+    private readonly CloudMaterial _clouds = new();
 
     // the mirror image in the lake, in half the size
     private DeferredRendering? _mirror;
@@ -121,6 +125,7 @@ internal sealed class LandscapeWindow : Application
             Direction = Moods[_mood].SunDirection, AmbientColor = Vector3.Zero, DiffuseColor = Moods[_mood].SunColor
         };
         _deferred!.Exposure = Moods[_mood].Exposure;
+        (_clouds.SunDirection, _clouds.LitColor, _clouds.ShadowColor) = (Moods[_mood].SunDirection, Moods[_mood].CloudLit, Moods[_mood].CloudShadow);
     }
 
     protected override void FramebufferResized(int width, int height)
@@ -134,7 +139,7 @@ internal sealed class LandscapeWindow : Application
     protected override void Update(float deltaTime)
     {
         _time += deltaTime;
-        _waterMaterial.Time = _time;
+        _waterMaterial.Time = _clouds.Time = _time;
         if (!_isHidden) Keyboard();
         MoveCamera();
 
@@ -222,6 +227,10 @@ internal sealed class LandscapeWindow : Application
         deferred.DrawEnvironmentLight(_skies[_mood], camera);
         deferred.DrawDirectionalLight(camera, _shadows);
         deferred.DrawFog(Moods[_mood].HazeColor, Moods[_mood].HazeDensity, camera);
+
+        _clouds.ColorTexture = deferred.GBuffer.ColorTexture;
+        _clouds.InverseViewProjection = (camera.ViewMatrix * camera.GetProjectionMatrix(_renderer!.AspectRatio)).Inverted();
+        deferred.DrawFullscreen(_clouds, camera);
     }
 
     private void DrawText()

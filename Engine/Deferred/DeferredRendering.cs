@@ -1,5 +1,6 @@
 using Engine.Geometry;
 using Engine.Lighting;
+using Engine.Materials;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
 using Engine.Scenes;
@@ -257,6 +258,19 @@ public sealed class DeferredRendering : IDisposable
         _fogMaterial.Color = color;
         _fogMaterial.Density = density;
         _renderer.Draw(_fullscreenQuad, _fogMaterial, Matrix4.Identity, camera);
+        GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
+    }
+
+    // 2f. An own fullscreen pass (optional), e.g. clouds: the material is drawn on a fullscreen quad over the light
+    //     buffer. Its shader reads the G-buffer (alpha 0 in the color texture = sky) and writes a linear HDR color;
+    //     alpha says how much it covers. The vertex shader gets a quad from -1 to 1 and needs no matrices.
+    public void DrawFullscreen(Material material, Camera camera)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(camera);
+        BeginFullscreenLightPass();
+        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _renderer.Draw(_fullscreenQuad, material, Matrix4.Identity, camera);
         GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
     }
 

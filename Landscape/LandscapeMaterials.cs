@@ -27,6 +27,30 @@ internal sealed class PlantMaterial(Vector3 leafColor) : Material
     protected override void ApplyUniforms(ShaderProgram shader) => shader.SetVector3("uLeafColor", leafColor);
 }
 
+// Clouds in the sky, for DeferredRendering.DrawFullscreen.
+internal sealed class CloudMaterial : Material
+{
+    protected override ShaderSource ShaderSource { get; } =
+        ShaderSource.FromEmbeddedResources(typeof(CloudMaterial), "clouds.vert.glsl", "clouds.frag.glsl");
+
+    public Texture ColorTexture { get; set; } = null!;          // of the G-buffer: where is the sky?
+    public Matrix4 InverseViewProjection { get; set; }          // screen position -> world position
+    public float Time { get; set; }
+    public Vector3 SunDirection { get; set; }
+    public Vector3 LitColor { get; set; }                       // linear HDR
+    public Vector3 ShadowColor { get; set; }
+
+    protected override void ApplyUniforms(ShaderProgram shader)
+    {
+        shader.SetTexture("gColor", ColorTexture, 0);
+        shader.SetMatrix4("uInverseViewProjection", InverseViewProjection);
+        shader.SetFloat("uTime", Time);
+        shader.SetVector3("uSunDirection", SunDirection.Normalized());
+        shader.SetVector3("uLitColor", LitColor);
+        shader.SetVector3("uShadowColor", ShadowColor);
+    }
+}
+
 // The lake: dark water with small waves that shows the mirror image. For the geometry pass.
 internal sealed class WaterMaterial : Material
 {
