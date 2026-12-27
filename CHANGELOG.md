@@ -4,7 +4,7 @@ Each lecture state is tagged in Git. Update your own project with
 `git fetch upstream --tags` and `git merge --no-edit lecture-XX`.
 Changes that can break your own code are marked with **Breaking**.
 
-## Unreleased (branch `ai-tools`)
+## After lecture-12
 
 - New: project `Engine.AI` (optional) with `Screenshot`, `SceneDump` and `AgentOptions`: an AI
   agent or a script can save a frame as PNG and the scene as JSON, without a visible window
