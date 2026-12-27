@@ -46,6 +46,7 @@ internal sealed class LandscapeWindow : Application
     private readonly RenderList _renderList = new();
     private readonly RenderList[] _shadowCasters = [new(), new(), new()];
     private Terrain? _terrain;
+    private Plants? _plants;
     private readonly TerrainMaterial _terrainMaterial = new();
     private Mesh? _water;
     private SceneNode? _lake;
@@ -59,6 +60,7 @@ internal sealed class LandscapeWindow : Application
     private readonly MouseCamera _mouseCamera = new(new Vector3(25, 9, 215), -0.05f, 0.03f) { MoveSpeed = 12 };
     private readonly Camera _camera = new(Vector3.Zero, -Vector3.UnitZ) { FieldOfViewDegrees = 50, NearPlane = 0.5f, FarPlane = 4000 };
     private bool _isRiding = true;
+    public const float RideDistance = 1.22f;        // from the center of the lake; 1 = at the shore
     private float _time;
 
     private readonly Canvas _canvas = new(1920, 1080);
@@ -101,6 +103,7 @@ internal sealed class LandscapeWindow : Application
         ApplyMood();
 
         _terrain = new Terrain(_scene, _terrainMaterial);
+        _plants = new Plants(_scene);
         _water = new Mesh(Primitives.CreatePlane(3 * Terrain.LakeSize.Y)) { Name = "water" };
         _lake = _scene.Add(new SceneNode("Lake", _water, _waterMaterial)
         {
@@ -176,7 +179,7 @@ internal sealed class LandscapeWindow : Application
         {
             // slowly along the southern shore, back and forth, always looking over the lake to the mountains
             float angle = 0.75f * MathF.Sin(_time * 0.03f);
-            Vector2 place = Terrain.LakeCenter + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * Terrain.LakeSize * 1.22f;
+            Vector2 place = Terrain.LakeCenter + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * Terrain.LakeSize * RideDistance;
             position = new Vector3(place.X, 0, place.Y);
             target = new Vector3(-place.X * 0.5f, 45, -600);
         }
@@ -225,7 +228,7 @@ internal sealed class LandscapeWindow : Application
     {
         _spriteBatch!.Begin(_canvas);
         string camera = _isRiding ? "C: steer yourself" : "right mouse button + WASD, Q/E: move   ·   C: ride around the lake";
-        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   V: {_painting!.Style}   ·   N: day / evening   ·   {camera}   ·   Tab: hide text",
+        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   N: day / evening   ·   {camera}   ·   Tab: hide text",
             new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
         _spriteBatch.End();
     }
@@ -252,6 +255,7 @@ internal sealed class LandscapeWindow : Application
     protected override void Shutdown()
     {
         _terrain?.Dispose();
+        _plants?.Dispose();
         _water?.Dispose();
         foreach (EnvironmentMap? sky in _skies) sky?.Dispose();
         _shadows?.Dispose();

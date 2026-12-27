@@ -6,15 +6,20 @@ using OpenTK.Mathematics;
 namespace Engine.OpenGL;
 
 // GPU copy of a MeshData: vertex buffer, index buffer and the matching vertex array object.
-// Attribute locations: 0 = position, 1 = normal, 2 = texture coordinate, 3 = tangent, 4 = bitangent.
+// Attribute locations: 0 = position, 1 = normal, 2 = texture coordinate, 3 = tangent, 4 = bitangent,
+// 5 = place of the instance (only with instances).
 public sealed class Mesh : IDisposable
 {
     private int _vertexArray;
     private int _vertexBuffer;
     private int _indexBuffer;
+    private int _instanceBuffer;        // 0 = no instances
 
     internal int VertexArray => _vertexArray;
     public int IndexCount { get; private set; }
+
+    // How often the mesh is drawn with one draw call, see the constructor.
+    public int InstanceCount { get; } = 1;
 
     // Name for debug output, e.g. the file name; may be null.
     public string? Name { get; set; }
@@ -49,6 +54,39 @@ public sealed class Mesh : IDisposable
         SetAttribute(3, 3, nameof(Vertex.Tangent));
         SetAttribute(4, 3, nameof(Vertex.Bitangent));
 
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+    }
+
+    // The same geometry at many places, e.g. a forest ("instancing"): one draw call for all of them.
+    // instances: x, y, z = position measured from the node, w = scale. All are drawn or none of them (frustum
+    // culling), so a large forest should be divided into several meshes.
+    // Works with GBufferMaterial and with shadows. An own vertex shader reads the place at location 5:
+    //   layout(location = 5) in vec4 instance;  ...  vec3 position = localPosition * instance.w + instance.xyz;
+    // Without instances OpenGL delivers (0, 0, 0, 1) there, which changes nothing.
+    public Mesh(MeshData data, Vector4[] instances) : this(data)
+    {
+        ArgumentNullException.ThrowIfNull(instances);
+        if (instances.Length == 0) throw new ArgumentException("At least one instance is needed.", nameof(instances));
+        InstanceCount = instances.Length;
+
+        // the bounds contain all instances
+        BoundingRadius = instances.Max(i => i.Xyz.Length + data.BoundingRadius * i.W);
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (Vector4 i in instances)
+        {
+            min = Vector3.ComponentMin(min, data.Bounds.Min * i.W + i.Xyz);
+            max = Vector3.ComponentMax(max, data.Bounds.Max * i.W + i.Xyz);
+        }
+        Bounds = new Box3(min, max);
+
+        _instanceBuffer = GL.GenBuffer();
+        GL.BindVertexArray(_vertexArray);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _instanceBuffer);
+        GL.BufferData(BufferTarget.ArrayBuffer, instances.Length * Vector4.SizeInBytes, instances, BufferUsageHint.StaticDraw);
+        GL.VertexAttribPointer(5, 4, VertexAttribPointerType.Float, false, 0, 0);
+        GL.EnableVertexAttribArray(5);
+        GL.VertexAttribDivisor(5, 1);       // the next value for every instance, not for every vertex
         GL.BindVertexArray(0);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
@@ -94,9 +132,11 @@ public sealed class Mesh : IDisposable
     {
         if (_indexBuffer != 0) GL.DeleteBuffer(_indexBuffer);
         if (_vertexBuffer != 0) GL.DeleteBuffer(_vertexBuffer);
+        if (_instanceBuffer != 0) GL.DeleteBuffer(_instanceBuffer);
         if (_vertexArray != 0) GL.DeleteVertexArray(_vertexArray);
         _indexBuffer = 0;
         _vertexBuffer = 0;
+        _instanceBuffer = 0;
         _vertexArray = 0;
     }
 }

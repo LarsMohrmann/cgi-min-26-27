@@ -24,6 +24,10 @@ Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pi
 - **Tiles** (`Terrain`): 20 x 20 tiles of 128 meters. The scene only draws the tiles in view (frustum culling).
 - **Material** (`terrain.frag.glsl`): no textures. Steep ground is rock, high ground is snow, near the water is gravel,
   everything else is grass. Noise makes the borders irregular.
+- **Plants** (`PlantShapes.cs`, `Plants.cs`): the shapes are built from cones and round lumps. For every tile there is one
+  mesh per kind with the places of all its plants (`new Mesh(data, instances)`), drawn with one call ("instancing").
+  Rules decide what grows where: no tree on a steep wall, above the tree line, or in the way of the view over the lake;
+  noise makes forests and clearings; broadleaf trees only grow low in the valley.
 - **Mirror image** (`LandscapeWindow.Render`, `water.frag.glsl`): the scene is drawn a second time, by a camera that is as
   far below the water as the real one is above it, with its own `DeferredRendering` in half the size. The water reads
   this image; the flatter the view, the more it mirrors (Fresnel). Waves shift the image a little.
@@ -31,9 +35,9 @@ Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pi
 
 ## Time per frame
 
-GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 6.5 ms (154 fps), oil 9.5 ms (105 fps), watercolor 9.9 ms
-(101 fps), brush strokes 12.6 ms (79 fps).
+GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 8.7 ms (114 fps), oil 12.1 ms (83 fps), watercolor 12.3 ms
+(81 fps), brush strokes 15.7 ms (64 fps).
 
 ## Still missing
 
-Trees, bushes and stones. All tiles are equally fine, near and far (no level of detail).
+Clouds. Tiles and trees are equally fine, near and far (no level of detail). The camera can fly through trees.

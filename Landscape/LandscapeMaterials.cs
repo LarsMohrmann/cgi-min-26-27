@@ -16,6 +16,17 @@ internal sealed class TerrainMaterial : Material
     protected override void ApplyUniforms(ShaderProgram shader) => shader.SetFloat("uLowest", OnlyAboveWater ? -0.05f : -1000);
 }
 
+// Trees, bushes and stones. For the geometry pass.
+internal sealed class PlantMaterial(Vector3 leafColor) : Material
+{
+    private static readonly ShaderSource Source =
+        ShaderSource.FromEmbeddedResources(typeof(PlantMaterial), "plant.vert.glsl", "plant.frag.glsl");
+
+    protected override ShaderSource ShaderSource => Source;
+
+    protected override void ApplyUniforms(ShaderProgram shader) => shader.SetVector3("uLeafColor", leafColor);
+}
+
 // The lake: dark water with small waves that shows the mirror image. For the geometry pass.
 internal sealed class WaterMaterial : Material
 {

@@ -6,6 +6,7 @@ layout(location = 1) in vec3 localNormal;
 layout(location = 2) in vec2 texCoord;
 layout(location = 3) in vec3 localTangent;
 layout(location = 4) in vec3 localBitangent;
+layout(location = 5) in vec4 instance;      // position and scale; (0, 0, 0, 1) for a mesh without instances
 
 // the matrices are set by the renderer for each draw call
 uniform mat4 uModel;
@@ -27,7 +28,7 @@ void main()
     uv = texCoord;
 
     // the position in world space is written into the G-buffer
-    vec4 worldPosition = vec4(localPosition, 1.0) * uModel;
+    vec4 worldPosition = vec4(localPosition * instance.w + instance.xyz, 1.0) * uModel;
     fragPosition = worldPosition.xyz;
 
     gl_Position = worldPosition * uView * uProjection;

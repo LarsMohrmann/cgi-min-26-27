@@ -55,7 +55,7 @@ public sealed class OpenGlRenderer : IDisposable
     public void Clear() => GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
     // instances > 1: the mesh is drawn several times with one call. In the vertex shader, gl_InstanceID (0, 1, 2 ...)
-    // tells the copies apart.
+    // tells the copies apart. A mesh with its own list of instances (see Mesh) does not need this.
     public void Draw(Mesh mesh, Material material, Matrix4 modelMatrix, Camera camera, int instances = 1)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -86,6 +86,7 @@ public sealed class OpenGlRenderer : IDisposable
         }
 
         GL.BindVertexArray(mesh.VertexArray);
+        if (instances == 1) instances = mesh.InstanceCount;
         if (instances == 1) GL.DrawElements(PrimitiveType.Triangles, mesh.IndexCount, DrawElementsType.UnsignedInt, 0);
         else GL.DrawElementsInstanced(PrimitiveType.Triangles, mesh.IndexCount, DrawElementsType.UnsignedInt, IntPtr.Zero, instances);
         GL.BindVertexArray(0);

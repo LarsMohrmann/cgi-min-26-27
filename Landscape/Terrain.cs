@@ -13,6 +13,7 @@ internal sealed class Terrain : IDisposable
     public const float TileSize = 128;
     private const int Quads = 32;           // per side of a tile: one quad is 4 x 4 meters
     private const int TilesX = 20, TilesZ = 20;
+    public const int TileCount = TilesX * TilesZ;
     private static readonly Vector2 Corner = new(-TileSize * TilesX / 2, -1700);     // smallest x and z
 
     // the lake, an ellipse; the water is at the height 0
@@ -23,7 +24,7 @@ internal sealed class Terrain : IDisposable
     public Terrain(Scene scene, Material material)
     {
         // calculating the heights takes the longest and works on all processor cores; OpenGL needs this thread
-        var data = new MeshData[TilesX * TilesZ];
+        var data = new MeshData[TileCount];
         Parallel.For(0, data.Length, i => data[i] = CreateTile(TileCorner(i)));
         for (int i = 0; i < data.Length; i++)
         {
@@ -34,7 +35,7 @@ internal sealed class Terrain : IDisposable
         }
     }
 
-    private static Vector2 TileCorner(int i) => Corner + new Vector2(i % TilesX, i / TilesX) * TileSize;
+    public static Vector2 TileCorner(int i) => Corner + new Vector2(i % TilesX, i / TilesX) * TileSize;
 
     // 1 at the shore, smaller in the lake, larger outside. The noise makes bays.
     private static float LakeDistance(Vector2 p)
@@ -92,7 +93,7 @@ internal sealed class Terrain : IDisposable
         return new MeshData(vertices, indices.ToArray());
     }
 
-    private static float Smooth(float from, float to, float x)
+    public static float Smooth(float from, float to, float x)
     {
         float t = Math.Clamp((x - from) / (to - from), 0, 1);
         return t * t * (3 - 2 * t);
