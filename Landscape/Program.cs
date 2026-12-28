@@ -26,14 +26,14 @@ internal static class Program
             var rest = new List<string>(args);
             float[]? look = TakeValue(rest, "--look")?.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
             if (look is not null && look.Length != 6) throw new ArgumentException("--look needs six numbers: x,y,z,x,y,z");
-            start = new StartOptions(PaintingEffect.ParseStyle(TakeValue(rest, "--style")), rest.Remove("--evening"), look, rest.Remove("--no-faces"), rest.Remove("--group"),
+            start = new StartOptions(PaintingEffect.ParseStyle(TakeValue(rest, "--style")), rest.Remove("--evening"), look, rest.Remove("--no-faces"), rest.Remove("--hut") ? Place.Hut : rest.Remove("--group") ? Place.Group : Place.Lake,
                 int.Parse(TakeValue(rest, "--benchmark") ?? "0", CultureInfo.InvariantCulture));
             options = AgentOptions.Parse(rest.ToArray(), Views);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --evening            evening instead of day\n  --group              begins at the people around the fire\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --evening            evening instead of day\n  --group              begins at the people around the fire\n  --hut                begins at the door of a hut\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }

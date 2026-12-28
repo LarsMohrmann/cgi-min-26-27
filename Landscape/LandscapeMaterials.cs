@@ -1,3 +1,4 @@
+using Engine.Deferred;
 using Engine.Materials;
 using Engine.OpenGL;
 using OpenTK.Mathematics;
@@ -52,6 +53,46 @@ internal sealed class FigureMaterial(Vector3[] colors) : Material
     {
         for (int i = 0; i < colors.Length; i++) shader.SetVector3($"uColors[{i}]", colors[i]);
         shader.SetFloat("uGlow", Glow);
+    }
+}
+
+// Huts with everything in them. For the geometry pass.
+internal sealed class HutMaterial : Material
+{
+    private static readonly ShaderSource Source =
+        ShaderSource.FromEmbeddedResources(typeof(HutMaterial), "hut.vert.glsl", "hut.frag.glsl");
+
+    protected override ShaderSource ShaderSource => Source;
+
+    protected override void ApplyUniforms(ShaderProgram shader) { }
+}
+
+// The light of the fire in a hut, for DeferredRendering.DrawFullscreen (additive).
+internal sealed class HutLightMaterial : Material
+{
+    protected override ShaderSource ShaderSource { get; } =
+        ShaderSource.FromEmbeddedResources(typeof(HutLightMaterial), "clouds.vert.glsl", "hutlight.frag.glsl");
+
+    public GBuffer GBuffer { get; set; } = null!;
+    public HutShape Hut { get; set; } = null!;
+    public Matrix4 WorldToHut { get; set; }
+    public Vector3 Color { get; set; }                          // linear HDR
+
+    protected override void ApplyUniforms(ShaderProgram shader)
+    {
+        shader.SetTexture("gColor", GBuffer.ColorTexture, 0);
+        shader.SetTexture("gPosition", GBuffer.PositionTexture, 1);
+        shader.SetTexture("gNormal", GBuffer.NormalTexture, 2);
+        shader.SetMatrix4("uWorldToHut", WorldToHut);
+        shader.SetVector3("uLight", Hut.Light);
+        shader.SetVector3("uLightColor", Color);
+        shader.SetVector3("uRoom", new Vector3(Hut.HalfWidth, Hut.RidgeHeight, Hut.HalfLength));
+        shader.SetFloat("uWallThickness", HutShape.WallThickness);
+        for (int i = 0; i < Hut.Openings.Length; i++)
+        {
+            shader.SetVector3($"uOpeningCenter[{i}]", Hut.Openings[i].Center);
+            shader.SetVector3($"uOpeningSize[{i}]", Hut.Openings[i].HalfSize);
+        }
     }
 }
 

@@ -64,7 +64,7 @@ internal sealed class Grass : IDisposable
                 Vector2 p = corner + new Vector2(random.NextSingle(), random.NextSingle()) * PatchSize;
                 float size = MathHelper.Lerp(smallest, largest, random.NextSingle()), y = ground(p.X, p.Y);
                 // not in the lake and not in the fire; the shader leaves out gravel and rock
-                if (y < 0.4f || y > 160 || (p - People.Center).Length < 0.95f) continue;
+                if (y < 0.4f || y > 160 || (p - People.Center).Length < 0.95f || Huts.Covers(p, 0.1f)) continue;
                 places.Add(new Vector4(p.X - origin.X, y - origin.Y, p.Y - origin.Z, size));
             }
             return places;

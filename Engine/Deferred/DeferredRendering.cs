@@ -264,12 +264,13 @@ public sealed class DeferredRendering : IDisposable
     // 2f. An own fullscreen pass (optional), e.g. clouds: the material is drawn on a fullscreen quad over the light
     //     buffer. Its shader reads the G-buffer (alpha 0 in the color texture = sky) and writes a linear HDR color;
     //     alpha says how much it covers. The vertex shader gets a quad from -1 to 1 and needs no matrices.
-    public void DrawFullscreen(Material material, Camera camera)
+    //     additive: the color is added like that of the other lights, alpha does not matter; for an own kind of light.
+    public void DrawFullscreen(Material material, Camera camera, bool additive = false)
     {
         ArgumentNullException.ThrowIfNull(material);
         ArgumentNullException.ThrowIfNull(camera);
         BeginFullscreenLightPass();
-        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        if (!additive) GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _renderer.Draw(_fullscreenQuad, material, Matrix4.Identity, camera);
         GL.BlendFunc(BlendingFactor.One, BlendingFactor.One);
     }

@@ -84,6 +84,7 @@ internal sealed class Plants : IDisposable
     {
         float height = Terrain.Height(p.X, p.Y);
         if ((p - People.Center).Length < 6) return null;                     // room for the campfire
+        if (Huts.Covers(p, 3)) return null;
         if (height < 0.3f || height > 170) return null;                      // water, and snow higher up
         if (height < 1.6f) return chance < 0.10f ? Kind.Rock : null;         // gravel at the shore
         if (Terrain.Normal(p.X, p.Y).Y < 0.80f) return chance < 0.03f ? Kind.Rock : null;

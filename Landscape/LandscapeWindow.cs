@@ -17,11 +17,14 @@ using Painting;
 namespace Landscape;
 
 // What the command line says about the start; Look = camera position and target
-internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, bool AtGroup, int Benchmark);
+internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, int Benchmark);
+
+// Where the ride of the camera is
+internal enum Place { Lake, Group, Hut }
 
 // A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, C = ride around the lake or
 // steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
-// G = to the people around the fire and back, F = people with or without faces.
+// G = lake / people around the fire / door of a hut, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
 {
     private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure,
@@ -52,9 +55,10 @@ internal sealed class LandscapeWindow : Application
     private Terrain? _terrain;
     private Plants? _plants;
     private People? _people;
+    private Huts? _huts;
     private Grass? _grass;
     private readonly GrassMaterial _grassMaterial = new();
-    private bool _isAtGroup;
+    private Place _place;
     private readonly TerrainMaterial _terrainMaterial = new();
     private Mesh? _water;
     private SceneNode? _lake;
@@ -89,7 +93,7 @@ internal sealed class LandscapeWindow : Application
         _start = start;
         _isHidden = options.HasCapture || start.Benchmark > 0;
         _mood = start.Evening ? 1 : 0;
-        _isAtGroup = start.AtGroup;
+        _place = start.Place;
         _showText = options.ShowUi;
     }
 
@@ -116,6 +120,7 @@ internal sealed class LandscapeWindow : Application
         _plants = new Plants(_scene);
         _grass = new Grass(_scene, _grassMaterial);
         _people = new People(_scene) { Faces = !_start.NoFaces };
+        _huts = new Huts(_scene);
         _water = new Mesh(Primitives.CreatePlane(3 * Terrain.LakeSize.Y)) { Name = "water" };
         _lake = _scene.Add(new SceneNode("Lake", _water, _waterMaterial)
         {
@@ -151,6 +156,7 @@ internal sealed class LandscapeWindow : Application
         if (!_isHidden) Keyboard();
         MoveCamera();
         _people!.Update(_time);
+        _huts!.Update(_time);
         _grass!.Update(_camera.Position, _isHidden ? int.MaxValue : 6);
 
         _scene.Update();
@@ -174,7 +180,7 @@ internal sealed class LandscapeWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
         if (KeyboardState.IsKeyPressed(Keys.C)) _isRiding = !_isRiding;
         if (KeyboardState.IsKeyPressed(Keys.F)) _people!.Faces = !_people.Faces;
-        if (KeyboardState.IsKeyPressed(Keys.G)) (_isAtGroup, _isRiding) = (!_isAtGroup, true);
+        if (KeyboardState.IsKeyPressed(Keys.G)) (_place, _isRiding) = ((Place)(((int)_place + 1) % 3), true);
         if (KeyboardState.IsKeyPressed(Keys.Tab)) _showText = !_showText;
         if (KeyboardState.IsKeyPressed(Keys.N))
         {
@@ -192,7 +198,13 @@ internal sealed class LandscapeWindow : Application
             position = new Vector3(look[0], look[1], look[2]);
             target = new Vector3(look[3], look[4], look[5]);
         }
-        else if (_isRiding && _isAtGroup)
+        else if (_isRiding && _place == Place.Hut)
+        {
+            // in front of the open door, nearer and further away
+            position = _huts!.ToWorld(new Vector3(-0.2f + 1.1f * MathF.Sin(_time * 0.17f), 1.6f, 7.3f + 1.5f * MathF.Cos(_time * 0.11f)));
+            target = _huts.ToWorld(new Vector3(-0.2f, 1.15f, -0.5f));
+        }
+        else if (_isRiding && _place == Place.Group)
         {
             // slowly around the open side of the group, at the height of the eyes, nearer and further away
             float angle = 0.6f * MathF.Sin(_time * 0.13f), distance = 5.5f + 2 * MathF.Sin(_time * 0.09f);
@@ -214,7 +226,7 @@ internal sealed class LandscapeWindow : Application
             target = position + _mouseCamera.Forward;
         }
         // never below the ground or the water
-        float ground = MathF.Max(Terrain.Height(position.X, position.Z), 0) + (_isRiding && !_isAtGroup && _start.Look is null ? 13 : 1.7f);
+        float ground = MathF.Max(Terrain.Height(position.X, position.Z), 0) + (_isRiding && _place == Place.Lake && _start.Look is null ? 13 : 1.7f);
         if (position.Y < ground) (position.Y, target.Y) = (ground, target.Y + (_isRiding ? 0 : ground - position.Y));
         _camera.LookAt(position, target);
     }
@@ -259,6 +271,7 @@ internal sealed class LandscapeWindow : Application
         deferred.DrawFullscreen(_clouds, camera);       // darkens the light of sun and sky, but not the fire
 
         deferred.DrawPointLight(_people!.FireLight, camera);
+        _huts!.DrawLights(deferred, camera);
         deferred.DrawFog(Moods[_mood].HazeColor, Moods[_mood].HazeDensity, camera);
 
         _clouds.ShadowsOnGround = false;
@@ -269,7 +282,7 @@ internal sealed class LandscapeWindow : Application
     {
         _spriteBatch!.Begin(_canvas);
         string camera = _isRiding ? "C: steer yourself" : "right mouse button + WASD, Q/E: move   ·   C: ride around the lake";
-        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   N: day / evening   ·   G: people   ·   F: faces   ·   {camera}   ·   Tab: hide text",
+        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   N: day / evening   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
             new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
         _spriteBatch.End();
     }
@@ -298,6 +311,7 @@ internal sealed class LandscapeWindow : Application
         _terrain?.Dispose();
         _plants?.Dispose();
         _people?.Dispose();
+        _huts?.Dispose();
         _grass?.Dispose();
         _water?.Dispose();
         foreach (EnvironmentMap? sky in _skies) sky?.Dispose();

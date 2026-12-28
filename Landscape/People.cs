@@ -115,7 +115,7 @@ internal sealed class People : IDisposable
         return shape.Finish();
     }
 
-    private static MeshData Flames()
+    public static MeshData Flames()
     {
         var shape = new FigureShapes();
         for (int i = 0; i < 7; i++)
@@ -129,7 +129,7 @@ internal sealed class People : IDisposable
     }
 
     // Colors as in HTML; the last two parts are the same for everyone: white of the eyes and dark
-    private static Vector3[] Colors(params string[] colors) => [.. colors.Append("e9e4da").Append("2a1a16").Select(c =>
+    public static Vector3[] Colors(params string[] colors) => [.. colors.Append("e9e4da").Append("2a1a16").Select(c =>
     {
         int v = Convert.ToInt32(c, 16);
         return new Vector3(v >> 16, (v >> 8) & 255, v & 255) / 255;
