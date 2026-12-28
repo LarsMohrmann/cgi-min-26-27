@@ -30,6 +30,33 @@ internal sealed record HutShape
         new(new(HalfWidth, 1.35f, 0.5f), new(0.3f, 0.36f, 0.42f))
     ];
 
+    // What one cannot walk through, in the coordinates of the hut (x and z). It has to fit to the shapes below.
+    public IEnumerable<Obstacle> Obstacles()
+    {
+        const float T = WallThickness, frame = 0.07f, shutter = 0.12f;
+        float x = HalfWidth, z = HalfLength, left = Door.Center.X - Door.HalfSize.X, right = Door.Center.X + Door.HalfSize.X;
+        static Obstacle Box(float fromX, float toX, float fromZ, float toZ) =>
+            new(new((fromX + toX) / 2, (fromZ + toZ) / 2), 0, new((toX - fromX) / 2, (toZ - fromZ) / 2));
+
+        yield return Box(-x - T, x + T, -z - T, -z);                            // walls
+        yield return Box(-x - T - shutter, -x, -z, z);
+        yield return Box(x, x + T + shutter, -z, z);
+        yield return Box(-x - T, left + frame, z, z + T);                       // beside the door
+        yield return Box(right - frame, x + T, z, z + T + shutter);
+
+        yield return Box(-0.85f, 0.85f, -z, -z + 1);                            // chimney
+        yield return Box(-x + 0.24f, -x + 1.66f, -1, 0.5f);                     // table and benches
+        yield return Box(x - 1, x, -z + 0.77f, -z + 2.73f);                     // bed
+        yield return new(new(x - 0.35f, z + T + 0.45f), 0.33f);                 // barrel
+        foreach (float side in new[] { -1f, 1f }) yield return new(new(side * (x + T + 0.38f), -1.3f), 0, new(0.25f, 0.7f));     // logs
+
+        // the open door
+        Vector2 along = Obstacle.Turn(Vector2.UnitX, DoorAngle);
+        yield return new(new Vector2(left, z + T) + along * Door.HalfSize.X, 0.05f, new(Door.HalfSize.X, 0), DoorAngle);
+    }
+
+    public static readonly float DoorAngle = -MathHelper.DegreesToRadians(112);
+
     // Where the fire burns, and where its light comes from: in front of the chimney, otherwise the chimney would stay dark
     public Vector3 Fire => new(0, 0.12f, -HalfLength + 0.36f);
     public Vector3 Light => new(0, 0.95f, -HalfLength + 1.05f);
@@ -115,6 +142,7 @@ internal sealed class HutShapes
         {
             foreach (float sz in new[] { -1f, 1f }) Beam(new(sx * x, 0, sz * z), new(sx * x, h, sz * z), 0.26f, 0.26f);
             Beam(new(sx * x, h, -z), new(sx * x, h, z), d, w);
+            Beam(new(sx * (x - 0.06f), h + 0.17f, -z), new(sx * (x - 0.06f), h + 0.17f, z), 0.12f, w);    // closes the gap below the roof
             Beam(new(sx * x, 0.08f, -z), new(sx * x, 0.08f, z), d, w);
             Beam(new(sx * x, 0.15f, -z + 0.1f), new(sx * x, h, -z + 1.3f), d - 0.02f, 0.14f);       // brace
         }
@@ -187,7 +215,7 @@ internal sealed class HutShapes
         // the door stands open to the outside, the hinge is on the left
         Opening door = _hut.Door;
         Vector3 hinge = new(door.Center.X - door.HalfSize.X, door.Center.Y, _hut.HalfLength + T);
-        Quaternion turn = Quaternion.FromAxisAngle(Vector3.UnitY, -MathHelper.DegreesToRadians(112));
+        Quaternion turn = Quaternion.FromAxisAngle(Vector3.UnitY, HutShape.DoorAngle);
         Vector3 Leaf(float x, float y, float z) => hinge + Vector3.Transform(new Vector3(x, y, z), turn);
         float width = 2 * door.HalfSize.X;
         for (int i = 0; i < 5; i++) Box(Leaf((i + 0.5f) * width / 5, 0, 0.03f), new(width / 5 - 0.015f, 2 * door.HalfSize.Y - 0.04f, 0.055f), HutPart.Planks, turn);

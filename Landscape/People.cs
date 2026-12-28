@@ -17,7 +17,17 @@ internal sealed class People : IDisposable
     private readonly SceneNode _flames;
     private bool _faces = true;
 
+    // where the sitting man sits
+    private static Vector2 Seat => Center + Direction(1.62f) * 1.60f;
+
     public PointLight FireLight { get; }
+
+    // The people, the fire, and the log with three circles
+    public IEnumerable<Obstacle> Obstacles =>
+    [
+        .. _people.Select(person => new Obstacle(person.Node.Position.Xz, 0.3f)),
+        new(Center, 0.65f), .. new[] { -0.55f, 0, 0.55f }.Select(z => new Obstacle(Seat + new Vector2(0, z), 0.22f))
+    ];
 
     // For comparison: from which distance does one notice that the faces are missing?
     public bool Faces
@@ -52,9 +62,7 @@ internal sealed class People : IDisposable
 
         Vector3 center = new(Center.X, Terrain.Height(Center.X, Center.Y), Center.Y);
         AddMesh(scene, "Campfire", CampWood(), new FigureMaterial(Colors("6e6a66", "000000", "000000", "000000", "3f2a1b", "000000")), center);
-        // where the sitting man sits
-        Vector2 seat = Center + Direction(1.62f) * 1.60f;
-        AddMesh(scene, "Log", Log(), new FigureMaterial(Colors("000000", "000000", "000000", "000000", "5a4330", "000000")), new Vector3(seat.X, Terrain.Height(seat.X, seat.Y), seat.Y));
+        AddMesh(scene, "Log", Log(), new FigureMaterial(Colors("000000", "000000", "000000", "000000", "5a4330", "000000")), new Vector3(Seat.X, Terrain.Height(Seat.X, Seat.Y), Seat.Y));
         _flames = AddMesh(scene, "Flames", Flames(), new FigureMaterial(Colors("ff5a12", "ffb030", "000000", "000000", "000000", "000000")) { Glow = 4 }, center);
         _flames.CastShadows = false;
         FireLight = new PointLight { Position = center + new Vector3(0, 0.75f, 0), Radius = 9 };

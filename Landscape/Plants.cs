@@ -79,6 +79,29 @@ internal sealed class Plants : IDisposable
         return places;
     }
 
+    // What stops somebody who walks: how wide are the plants of a tile?
+    public static IEnumerable<Obstacle> Obstacles(int tile)
+    {
+        List<Vector4>[] places = FindPlaces(tile);
+        for (int kind = 0; kind < places.Length; kind++)
+            foreach (Vector4 p in places[kind])
+                yield return new Obstacle(p.Xz, (Kind)kind switch
+                {
+                    Kind.Conifer => ConiferRadius(p.W),
+                    Kind.Broadleaf => 0.04f * p.W,          // the trunk
+                    Kind.Bush => 0.6f * p.W,                // one gets a little into the leaves
+                    _ => 0.9f * p.W
+                });
+    }
+
+    // The branches of a fir begin at a tenth of its height (see PlantShapes.Conifer). One can walk below those of a large fir,
+    // the branches of a small one are in front of the eyes.
+    private static float ConiferRadius(float height)
+    {
+        float aboveBranches = Walker.EyeHeight + 0.15f - 0.10f * height;
+        return aboveBranches < 0 ? 0.03f * height : 0.9f * 0.20f * height * (1 - aboveBranches / (0.34f * height));
+    }
+
     // What grows at this place? chance: random value 0..1
     private static Kind? Choose(Vector2 p, float chance)
     {

@@ -53,6 +53,23 @@ internal sealed class Huts : IDisposable
         }) + 0.12f;
     }
 
+    // From the coordinates of the huts into the world
+    public static IEnumerable<Obstacle> Obstacles() => All.SelectMany(hut => hut.Shape.Obstacles().Select(o =>
+        o with { Center = hut.Place + Obstacle.Turn(o.Center, hut.Angle), Angle = o.Angle + hut.Angle }));
+
+    // The height of the floor at this place, or of the step in front of the door; null outside of the huts
+    public static float? FloorAt(Vector2 p)
+    {
+        foreach ((Vector2 place, float angle, HutShape shape) in All)
+        {
+            Vector2 local = Obstacle.Turn(p - place, -angle);
+            float front = shape.HalfLength + HutShape.WallThickness;
+            if (MathF.Abs(local.X) < shape.HalfWidth + HutShape.WallThickness && MathF.Abs(local.Y) < front) return Floor(place, angle, shape);
+            if (MathF.Abs(local.X - shape.Door.Center.X) < 0.8f && local.Y > 0 && local.Y < front + 0.65f) return Floor(place, angle, shape) - 0.11f;
+        }
+        return null;
+    }
+
     // Is this place inside of a hut or closer to one than 'distance'? Nothing grows there.
     public static bool Covers(Vector2 p, float distance) => All.Any(hut =>
     {

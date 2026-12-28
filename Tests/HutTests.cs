@@ -36,18 +36,8 @@ public class HutTests
     // Does the line hit one of the triangles?
     private static bool IsBlocked(Vector3 from, Vector3 to)
     {
-        Vector3 d = to - from;
         for (int i = 0; i < Mesh.Indices.Length; i += 3)
-        {
-            Vector3 a = At(i), ab = At(i + 1) - a, ac = At(i + 2) - a;
-            Vector3 p = Vector3.Cross(d, ac);
-            float determinant = Vector3.Dot(ab, p);
-            if (MathF.Abs(determinant) < 1e-9f) continue;
-            float u = Vector3.Dot(from - a, p) / determinant;
-            Vector3 q = Vector3.Cross(from - a, ab);
-            float v = Vector3.Dot(d, q) / determinant, t = Vector3.Dot(ac, q) / determinant;
-            if (u >= 0 && v >= 0 && u + v <= 1 && t is >= 0 and <= 1) return true;
-        }
+            if (Triangles.Hit(from, to, At(i), At(i + 1), At(i + 2))) return true;
         return false;
     }
 

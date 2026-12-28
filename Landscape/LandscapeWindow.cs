@@ -17,13 +17,16 @@ using Painting;
 namespace Landscape;
 
 // What the command line says about the start; Look = camera position and target
-internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, bool VolumetricClouds, bool Vignette, int Benchmark);
+internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, bool Walk, bool VolumetricClouds, bool Vignette, int Benchmark);
 
 // Where the ride of the camera is
 internal enum Place { Lake, Group, Hut }
 
-// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, C = ride around the lake or
-// steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
+// Who moves the camera: nobody, somebody who walks on the ground, or somebody who flies and passes through everything
+internal enum Steering { Ride, Walk, Fly }
+
+// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, Tab = text, Escape = quit.
+// C = ride / walk (mouse = look around, WASD = move, Shift = faster) / fly (also right mouse button, Q/E = down/up).
 // R = vignette (darker corners) on/off.
 // G = lake / people around the fire / door of a hut, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
@@ -71,9 +74,12 @@ internal sealed class LandscapeWindow : Application
     private readonly Camera _mirrorCamera = new(Vector3.Zero, -Vector3.UnitZ);
     private readonly RenderList _mirrorList = new();
 
-    private readonly MouseCamera _mouseCamera = new(new Vector3(25, 9, 215), -0.05f, 0.03f) { MoveSpeed = 12 };
+    private MouseCamera _mouseCamera = new(Vector3.Zero);
+    private Walker? _walker;
+    private const float MouseSensitivity = 0.0022f;     // radians per pixel
+    private bool _ignoreMouse;                          // when the mouse is caught, its position jumps once
     private readonly Camera _camera = new(Vector3.Zero, -Vector3.UnitZ) { FieldOfViewDegrees = 50, NearPlane = 0.5f, FarPlane = 4000 };
-    private bool _isRiding = true;
+    private Steering _steering;
     public const float RideDistance = 1.22f;        // from the center of the lake; 1 = at the shore
     private float _time;
 
@@ -124,6 +130,7 @@ internal sealed class LandscapeWindow : Application
         _grass = new Grass(_scene, _grassMaterial);
         _people = new People(_scene) { Faces = !_start.NoFaces };
         _huts = new Huts(_scene);
+        _walker = new Walker(new Obstacles(_people.Obstacles));
         _water = new Mesh(Primitives.CreatePlane(3 * Terrain.LakeSize.Y)) { Name = "water" };
         _lake = _scene.Add(new SceneNode("Lake", _water, _waterMaterial)
         {
@@ -132,6 +139,9 @@ internal sealed class LandscapeWindow : Application
 
         _spriteBatch = new SpriteBatch();
         _font = Font.FromFile(Asset("fonts/Roboto-Regular.ttf"));
+
+        MoveCamera();
+        if (_start.Walk) Steer(Steering.Walk);
     }
 
     private void ApplyMood()
@@ -182,16 +192,45 @@ internal sealed class LandscapeWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
         if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
         if (KeyboardState.IsKeyPressed(Keys.R)) _painting!.Vignette = _painting.Vignette > 0 ? 0 : Vignette;
-        if (KeyboardState.IsKeyPressed(Keys.C)) _isRiding = !_isRiding;
+        if (KeyboardState.IsKeyPressed(Keys.C)) Steer((Steering)(((int)_steering + 1) % 3));
         if (KeyboardState.IsKeyPressed(Keys.F)) _people!.Faces = !_people.Faces;
-        if (KeyboardState.IsKeyPressed(Keys.G)) (_place, _isRiding) = ((Place)(((int)_place + 1) % 3), true);
+        if (KeyboardState.IsKeyPressed(Keys.G))
+        {
+            _place = (Place)(((int)_place + 1) % 3);
+            Steer(Steering.Ride);
+        }
         if (KeyboardState.IsKeyPressed(Keys.Tab)) _showText = !_showText;
         if (KeyboardState.IsKeyPressed(Keys.N))
         {
             _mood = (_mood + 1) % Moods.Length;
             ApplyMood();
         }
-        if (!_isRiding) _mouseCamera.Update(KeyboardState, MouseState, UnscaledDeltaTime);
+        if (_steering == Steering.Fly) _mouseCamera.Update(KeyboardState, MouseState, UnscaledDeltaTime);
+        if (_steering == Steering.Walk) Walk();
+    }
+
+    // Walking and flying begin where the camera is now
+    private void Steer(Steering steering)
+    {
+        Vector3 direction = (_camera.Target - _camera.Position).Normalized();
+        if (steering == Steering.Walk) _walker!.Place(_camera.Position.Xz, direction);
+        if (steering == Steering.Fly) _mouseCamera = new MouseCamera(_camera.Position, _walker!.Yaw, _walker.Pitch) { MoveSpeed = 12 };
+        _steering = steering;
+
+        // The near plane has to be closer than the wall one stands at. In a small room a wider view is pleasant.
+        (_camera.NearPlane, _camera.FieldOfViewDegrees) = steering == Steering.Walk ? (0.1f, 60) : (0.5f, 50);
+        // while walking the mouse is invisible and cannot leave the window
+        if (!_isHidden) CursorState = steering == Steering.Walk ? CursorState.Grabbed : CursorState.Normal;
+        _ignoreMouse = true;
+    }
+
+    private void Walk()
+    {
+        if (!_ignoreMouse) _walker!.Look(MouseState.Delta.X * MouseSensitivity, -MouseState.Delta.Y * MouseSensitivity);
+        _ignoreMouse = false;
+        float Pressed(Keys key) => KeyboardState.IsKeyDown(key) ? 1 : 0;
+        // after a long pause of the program not a jump over the whole meadow
+        _walker!.Walk(Pressed(Keys.D) - Pressed(Keys.A), Pressed(Keys.W) - Pressed(Keys.S), KeyboardState.IsKeyDown(Keys.LeftShift), MathF.Min(UnscaledDeltaTime, 0.1f));
     }
 
     private void MoveCamera()
@@ -202,13 +241,18 @@ internal sealed class LandscapeWindow : Application
             position = new Vector3(look[0], look[1], look[2]);
             target = new Vector3(look[3], look[4], look[5]);
         }
-        else if (_isRiding && _place == Place.Hut)
+        else if (_steering == Steering.Walk)
+        {
+            _camera.LookAt(_walker!.Eye, _walker.Eye + _walker.Forward);
+            return;
+        }
+        else if (_steering == Steering.Ride && _place == Place.Hut)
         {
             // in front of the open door, nearer and further away
             position = _huts!.ToWorld(new Vector3(-0.2f + 1.1f * MathF.Sin(_time * 0.17f), 1.6f, 7.3f + 1.5f * MathF.Cos(_time * 0.11f)));
             target = _huts.ToWorld(new Vector3(-0.2f, 1.15f, -0.5f));
         }
-        else if (_isRiding && _place == Place.Group)
+        else if (_steering == Steering.Ride && _place == Place.Group)
         {
             // slowly around the open side of the group, at the height of the eyes, nearer and further away
             float angle = 0.6f * MathF.Sin(_time * 0.13f), distance = 5.5f + 2 * MathF.Sin(_time * 0.09f);
@@ -216,7 +260,7 @@ internal sealed class LandscapeWindow : Application
             position = new Vector3(place.X, 0, place.Y);
             target = new Vector3(People.Center.X, Terrain.Height(People.Center.X, People.Center.Y) + 1.25f, People.Center.Y);
         }
-        else if (_isRiding)
+        else if (_steering == Steering.Ride)
         {
             // slowly along the southern shore, back and forth, always looking over the lake to the mountains
             float angle = 0.75f * MathF.Sin(_time * 0.03f);
@@ -230,8 +274,9 @@ internal sealed class LandscapeWindow : Application
             target = position + _mouseCamera.Forward;
         }
         // never below the ground or the water
-        float ground = MathF.Max(Terrain.Height(position.X, position.Z), 0) + (_isRiding && _place == Place.Lake && _start.Look is null ? 13 : 1.7f);
-        if (position.Y < ground) (position.Y, target.Y) = (ground, target.Y + (_isRiding ? 0 : ground - position.Y));
+        bool isRiding = _steering == Steering.Ride;
+        float ground = MathF.Max(Terrain.Height(position.X, position.Z), 0) + (isRiding && _place == Place.Lake && _start.Look is null ? 13 : 1.7f);
+        if (position.Y < ground) (position.Y, target.Y) = (ground, target.Y + (isRiding ? 0 : ground - position.Y));
         _camera.LookAt(position, target);
     }
 
@@ -285,7 +330,12 @@ internal sealed class LandscapeWindow : Application
     private void DrawText()
     {
         _spriteBatch!.Begin(_canvas);
-        string camera = _isRiding ? "C: steer yourself" : "right mouse button + WASD, Q/E: move   ·   C: ride around the lake";
+        string camera = _steering switch
+        {
+            Steering.Ride => "C: walk",
+            Steering.Walk => "mouse, WASD, Shift: walk   ·   C: fly",
+            _ => "right mouse button, WASD, Q/E: fly   ·   C: ride"
+        };
         _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   R: vignette   ·   N: day / evening   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
             new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
         _spriteBatch.End();

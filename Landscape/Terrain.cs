@@ -38,6 +38,13 @@ internal sealed class Terrain : IDisposable
 
     public static Vector2 TileCorner(int i) => Corner + new Vector2(i % TilesX, i / TilesX) * TileSize;
 
+    public static int TileAt(Vector2 p) =>
+        Math.Clamp((int)((p.X - Corner.X) / TileSize), 0, TilesX - 1) + Math.Clamp((int)((p.Y - Corner.Y) / TileSize), 0, TilesZ - 1) * TilesX;
+
+    // Is this place on the terrain and not close to its border?
+    public static bool Contains(Vector2 p) =>
+        p.X > Corner.X + 5 && p.X < Corner.X + TilesX * TileSize - 5 && p.Y > Corner.Y + 5 && p.Y < Corner.Y + TilesZ * TileSize - 5;
+
     // 1 at the shore, smaller in the lake, larger outside. The noise makes bays.
     private static float LakeDistance(Vector2 p)
     {
