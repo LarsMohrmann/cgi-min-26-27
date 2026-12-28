@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
 
@@ -128,7 +129,9 @@ public sealed class ShaderProgram : IDisposable
     private static int CompileShader(ShaderType type, string source, string name)
     {
         int shader = GL.CreateShader(type);
-        GL.ShaderSource(shader, source);
+        // OpenTK passes the number of characters as the length in bytes. Every character that is not ASCII (e.g. an
+        // umlaut in a comment) has two or more bytes and would cut off the end of the source.
+        GL.ShaderSource(shader, Regex.Replace(source, @"[^\x00-\x7F]", "?"));
         GL.CompileShader(shader);
         GL.GetShader(shader, ShaderParameter.CompileStatus, out int success);
         if (success != 0) return shader;
