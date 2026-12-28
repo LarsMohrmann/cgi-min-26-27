@@ -72,7 +72,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   (position, normal, texture coordinate, tangent, bitangent), `MeshData` (vertices
   and triangle indices; it calculates the tangents and bitangents from positions
   and UVs and averages them at shared vertices, plus a bounding radius for
-  frustum culling) and `Primitives` (`CreateCube()`, `CreateFullscreenQuad()`, `CreateSphere()`). `Loaders/ObjLoader` reads the
+  frustum culling) and `Primitives` (`CreateCube()`, `CreateFullscreenQuad()`, `CreateSphere()`,
+  `CreateCylinder()`). `Loaders/ObjLoader` reads the
   geometry from Wavefront .obj files (`v`, `vt`, `vn`, `f`, including polygons and
   faces without UVs or normals) and also returns `MeshData`; `.mtl` files are ignored.
 - `Engine/OpenGL/` contains `Mesh` (vertex and index buffer on the GPU),

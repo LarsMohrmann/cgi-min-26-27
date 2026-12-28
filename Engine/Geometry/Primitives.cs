@@ -140,6 +140,51 @@ public static class Primitives
         return new MeshData(vertices.ToArray(), indices.ToArray());
     }
 
+    // A cylinder around the origin, standing upright (its axis is the Y axis). The side is smooth, the two caps have their
+    // own vertices so that the edge stays hard. Like the cube, it reaches from -1 to 1 and can be scaled to any size.
+    public static MeshData CreateCylinder(float radius = 1.0f, float height = 2.0f, int segments = 24)
+    {
+        if (radius <= 0) throw new ArgumentOutOfRangeException(nameof(radius));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (segments < 3) throw new ArgumentOutOfRangeException(nameof(segments));
+
+        float h = height * 0.5f;
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+
+        // the side: the first and the last column are at the same place, but with u = 0 and u = 1
+        for (int segment = 0; segment <= segments; segment++)
+        {
+            float u = (float)segment / segments;
+            (float sin, float cos) = MathF.SinCos(u * 2.0f * MathF.PI);
+            var normal = new Vector3(sin, 0, cos);
+            vertices.Add(new Vertex(new Vector3(sin * radius, -h, cos * radius), normal, new Vector2(u, 0)));
+            vertices.Add(new Vertex(new Vector3(sin * radius, h, cos * radius), normal, new Vector2(u, 1)));
+            if (segment == segments) break;
+            uint bottom = (uint)(segment * 2);
+            indices.AddRange([bottom, bottom + 2, bottom + 3]);
+            indices.AddRange([bottom, bottom + 3, bottom + 1]);
+        }
+
+        // the caps: top (side = 1) and bottom (side = -1), each a fan of triangles around its center
+        foreach (int side in new[] { 1, -1 })
+        {
+            uint center = (uint)vertices.Count;
+            vertices.Add(new Vertex(new Vector3(0, side * h, 0), side * Vector3.UnitY, new Vector2(0.5f, 0.5f)));
+            for (int segment = 0; segment <= segments; segment++)
+            {
+                (float sin, float cos) = MathF.SinCos(2.0f * MathF.PI * segment / segments);
+                vertices.Add(new Vertex(new Vector3(sin * radius, side * h, cos * radius), side * Vector3.UnitY,
+                    new Vector2(0.5f + sin / 2, 0.5f - side * cos / 2)));
+                if (segment == segments) break;
+                uint edge = center + (uint)segment + 1;
+                indices.AddRange(side > 0 ? [center, edge, edge + 1] : [center, edge + 1, edge]);
+            }
+        }
+
+        return new MeshData(vertices.ToArray(), indices.ToArray());
+    }
+
     // A flat square in the XZ plane (normal +Y), centered at the origin. The texture is repeated
     // textureRepeat times along each side, e.g. for a floor.
     public static MeshData CreatePlane(float size = 1.0f, float textureRepeat = 1.0f)
