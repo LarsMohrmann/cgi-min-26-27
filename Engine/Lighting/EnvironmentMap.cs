@@ -47,7 +47,33 @@ public sealed class EnvironmentMap : IDisposable
     public static EnvironmentMap FromHdrFile(string path, int skySize = 512, int irradianceSize = 32,
                                              int specularSize = 256, int specularMipLevels = 6)
     {
-        ImageResultFloat image = Texture.LoadHdrImage(path);
+        return FromImage(Texture.LoadHdrImage(path), skySize, irradianceSize, specularSize, specularMipLevels);
+    }
+
+    // The same from pixels in memory (RGB, 3 floats per pixel, may be greater than 1), for a sky that is calculated in
+    // code. Like Texture.FromPixels, the first row is the top row (straight up, +Y), the last one is straight down.
+    // The columns go once around the Y axis: the middle one is +X, a quarter of the width further right is +Z.
+    public static EnvironmentMap FromPixels(int width, int height, float[] rgbPixels, int skySize = 512, int irradianceSize = 32,
+                                            int specularSize = 256, int specularMipLevels = 6)
+    {
+        ArgumentNullException.ThrowIfNull(rgbPixels);
+        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
+        if (rgbPixels.Length != width * height * 3)
+            throw new ArgumentException("Expected width * height * 3 floats.", nameof(rgbPixels));
+
+        // OpenGL expects the first row at the bottom
+        int rowLength = width * 3;
+        var flipped = new float[rgbPixels.Length];
+        for (int row = 0; row < height; row++)
+            Array.Copy(rgbPixels, row * rowLength, flipped, (height - 1 - row) * rowLength, rowLength);
+
+        var image = new ImageResultFloat { Width = width, Height = height, Data = flipped };
+        return FromImage(image, skySize, irradianceSize, specularSize, specularMipLevels);
+    }
+
+    private static EnvironmentMap FromImage(ImageResultFloat image, int skySize, int irradianceSize, int specularSize, int specularMipLevels)
+    {
         Vector3 sunDirection = FindBrightestDirection(image);
         using Texture panorama = Texture.FromHdrImage(image);
         using var precomputation = new EnvironmentPrecomputation();

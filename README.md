@@ -62,7 +62,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   optional `MaskMap` in the format of Unity's standard materials: red = metalness,
   green = ambient occlusion, alpha = smoothness) and the internal light pass and post
   processing materials.
-- `Engine/Lighting/EnvironmentMap.cs` loads an HDR panorama (`.hdr`) and calculates
+- `Engine/Lighting/EnvironmentMap.cs` loads an HDR panorama (`.hdr`), or takes one that is
+  calculated in code (`FromPixels`), and calculates
   the maps for image based lighting on the GPU (`Engine/Materials/ImageBasedLighting/`):
   the panorama as cube map, the diffuse irradiance (Riemann sum over the hemisphere),
   the specular map with one roughness per mip level (GGX importance sampling) and the
