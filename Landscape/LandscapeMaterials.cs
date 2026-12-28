@@ -96,11 +96,11 @@ internal sealed class HutLightMaterial : Material
     }
 }
 
-// Clouds in the sky, for DeferredRendering.DrawFullscreen.
-internal sealed class CloudMaterial : Material
+// Clouds in the sky, for DeferredRendering.DrawFullscreen. volumetric: with real thickness, but slower
+internal sealed class CloudMaterial(bool volumetric) : Material
 {
     protected override ShaderSource ShaderSource { get; } =
-        ShaderSource.FromEmbeddedResources(typeof(CloudMaterial), "clouds.vert.glsl", "clouds.frag.glsl");
+        ShaderSource.FromEmbeddedResources(typeof(CloudMaterial), "clouds.vert.glsl", volumetric ? "clouds.frag.glsl" : "flatclouds.frag.glsl");
 
     public Texture ColorTexture { get; set; } = null!;          // of the G-buffer: where is the sky?
     public Texture PositionTexture { get; set; } = null!;

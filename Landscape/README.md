@@ -10,6 +10,7 @@ dotnet run --project Landscape -- --style watercolor --evening
 | Key | |
 |---|---|
 | V | normal / oil / watercolor / brushstrokes / finebrushstrokes |
+| R | edge of the painting, for oil and brush strokes: none / vignette / canvas / dark (option `--edge`) |
 | N | day / evening |
 | G | lake / people around the campfire (option `--group`) / door of a hut (option `--hut`) |
 | F | people with or without faces (option `--no-faces`) |
@@ -48,11 +49,12 @@ Brush strokes and fine brush strokes: [comparison](Pictures/fine_brushstrokes.jp
 - **Mirror image** (`LandscapeWindow.Render`, `water.frag.glsl`): the scene is drawn a second time, by a camera that is as
   far below the water as the real one is above it, with its own `DeferredRendering` in half the size. The water reads
   this image; the flatter the view, the more it mirrors (Fresnel). Waves shift the image a little.
-- **Clouds** (`clouds.frag.glsl`): no geometry either. For every pixel of the sky the shader walks through a layer of
+- **Flat clouds** (`flatclouds.frag.glsl`), the normal case: a pattern of noise on a flat layer in 1200 meters. One place per
+  pixel, one more towards the sun for the shaded side. Below painted strokes hardly anybody misses the depth.
+- **Volumetric clouds** (`clouds.frag.glsl`, option `--volumetric-clouds`): no geometry either. For every pixel of the sky the shader walks through a layer of
   air in 48 steps ("ray marching") and asks 3D noise how dense the cloud is. Two more samples towards the sun make the
   shaded side. The pass is drawn with `DeferredRendering.DrawFullscreen`, also into the mirror image.
-- **Shadows of the clouds**: the same shader, the other way round. From the ground it walks towards the sun and adds up
-  how much cloud is in between.
+- **Shadows of the clouds**: the same shader, the other way round: how much cloud is between this place and the sun?
 - **Haze**: `DeferredRendering.DrawFog` in the color of the sky makes distant mountains paler.
 
 ## How much detail does a person need?
@@ -65,7 +67,8 @@ noticed without the painted look, hardly in watercolor and not with brush stroke
 
 GeForce RTX 4060, 1920x1080, `--benchmark 200`: without huts: normal 13.3 ms (75 fps), oil 16.6 ms (60 fps), watercolor 17.0 ms
 (59 fps), brush strokes 19.1 ms (52 fps, without grass), fine brush strokes 20.8 ms
-(48 fps). With the huts: normal 13.8 ms (72 fps), fine brush strokes 21.5 ms (47 fps).
+(48 fps). With the huts: normal 13.9 ms (72 fps), fine brush strokes 20.2 ms (50 fps).
+These values are with volumetric clouds. With flat clouds and huts: normal 11.2 ms (89 fps), fine brush strokes 17.1 ms (58 fps).
 
 ## Still missing
 

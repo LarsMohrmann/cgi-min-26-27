@@ -48,13 +48,20 @@ triangles with a beginning and an end, one color and its own hairs. It can reach
 - **In which order?** Three layers, from the broad brush to the fine one; the fine ones only paint details. Within a
   layer the order is random, but always the same. The depth buffer sorts by this order instead of the distance.
 - **Too fast for the eye?** On a road below a fast car, strokes fixed to the screen take over that point in the
-  direction of the movement: along a stroke, nobody sees it sliding.
+  direction of the movement: along a stroke, nobody sees it sliding. This looks like speed; for a game where one
+  walks, `SpeedStrokes = false` turns it off.
 
 `PaintingEffect.Brushes` sets the sizes of the brushes. The style `FineBrushstrokes` is the same with brushes of about
 70 % of the size (`FineBrushes`): figures and small things are easier to recognize, but there are about twice as many strokes.
 
 Things smaller than a stroke, especially moving ones like blades of grass, only flicker. Better leave them out of the
 scene (`HasBrushstrokes` tells when), as `Landscape` does with its grass.
+
+### Edge of the painting
+
+`PaintingEffect.Edge`, for oil and brush strokes ([comparison](Pictures/edges.jpg)): `None`, `Vignette` (darker towards the
+corners), `Canvas` (the strokes end before the border and one sees the canvas) or `Dark` (the same on dark canvas). The edge is
+fixed to the screen, so it stays calm.
 
 ## In motion
 

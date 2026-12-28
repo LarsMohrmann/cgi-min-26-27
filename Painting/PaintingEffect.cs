@@ -9,6 +9,10 @@ namespace Painting;
 
 public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes, FineBrushstrokes }
 
+// What happens at the border of the screen, for oil and brush strokes: nothing; a little darker; the paint ends and one sees
+// the canvas; the same with dark canvas. Watercolor has its own border of paper.
+public enum PaintingEdge { None, Vignette, Canvas, Dark }
+
 // Makes the finished image look painted:
 //   deferred.ImageEffect = new PaintingEffect(renderer) { Style = PaintingStyle.Oil, Camera = camera };
 // All styles begin with the same passes:
@@ -63,6 +67,14 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // The image consists of single strokes, coarse or fine: things smaller than a stroke cannot be recognized.
     public bool HasBrushstrokes => Style is PaintingStyle.Brushstrokes or PaintingStyle.FineBrushstrokes;
 
+    public PaintingEdge Edge { get; set; }
+
+    public void NextEdge() => Edge = (PaintingEdge)(((int)Edge + 1) % 4);
+
+    // Where the ground moves too fast for the eye, brush strokes point in the direction of the movement. This is made for a
+    // car; for somebody who walks it looks like speed, so turn it off there: all strokes stay on the ground.
+    public bool SpeedStrokes { get; set; } = true;
+
     // The camera the image is drawn with
     public Camera Camera { get; set; } = new(Vector3.Zero, -Vector3.UnitZ);
 
@@ -112,6 +124,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
             previous = Matrix4.CreateTranslation(moved == 0 ? Vector3.Zero : Camera.Position - _previousPosition) * viewProjection;
         }
         else _hasLastSteady = false;
+        if (HasBrushstrokes && !SpeedStrokes) previous = viewProjection;     // as if the camera stood still
         _previousPosition = Camera.Position;
 
         // 1. noise
@@ -193,7 +206,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _brushstrokeMaterial.Calm = isFine;
         _brushstrokeMaterial.PointsPerCell = isFine ? 4 : 3;
         // below 1 cm per frame nothing is too fast for the eye: no strokes that are fixed to the screen
-        _brushstrokeMaterial.Kinds = isFine && moved < 0.01f ? 2 : 3;
+        _brushstrokeMaterial.Kinds = !SpeedStrokes || isFine && moved < 0.01f ? 2 : 3;
         for (int i = 0; i < brushes.Length; i++)
         {
             _brushstrokeMaterial.StrokeSize = new Vector2(brushes[i].Length, brushes[i].Width) * scale;
@@ -213,6 +226,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _oilLightMaterial.Scale = scale;
         _oilLightMaterial.Relief = OilRelief;
         _oilLightMaterial.Canvas = OilCanvas;
+        _oilLightMaterial.Edge = Edge;
         DrawOntoScreen(_oilLightMaterial);
     }
 
