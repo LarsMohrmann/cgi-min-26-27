@@ -20,12 +20,14 @@ public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes, FineBrushstroke
 //             6. pigment on paper (watercolor)
 // Brushstrokes: 4. a thin first layer (underpainting)   5. thousands of single strokes (brushstroke), first with a
 //             broad brush, then with finer ones where there are details   6. light on the paint (oil_light)
-// FineBrushstrokes: the same with smaller brushes
+// FineBrushstrokes: the same with smaller brushes, and calmer while the camera moves; before 1. comes a mix with the
+//             last frame (steady)
 public sealed class PaintingEffect : IImageEffect, IDisposable
 {
     private readonly OpenGlRenderer _renderer;
     private readonly Mesh _quad = new(Primitives.CreateFullscreenQuad());
 
+    private readonly SteadyMaterial _steadyMaterial = new();
     private readonly PaintingNoiseMaterial _noiseMaterial = new();
     private readonly StructureTensorMaterial _tensorMaterial = new();
     private readonly BlurMaterial _blurMaterial = new();
@@ -34,16 +36,18 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     private readonly OilLightMaterial _oilLightMaterial = new();
     private readonly UnderpaintingMaterial _underpaintingMaterial = new();
     private readonly BrushstrokeMaterial _brushstrokeMaterial = new();
-    private readonly Mesh _strip = new(CreateStrip(6));
+    private readonly Mesh _strip = new(CreateStrip(6)), _shortStrip = new(CreateStrip(2));
     private readonly WatercolorWashMaterial _washMaterial = new();
     private readonly WatercolorEdgesMaterial _edgesMaterial = new();
     private readonly WatercolorMaterial _watercolorMaterial = new();
 
     // of the last frame, to see how fast something moves over the screen; null = there was none yet
     private Matrix4? _previousViewProjection;
+    private Vector3 _previousPosition;
+    private bool _hasLastSteady;        // is there an image of the last frame?
 
     // created with the first image and again when its size changes
-    private RenderTarget? _noise, _tensor, _tensorBlurred, _simple, _painted, _edges, _wideEdges, _wideEdgesBlurred;
+    private RenderTarget? _steady, _lastSteady, _noise, _tensor, _tensorBlurred, _simple, _painted, _edges, _wideEdges, _wideEdgesBlurred;
 
     public PaintingEffect(OpenGlRenderer renderer)
     {
@@ -98,10 +102,22 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         Matrix4 viewProjection = Camera.ViewMatrix * Camera.GetProjectionMatrix((float)image.Width / image.Height);
         float pixelSize = 2 * MathF.Tan(MathHelper.DegreesToRadians(Camera.FieldOfViewDegrees) / 2) / image.Height;
 
+        Matrix4 previous = _previousViewProjection ?? viewProjection;
+        float moved = _previousViewProjection is null ? 0 : (Camera.Position - _previousPosition).Length;
+        if (Style == PaintingStyle.FineBrushstrokes)
+        {
+            image = Steady(image, gBuffer, viewProjection, previous);
+            // What moves too fast loses its strokes. Looking around does not count here: everything moves together, and
+            // the eye can follow. So this is the last position of the camera, but with the direction of now.
+            previous = Matrix4.CreateTranslation(moved == 0 ? Vector3.Zero : Camera.Position - _previousPosition) * viewProjection;
+        }
+        else _hasLastSteady = false;
+        _previousPosition = Camera.Position;
+
         // 1. noise
         _noiseMaterial.GBuffer = gBuffer;
         _noiseMaterial.InverseViewProjection = viewProjection.Inverted();
-        _noiseMaterial.PreviousViewProjection = _previousViewProjection ?? viewProjection;
+        _noiseMaterial.PreviousViewProjection = previous;
         _previousViewProjection = viewProjection;
         _noiseMaterial.PixelSize = pixelSize * scale;
         _noiseMaterial.MediumSize = Style == PaintingStyle.Oil ? OilStrokeWidth : WatercolorWobbleSize;
@@ -126,8 +142,24 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         DrawInto(_simple!, _kuwaharaMaterial);
 
         if (Style == PaintingStyle.Watercolor) DrawWatercolor(gBuffer, pixelSize, scale);
-        else if (HasBrushstrokes) DrawBrushstrokes(gBuffer, viewProjection, pixelSize, scale);
+        else if (HasBrushstrokes) DrawBrushstrokes(gBuffer, viewProjection, pixelSize, scale, moved);
         else DrawOil(scale);
+    }
+
+    // The image, mixed with the last frame
+    private Texture Steady(Texture image, GBuffer gBuffer, Matrix4 viewProjection, Matrix4 previousViewProjection)
+    {
+        (_steady, _lastSteady) = (_lastSteady, _steady);
+        _steadyMaterial.Image = image;
+        _steadyMaterial.History = _lastSteady!.ColorTexture;
+        _steadyMaterial.GBuffer = gBuffer;
+        _steadyMaterial.ViewProjection = viewProjection;
+        _steadyMaterial.PreviousViewProjection = previousViewProjection;
+        _steadyMaterial.Amount = _hasLastSteady ? 0.9f : 0;
+        _steadyMaterial.Objects = MovingObjects;
+        DrawInto(_steady!, _steadyMaterial);
+        _hasLastSteady = true;
+        return _steady!.ColorTexture;
     }
 
     private void DrawOil(float scale)
@@ -140,7 +172,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         DrawOilLight(scale);
     }
 
-    private void DrawBrushstrokes(GBuffer gBuffer, Matrix4 viewProjection, float pixelSize, float scale)
+    private void DrawBrushstrokes(GBuffer gBuffer, Matrix4 viewProjection, float pixelSize, float scale, float moved)
     {
         _underpaintingMaterial.Image = _simple!.ColorTexture;
         DrawInto(_painted!, _underpaintingMaterial);
@@ -156,13 +188,19 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         // The depth buffer sorts the strokes by the order of painting, not by the distance.
         GL.Enable(EnableCap.DepthTest);
         GL.Clear(ClearBufferMask.DepthBufferBit);
-        var brushes = Style == PaintingStyle.FineBrushstrokes ? FineBrushes : Brushes;
+        bool isFine = Style == PaintingStyle.FineBrushstrokes;
+        var brushes = isFine ? FineBrushes : Brushes;
+        _brushstrokeMaterial.Calm = isFine;
+        _brushstrokeMaterial.PointsPerCell = isFine ? 4 : 3;
+        // below 1 cm per frame nothing is too fast for the eye: no strokes that are fixed to the screen
+        _brushstrokeMaterial.Kinds = isFine && moved < 0.01f ? 2 : 3;
         for (int i = 0; i < brushes.Length; i++)
         {
             _brushstrokeMaterial.StrokeSize = new Vector2(brushes[i].Length, brushes[i].Width) * scale;
             _brushstrokeMaterial.MinDetail = brushes[i].MinDetail;
             _brushstrokeMaterial.Layer = (float)i / brushes.Length;
-            _renderer.Draw(_strip, _brushstrokeMaterial, Matrix4.Identity, Camera, _brushstrokeMaterial.Instances);
+            // small strokes need fewer triangles
+            _renderer.Draw(isFine && i > 0 ? _shortStrip : _strip, _brushstrokeMaterial, Matrix4.Identity, Camera, _brushstrokeMaterial.Instances);
         }
         GL.Disable(EnableCap.DepthTest);
         DrawOilLight(scale);
@@ -245,6 +283,9 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     {
         DisposeTargets();
         int halfWidth = Math.Max(width / 2, 1), halfHeight = Math.Max(height / 2, 1);
+        _steady = new RenderTarget(width, height, PixelInternalFormat.Rgba16f, false);
+        _lastSteady = new RenderTarget(width, height, PixelInternalFormat.Rgba16f, false);
+        _hasLastSteady = false;
         _noise = new RenderTarget(width, height, PixelInternalFormat.Rgba8, false);
         _tensor = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba16f, false);
         _tensorBlurred = new RenderTarget(halfWidth, halfHeight, PixelInternalFormat.Rgba16f, false);
@@ -257,7 +298,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
 
     private void DisposeTargets()
     {
-        foreach (RenderTarget? target in new[] { _noise, _tensor, _tensorBlurred, _simple, _painted, _edges, _wideEdges, _wideEdgesBlurred })
+        foreach (RenderTarget? target in new[] { _steady, _lastSteady, _noise, _tensor, _tensorBlurred, _simple, _painted, _edges, _wideEdges, _wideEdgesBlurred })
             target?.Dispose();
     }
 
@@ -266,5 +307,6 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         DisposeTargets();
         _quad.Dispose();
         _strip.Dispose();
+        _shortStrip.Dispose();
     }
 }

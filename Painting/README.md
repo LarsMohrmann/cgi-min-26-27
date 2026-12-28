@@ -24,6 +24,7 @@ Normal, oil, watercolor and brush strokes: [coast](Pictures/coast.jpg), [city](P
 
 | Pass | Style | |
 |---|---|---|
+| `steady` | fine brush strokes | mixes the image with the last frame, before all other passes |
 | `painting_noise` | all | random pattern, calculated from the world position in the G-buffer |
 | `structure_tensor`, `blur` | all | direction of the brush: along the edges, on plain areas along the surface |
 | `kuwahara` | all | areas of paint with sharp edges |
@@ -74,6 +75,17 @@ the movement of the surfaces. Smaller = calmer; the last column is the same effe
 The brush strokes are the least calm. About half of their value comes from the measurement (it follows movements only
 in whole pixels, and the strokes have strong contrasts). The rest is real: broad strokes stay on their surface, but the
 outlines of small things change from frame to frame, as in a hand-painted animation.
+
+`FineBrushstrokes` is calmer when the camera looks around:
+
+- The image below the strokes is averaged over several frames (`steady`), so color and direction of a stroke hardly
+  change. The strokes themselves are never mixed, they stay sharp.
+- Only the way of the camera counts as "too fast for the eye", not its rotation. Otherwise the strokes that are fixed to
+  the screen would take over with every quick look to the side.
+- A denser grid finds the cells more reliably, and a stroke asks the surface at its own place for the height.
+
+Pixels that change clearly (by more than 25 of 255) from one frame to the next while the camera turns in `Landscape`,
+after following the rotation: 0.52 % before and 0.33 % now at 0.13 degrees per frame, 0.91 % and 0.42 % at 0.71 degrees.
 
 ## Time per frame
 

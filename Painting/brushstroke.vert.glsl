@@ -19,6 +19,8 @@ uniform mat4 uPreviousViewProjection;   // of the last frame
 uniform vec2 uScreenSize;
 uniform float uPixelSize;               // size of a pixel at a distance of 1 meter
 
+uniform bool uCalm;                     // calmer while the camera moves
+uniform int uKinds;                     // 3 or 2, see 'kind'
 uniform int uGridWidth, uGridHeight;    // number of points on the screen
 uniform float uCellSize;                // in pixels
 uniform vec2 uStrokeSize;               // half length and half width in pixels
@@ -165,7 +167,7 @@ void main()
     strokePosition = localPosition.xy;
 
     // three strokes for every point of the grid: 0 = cells of the fitting size, 1 = twice as large, 2 = on the screen
-    int kind = gl_InstanceID % 3, index = gl_InstanceID / 3;
+    int kind = gl_InstanceID % uKinds, index = gl_InstanceID / uKinds;
     vec2 toNext = 1.0 / vec2(uGridWidth, uGridHeight);
     vec2 point = (vec2(index % uGridWidth, index / uGridWidth) + 0.5) * toNext;
     Cell cell = cellAt(point, kind);
@@ -187,6 +189,24 @@ void main()
         vec4 projected = vec4(anchor, 1.0) * uViewProjection;
         if (projected.w <= 0.01) return;
         start = projected.xy / projected.w * 0.5 + 0.5;
+
+        // On uneven ground, the points that can find this cell calculate a slightly different height for the stroke,
+        // and it would jump whenever another point finds it first. So ask the surface at the place of the stroke.
+        if (uCalm && surface.object == World && start == clamp(start, 0.0, 1.0) && textureLod(gColor, start, 0.0).a > 0.0)
+        {
+            int axis = cell.id.z - 3 * World;
+            vec3 ground = positionAt(start), n = flatNormal(start, ground);
+            if (distance(ground, anchor) < 0.5 * cell.size && abs(n[axis]) > 0.3)
+            {
+                vec3 offset = anchor - ground;
+                offset[axis] = 0.0;
+                anchor[axis] = ground[axis] - dot(offset, n) / n[axis];
+                normal = n;
+                projected = vec4(anchor, 1.0) * uViewProjection;
+                if (projected.w <= 0.01) return;
+                start = projected.xy / projected.w * 0.5 + 0.5;
+            }
+        }
     }
     // strokes a little outside of the screen reach into it; there the image and the G-buffer end, so ask at the border
     vec2 visible = clamp(start, 0.5 / uScreenSize, 1.0 - 0.5 / uScreenSize);

@@ -57,8 +57,8 @@ noticed without the painted look, hardly in watercolor and not with brush stroke
 ## Time per frame
 
 GeForce RTX 4060, 1920x1080, `--benchmark 200`: normal 13.3 ms (75 fps), oil 16.6 ms (60 fps), watercolor 17.0 ms
-(59 fps), brush strokes 19.1 ms (52 fps, without grass), fine brush strokes 21.9 ms
-(46 fps).
+(59 fps), brush strokes 19.1 ms (52 fps, without grass), fine brush strokes 20.8 ms
+(48 fps).
 
 ## Still missing
 

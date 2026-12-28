@@ -24,14 +24,14 @@ public readonly record struct MovingObject(Matrix4 World, Vector3 Center, Vector
     // box from -1 to 1 -> world
     internal Matrix4 Box => Matrix4.CreateScale(HalfSize) * Matrix4.CreateTranslation(Center) * World;
 
-    internal static int SetUniforms(ShaderProgram shader, List<MovingObject> objects)
+    internal static int SetUniforms(ShaderProgram shader, List<MovingObject> objects, bool withSize = true)
     {
         int count = Math.Min(objects.Count, MaxCount);
         shader.SetInt("uObjectCount", count);
         for (int i = 0; i < count; i++)
         {
             shader.SetMatrix4($"uObjectInverse[{i}]", objects[i].Box.Inverted());
-            shader.SetVector3($"uObjectSize[{i}]", objects[i].HalfSize);
+            if (withSize) shader.SetVector3($"uObjectSize[{i}]", objects[i].HalfSize);
         }
         return count;
     }
@@ -58,6 +58,31 @@ internal sealed class PaintingNoiseMaterial() : FullscreenMaterial("painting_noi
         shader.SetFloat("uMediumSize", MediumSize);
 
         MovingObject.SetUniforms(shader, Objects);
+    }
+}
+
+// Only for FineBrushstrokes: mixes the image with the last frame
+internal sealed class SteadyMaterial() : FullscreenMaterial("steady.frag.glsl")
+{
+    public Texture Image { get; set; } = null!;
+    public Texture History { get; set; } = null!;
+    public GBuffer GBuffer { get; set; } = null!;
+    public Matrix4 ViewProjection { get; set; }
+    public Matrix4 PreviousViewProjection { get; set; }
+    public float Amount { get; set; }
+    public List<MovingObject> Objects { get; set; } = null!;
+
+    protected override void ApplyUniforms(ShaderProgram shader)
+    {
+        shader.SetTexture("uImage", Image, 0);
+        shader.SetTexture("uHistory", History, 1);
+        shader.SetTexture("gPosition", GBuffer.PositionTexture, 2);
+        shader.SetTexture("gColor", GBuffer.ColorTexture, 3);
+        shader.SetMatrix4("uViewProjection", ViewProjection);
+        shader.SetMatrix4("uInverseViewProjection", ViewProjection.Inverted());
+        shader.SetMatrix4("uPreviousViewProjection", PreviousViewProjection);
+        shader.SetFloat("uAmount", Amount);
+        MovingObject.SetUniforms(shader, Objects, withSize: false);
     }
 }
 
@@ -168,11 +193,15 @@ internal sealed class BrushstrokeMaterial : Material
     public float MinDetail { get; set; }
     public float Layer { get; set; }
 
+    public bool Calm { get; set; }              // see the shader
+    public int PointsPerCell { get; set; } = 3; // in each direction; with too few, a stroke is missing now and then
+    public int Kinds { get; set; } = 3;         // see 'kind' in the shader; 2 = no strokes that are fixed to the screen
+
     // The cells are a little larger than the stroke is wide; several points of the grid have to hit each of them.
     private float CellSize => StrokeSize.Y * 2.2f;
-    private int GridWidth => (int)MathF.Ceiling(GBuffer.Width / CellSize * 3);
-    private int GridHeight => (int)MathF.Ceiling(GBuffer.Height / CellSize * 3);
-    public int Instances => GridWidth * GridHeight * 3;     // see 'kind' in the shader
+    private int GridWidth => (int)MathF.Ceiling(GBuffer.Width / CellSize * PointsPerCell);
+    private int GridHeight => (int)MathF.Ceiling(GBuffer.Height / CellSize * PointsPerCell);
+    public int Instances => GridWidth * GridHeight * Kinds;
 
     protected override void ApplyUniforms(ShaderProgram shader)
     {
@@ -191,6 +220,8 @@ internal sealed class BrushstrokeMaterial : Material
         shader.SetVector2("uStrokeSize", StrokeSize);
         shader.SetFloat("uMinDetail", MinDetail);
         shader.SetFloat("uLayer", Layer);
+        shader.SetInt("uCalm", Calm ? 1 : 0);
+        shader.SetInt("uKinds", Kinds);
         int count = MovingObject.SetUniforms(shader, Objects);
         for (int i = 0; i < count; i++) shader.SetMatrix4($"uObject[{i}]", Objects[i].Box);
     }
