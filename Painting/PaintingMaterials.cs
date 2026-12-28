@@ -156,7 +156,7 @@ internal sealed class OilLightMaterial() : FullscreenMaterial("oil_light.frag.gl
     public float Relief { get; set; }
     public float Canvas { get; set; }
     public bool Smooth { get; set; }
-    public PaintingEdge Edge { get; set; }
+    public float Vignette { get; set; }
 
     protected override void ApplyUniforms(ShaderProgram shader)
     {
@@ -166,7 +166,7 @@ internal sealed class OilLightMaterial() : FullscreenMaterial("oil_light.frag.gl
         shader.SetFloat("uRelief", Relief);
         shader.SetFloat("uCanvas", Canvas);
         shader.SetFloat("uSmooth", Smooth ? 0.5f : 0.0f);
-        shader.SetInt("uEdge", (int)Edge);
+        shader.SetFloat("uVignette", Vignette);
     }
 }
 

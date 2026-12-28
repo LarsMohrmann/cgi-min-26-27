@@ -17,14 +17,14 @@ using Painting;
 namespace Landscape;
 
 // What the command line says about the start; Look = camera position and target
-internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, bool VolumetricClouds, PaintingEdge Edge, int Benchmark);
+internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, bool VolumetricClouds, bool Vignette, int Benchmark);
 
 // Where the ride of the camera is
 internal enum Place { Lake, Group, Hut }
 
 // A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, C = ride around the lake or
 // steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
-// R = edge of the painting: none / vignette / canvas / dark.
+// R = vignette (darker corners) on/off.
 // G = lake / people around the fire / door of a hut, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
 {
@@ -83,6 +83,7 @@ internal sealed class LandscapeWindow : Application
     private bool _showText = true;
     private float _framesPerSecond;
 
+    private const float Vignette = 0.55f;
     private const int WarmUpFrames = 60;
     private int _measured;
     private readonly Stopwatch _stopwatch = new();
@@ -112,7 +113,7 @@ internal sealed class LandscapeWindow : Application
             ToneMappingOperator = ToneMappingOperator.Aces, BloomIntensity = 0.04f, Fxaa = true
         };
         _mirror = new DeferredRendering(_renderer, FramebufferSize.X / 2, FramebufferSize.Y / 2);
-        _painting = new PaintingEffect(_renderer) { Style = _start.Style, Edge = _start.Edge, SpeedStrokes = false, Camera = _camera };
+        _painting = new PaintingEffect(_renderer) { Style = _start.Style, Vignette = _start.Vignette ? Vignette : 0, SpeedStrokes = false, Camera = _camera };
         // the shadow of a mountain is long: the last cascade reaches far, but is coarse
         _shadows = new CascadedShadowMap([60, 300, 1400], 2048) { CasterDistance = 900 };
         for (int i = 0; i < Moods.Length; i++) _skies[i] = EnvironmentMap.FromHdrFile(Asset(Moods[i].Sky));
@@ -180,7 +181,7 @@ internal sealed class LandscapeWindow : Application
     {
         if (KeyboardState.IsKeyPressed(Keys.Escape)) Close();
         if (KeyboardState.IsKeyPressed(Keys.V)) _painting!.NextStyle();
-        if (KeyboardState.IsKeyPressed(Keys.R)) _painting!.NextEdge();
+        if (KeyboardState.IsKeyPressed(Keys.R)) _painting!.Vignette = _painting.Vignette > 0 ? 0 : Vignette;
         if (KeyboardState.IsKeyPressed(Keys.C)) _isRiding = !_isRiding;
         if (KeyboardState.IsKeyPressed(Keys.F)) _people!.Faces = !_people.Faces;
         if (KeyboardState.IsKeyPressed(Keys.G)) (_place, _isRiding) = ((Place)(((int)_place + 1) % 3), true);
@@ -285,7 +286,7 @@ internal sealed class LandscapeWindow : Application
     {
         _spriteBatch!.Begin(_canvas);
         string camera = _isRiding ? "C: steer yourself" : "right mouse button + WASD, Q/E: move   ·   C: ride around the lake";
-        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   R: edge {_painting.Edge}   ·   N: day / evening   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
+        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   R: vignette   ·   N: day / evening   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
             new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
         _spriteBatch.End();
     }

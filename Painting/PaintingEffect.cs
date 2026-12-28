@@ -9,10 +9,6 @@ namespace Painting;
 
 public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes, FineBrushstrokes }
 
-// What happens at the border of the screen, for oil and brush strokes: nothing; a little darker; the paint ends and one sees
-// the canvas; the same with dark canvas. Watercolor has its own border of paper.
-public enum PaintingEdge { None, Vignette, Canvas, Dark }
-
 // Makes the finished image look painted:
 //   deferred.ImageEffect = new PaintingEffect(renderer) { Style = PaintingStyle.Oil, Camera = camera };
 // All styles begin with the same passes:
@@ -67,9 +63,8 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // The image consists of single strokes, coarse or fine: things smaller than a stroke cannot be recognized.
     public bool HasBrushstrokes => Style is PaintingStyle.Brushstrokes or PaintingStyle.FineBrushstrokes;
 
-    public PaintingEdge Edge { get; set; }
-
-    public void NextEdge() => Edge = (PaintingEdge)(((int)Edge + 1) % 4);
+    // How much darker the corners of the image are, for oil and brush strokes: 0 = not at all, 0.55 = clearly, but calm
+    public float Vignette { get; set; }
 
     // Where the ground moves too fast for the eye, brush strokes point in the direction of the movement. This is made for a
     // car; for somebody who walks it looks like speed, so turn it off there: all strokes stay on the ground.
@@ -226,7 +221,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _oilLightMaterial.Scale = scale;
         _oilLightMaterial.Relief = OilRelief;
         _oilLightMaterial.Canvas = OilCanvas;
-        _oilLightMaterial.Edge = Edge;
+        _oilLightMaterial.Vignette = Vignette;
         DrawOntoScreen(_oilLightMaterial);
     }
 

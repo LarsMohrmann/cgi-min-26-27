@@ -10,7 +10,7 @@ dotnet run --project Landscape -- --style watercolor --evening
 | Key | |
 |---|---|
 | V | normal / oil / watercolor / brushstrokes / finebrushstrokes |
-| R | edge of the painting, for oil and brush strokes: none / vignette / canvas / dark (option `--edge`) |
+| R | vignette (darker corners) for oil and brush strokes on/off (option `--no-vignette`) |
 | N | day / evening |
 | G | lake / people around the campfire (option `--group`) / door of a hut (option `--hut`) |
 | F | people with or without faces (option `--no-faces`) |

@@ -57,11 +57,10 @@ triangles with a beginning and an end, one color and its own hairs. It can reach
 Things smaller than a stroke, especially moving ones like blades of grass, only flicker. Better leave them out of the
 scene (`HasBrushstrokes` tells when), as `Landscape` does with its grass.
 
-### Edge of the painting
+### Vignette
 
-`PaintingEffect.Edge`, for oil and brush strokes ([comparison](Pictures/edges.jpg)): `None`, `Vignette` (darker towards the
-corners), `Canvas` (the strokes end before the border and one sees the canvas) or `Dark` (the same on dark canvas). The edge is
-fixed to the screen, so it stays calm.
+`PaintingEffect.Vignette` makes the corners darker, for oil and brush strokes: 0 = not at all (normal case), 0.55 in
+`Landscape`. So the border of the screen cuts the painting less hard.
 
 ## In motion
 
