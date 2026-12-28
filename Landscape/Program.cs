@@ -27,7 +27,7 @@ internal static class Program
             var rest = new List<string>(args);
             float[]? look = TakeValue(rest, "--look")?.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
             if (look is not null && look.Length != 6) throw new ArgumentException("--look needs six numbers: x,y,z,x,y,z");
-            start = new StartOptions(PaintingEffect.ParseStyle(TakeValue(rest, "--style")), rest.Remove("--evening"), look, rest.Remove("--no-faces"), rest.Remove("--hut") ? Place.Hut : rest.Remove("--group") ? Place.Group : Place.Lake, rest.Remove("--walk"),
+            start = new StartOptions(PaintingEffect.ParseStyle(TakeValue(rest, "--style")), rest.Remove("--evening") ? TimeOfDay.Evening : Enum.Parse<TimeOfDay>(TakeValue(rest, "--time-of-day") ?? "day", ignoreCase: true), look, rest.Remove("--no-faces"), rest.Remove("--hut") ? Place.Hut : rest.Remove("--group") ? Place.Group : Place.Lake, rest.Remove("--walk"),
                 rest.Remove("--volumetric-clouds"), !rest.Remove("--no-vignette"),
                 int.Parse(TakeValue(rest, "--benchmark") ?? "0", CultureInfo.InvariantCulture));
             options = AgentOptions.Parse(rest.ToArray(), Views);
@@ -35,7 +35,7 @@ internal static class Program
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --evening            evening instead of day\n  --group              begins at the people around the fire\n  --hut                begins at the door of a hut\n  --walk               begins with walking, also together with --group or --hut\n  --no-vignette        the corners of a painting are not darker\n  --volumetric-clouds  clouds with real thickness, slower\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --time-of-day NAME   day, afternoon, evening, night or storm\n  --evening            the same as --time-of-day evening\n  --group              begins at the people around the fire\n  --hut                begins at the door of a hut\n  --walk               begins with walking, also together with --group or --hut\n  --no-vignette        the corners of a painting are not darker\n  --volumetric-clouds  clouds with real thickness, slower\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }

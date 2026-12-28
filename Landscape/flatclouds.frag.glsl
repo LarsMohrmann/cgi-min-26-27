@@ -11,6 +11,9 @@ uniform vec3 uSunDirection;
 uniform vec3 uLitColor;                     // linear HDR
 uniform vec3 uShadowColor;
 uniform float uTime;
+uniform float uCover;                       // 0 = some clouds, 0.35 = no gap between them
+uniform vec4 uHorizon;                      // color of the sky at the horizon, a = how much of it
+uniform vec4 uFlash;                        // lightning behind the clouds: direction and strength
 
 in vec2 uv;
 out vec4 outColor;
@@ -45,7 +48,7 @@ float cloud(vec2 p)
         p = Turn * p * 2.4 + 1.7;
         size *= 0.45;
     }
-    return max(sum - 0.50, 0.0) * 3.2;
+    return max(sum - 0.50 + uCover, 0.0) * 3.2;
 }
 
 void main()
@@ -65,15 +68,30 @@ void main()
 
     vec4 far = vec4(uv * 2.0 - 1.0, 1.0, 1.0) * uInverseViewProjection;
     vec3 direction = normalize(far.xyz / far.w - uCameraPosition);
-    if (direction.y < 0.03) discard;
+
+    // the sky at the horizon
+    float horizon = uHorizon.a * (1.0 - smoothstep(0.0, 0.40, direction.y));
+    vec3 horizonColor = uHorizon.rgb;
+
     vec2 place = uCameraPosition.xz + direction.xz / direction.y * (Height - uCameraPosition.y);
-    float thickness = cloud(place);
-    if (thickness <= 0.0) discard;
+    float thickness = direction.y < 0.03 ? 0.0 : cloud(place);
 
     // Thick places are gray below. Where the cloud becomes thinner towards the sun, its side is lit.
     float slope = thickness - cloud(place + normalize(toSun) * 130.0);
     float sun = clamp(1.0 - 0.75 * thickness + 0.9 * slope, 0.0, 1.0);
     // distant clouds fade into the sky
     float haze = smoothstep(0.05, 0.16, direction.y);
-    outColor = vec4(mix(uShadowColor, uLitColor, sun), smoothstep(0.0, 0.22, thickness) * haze);
+    float covered = smoothstep(0.0, 0.22, thickness) * haze;
+    vec3 color = mix(uShadowColor, uLitColor, sun);
+
+    // Lightning shines through the clouds, most of all where it strikes. Thick places stay darker.
+    float near = pow(max(dot(direction, uFlash.xyz), 0.0), 10.0);
+    vec3 flash = vec3(0.16, 0.20, 0.36) * uFlash.w * (0.25 + 1.0 * near);
+    color += flash * (1.3 - 0.8 * min(thickness, 1.0));
+    horizonColor += flash * 0.6;
+
+    // the clouds are in front of the horizon
+    float alpha = 1.0 - (1.0 - covered) * (1.0 - horizon);
+    if (alpha <= 0.0) discard;
+    outColor = vec4((color * covered + horizonColor * horizon * (1.0 - covered)) / alpha, alpha);
 }

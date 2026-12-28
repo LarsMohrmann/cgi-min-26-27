@@ -17,7 +17,10 @@ using Painting;
 namespace Landscape;
 
 // What the command line says about the start; Look = camera position and target
-internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, Place Place, bool Walk, bool VolumetricClouds, bool Vignette, int Benchmark);
+internal sealed record StartOptions(PaintingStyle Style, TimeOfDay Time, float[]? Look, bool NoFaces, Place Place, bool Walk, bool VolumetricClouds, bool Vignette, int Benchmark);
+
+// Afternoon: a bright day, but the light is already warm. Storm: at night, with lightning
+internal enum TimeOfDay { Day, Afternoon, Evening, Night, Storm }
 
 // Where the ride of the camera is
 internal enum Place { Lake, Group, Hut }
@@ -25,21 +28,35 @@ internal enum Place { Lake, Group, Hut }
 // Who moves the camera: nobody, somebody who walks on the ground, or somebody who flies and passes through everything
 internal enum Steering { Ride, Walk, Fly }
 
-// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, Tab = text, Escape = quit.
+// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / afternoon / evening / night / storm, Tab = text, Escape = quit.
 // C = ride / walk (mouse = look around, WASD = move, Shift = faster) / fly (also right mouse button, Q/E = down/up).
 // R = vignette (darker corners) on/off.
 // G = lake / people around the fire / door of a hut, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
 {
     private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure,
-        Vector3 CloudLit, Vector3 CloudShadow);
+        Vector3 CloudLit, Vector3 CloudShadow)
+    {
+        public Vector4 Horizon { get; init; }           // color of the sky at the horizon, w = how much of it
+        public float CloudCover { get; init; }
+        public float Wind { get; init; } = 1;
+        public float SkyLight { get; init; } = 1;       // brightness of the sky and its light
+        public bool HasLightning { get; init; }
+    }
 
+    // in the order of TimeOfDay
     private static readonly Mood[] Moods =
     [
         new("sky_day.hdr", new(0.80f, 0.45f, 0.30f), new(3.8f, 3.3f, 2.6f), new(0.50f, 0.68f, 0.88f), 0.00017f, 0.8f,
             new(1.55f, 1.48f, 1.36f), new(0.36f, 0.48f, 0.68f)),
+        new("sky_day.hdr", new(0.80f, 0.30f, 0.34f), new(4.4f, 2.7f, 1.35f), new(0.84f, 0.65f, 0.55f), 0.00014f, 0.8f,
+            new(1.75f, 1.15f, 0.72f), new(0.50f, 0.42f, 0.52f)) { Horizon = new(1.25f, 0.80f, 0.45f, 0.75f) },
         new("sky_dusk.hdr", new(0.75f, 0.30f, 0.5f), new(2.2f, 1.1f, 0.6f), new(0.34f, 0.20f, 0.24f), 0.00022f, 1.05f,
-            new(0.85f, 0.30f, 0.17f), new(0.10f, 0.045f, 0.12f))
+            new(0.85f, 0.30f, 0.17f), new(0.10f, 0.045f, 0.12f)),
+        new("sky_night.hdr", new(0.45f, 0.50f, 0.55f), new(0.30f, 0.38f, 0.60f), new(0.012f, 0.020f, 0.045f), 0.00025f, 1.5f,
+            new(0.075f, 0.095f, 0.15f), new(0.014f, 0.020f, 0.040f)) { SkyLight = 2 },
+        new("sky_night.hdr", new(0.45f, 0.50f, 0.55f), new(0.14f, 0.17f, 0.25f), new(0.018f, 0.023f, 0.034f), 0.0005f, 1.6f,
+            new(0.055f, 0.065f, 0.085f), new(0.014f, 0.018f, 0.026f)) { Horizon = new(0.035f, 0.042f, 0.058f, 1), CloudCover = 0.35f, Wind = 3, SkyLight = 2, HasLightning = true }
     ];
 
     private readonly AgentOptions _options;
@@ -68,6 +85,8 @@ internal sealed class LandscapeWindow : Application
     private SceneNode? _lake;
     private readonly WaterMaterial _waterMaterial = new();
     private readonly CloudMaterial _clouds;
+    private readonly LightningMaterial _lightningMaterial = new();
+    private Lightning _lightning;
 
     // the mirror image in the lake, in half the size
     private DeferredRendering? _mirror;
@@ -100,7 +119,7 @@ internal sealed class LandscapeWindow : Application
         _options = options;
         _start = start;
         _isHidden = options.HasCapture || start.Benchmark > 0;
-        _mood = start.Evening ? 1 : 0;
+        _mood = (int)start.Time;
         _place = start.Place;
         _clouds = new CloudMaterial(start.VolumetricClouds);
         _showText = options.ShowUi;
@@ -146,12 +165,25 @@ internal sealed class LandscapeWindow : Application
 
     private void ApplyMood()
     {
-        _renderer!.DirectionalLight = new DirectionalLight
-        {
-            Direction = Moods[_mood].SunDirection, AmbientColor = Vector3.Zero, DiffuseColor = Moods[_mood].SunColor
-        };
         _deferred!.Exposure = Moods[_mood].Exposure;
         (_clouds.SunDirection, _clouds.LitColor, _clouds.ShadowColor) = (Moods[_mood].SunDirection, Moods[_mood].CloudLit, Moods[_mood].CloudShadow);
+        (_clouds.Cover, _clouds.Horizon) = (Moods[_mood].CloudCover, Moods[_mood].Horizon);
+        ApplyLight();
+    }
+
+    // Sun or moon. For a moment lightning is the brightest light: then shadows fall away from it.
+    private void ApplyLight()
+    {
+        Mood mood = Moods[_mood];
+        _lightning = mood.HasLightning ? Lightning.At(_time) : default;
+        _clouds.Lightning = _lightningMaterial.Lightning = _lightning;
+        bool isFlash = _lightning.Strength > 0.08f;
+        _renderer!.DirectionalLight = new DirectionalLight
+        {
+            Direction = isFlash ? _lightning.Direction : mood.SunDirection, AmbientColor = Vector3.Zero,
+            DiffuseColor = isFlash ? new Vector3(0.75f, 0.85f, 1.15f) * _lightning.Strength : mood.SunColor
+        };
+        _skies[_mood].Intensity = mood.SkyLight + 9 * _lightning.Strength;
     }
 
     protected override void FramebufferResized(int width, int height)
@@ -165,7 +197,9 @@ internal sealed class LandscapeWindow : Application
     protected override void Update(float deltaTime)
     {
         _time += deltaTime;
-        _waterMaterial.Time = _clouds.Time = _grassMaterial.Time = _time;
+        _waterMaterial.Time = _grassMaterial.Time = _time;
+        _clouds.Time = _time * Moods[_mood].Wind;
+        ApplyLight();
         if (!_isHidden) Keyboard();
         MoveCamera();
         _people!.Update(_time);
@@ -317,7 +351,8 @@ internal sealed class LandscapeWindow : Application
         _clouds.PositionTexture = deferred.GBuffer.PositionTexture;
         _clouds.InverseViewProjection = (camera.ViewMatrix * camera.GetProjectionMatrix(_renderer!.AspectRatio)).Inverted();
         _clouds.ShadowsOnGround = true;
-        deferred.DrawFullscreen(_clouds, camera);       // darkens the light of sun and sky, but not the fire
+        // below closed clouds there are no single shadows
+        if (Moods[_mood].CloudCover == 0) deferred.DrawFullscreen(_clouds, camera);       // darkens the light of sun and sky, but not the fire
 
         deferred.DrawPointLight(_people!.FireLight, camera);
         _huts!.DrawLights(deferred, camera);
@@ -325,6 +360,12 @@ internal sealed class LandscapeWindow : Application
 
         _clouds.ShadowsOnGround = false;
         deferred.DrawFullscreen(_clouds, camera);
+        if (_lightning.Strength > 0)
+        {
+            _lightningMaterial.ColorTexture = deferred.GBuffer.ColorTexture;
+            _lightningMaterial.InverseViewProjection = _clouds.InverseViewProjection;
+            deferred.DrawFullscreen(_lightningMaterial, camera, additive: true);
+        }
     }
 
     private void DrawText()
@@ -336,7 +377,7 @@ internal sealed class LandscapeWindow : Application
             Steering.Walk => "mouse, WASD, Shift: walk   ·   C: fly",
             _ => "right mouse button, WASD, Q/E: fly   ·   C: ride"
         };
-        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   R: vignette   ·   N: day / evening   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
+        _spriteBatch.DrawText(_font!, $"{_framesPerSecond:0} fps   ·   {_plants!.Count} plants   ·   V: {_painting!.Style}   ·   R: vignette   ·   N: {(TimeOfDay)_mood}   ·   G: lake / people / hut   ·   F: faces   ·   {camera}   ·   Tab: hide text",
             new Vector2(24, _canvas.Height - 50), 26, Vector4.One, new TextStyle { OutlineWidth = 0.15f });
         _spriteBatch.End();
     }

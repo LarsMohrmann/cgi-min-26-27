@@ -111,8 +111,19 @@ internal sealed class CloudMaterial(bool volumetric) : Material
     public Vector3 LitColor { get; set; }                       // linear HDR
     public Vector3 ShadowColor { get; set; }
 
+    // only for the flat clouds
+    public float Cover { get; set; }                            // 0 = some clouds, 0.35 = no gap between them
+    public Vector4 Horizon { get; set; }                        // color of the sky at the horizon, w = how much of it
+    public Lightning Lightning { get; set; }
+
     protected override void ApplyUniforms(ShaderProgram shader)
     {
+        if (!volumetric)
+        {
+            shader.SetFloat("uCover", Cover);
+            shader.SetVector4("uHorizon", Horizon);
+            shader.SetVector4("uFlash", new Vector4(Lightning.Direction, Lightning.Strength));
+        }
         shader.SetTexture("gColor", ColorTexture, 0);
         shader.SetMatrix4("uInverseViewProjection", InverseViewProjection);
         shader.SetTexture("gPosition", PositionTexture, 1);
@@ -121,6 +132,26 @@ internal sealed class CloudMaterial(bool volumetric) : Material
         shader.SetVector3("uSunDirection", SunDirection.Normalized());
         shader.SetVector3("uLitColor", LitColor);
         shader.SetVector3("uShadowColor", ShadowColor);
+    }
+}
+
+// A flash of lightning in the sky, for DeferredRendering.DrawFullscreen (additive)
+internal sealed class LightningMaterial : Material
+{
+    protected override ShaderSource ShaderSource { get; } =
+        ShaderSource.FromEmbeddedResources(typeof(LightningMaterial), "clouds.vert.glsl", "lightning.frag.glsl");
+
+    public Texture ColorTexture { get; set; } = null!;          // of the G-buffer: where is the sky?
+    public Matrix4 InverseViewProjection { get; set; }
+    public Lightning Lightning { get; set; }
+
+    protected override void ApplyUniforms(ShaderProgram shader)
+    {
+        shader.SetTexture("gColor", ColorTexture, 0);
+        shader.SetMatrix4("uInverseViewProjection", InverseViewProjection);
+        shader.SetFloat("uAngle", Lightning.Angle);
+        shader.SetFloat("uStrength", Lightning.Strength);
+        shader.SetFloat("uSeed", Lightning.Seed % 100);
     }
 }
 

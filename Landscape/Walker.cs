@@ -6,8 +6,8 @@ namespace Landscape;
 // her. No keyboard and no OpenGL here, so it can be tested.
 internal sealed class Walker(Obstacles obstacles)
 {
-    public const float BodyRadius = 0.25f, EyeHeight = 1.65f;
-    private const float Speed = 1.8f, FastSpeed = 4.5f;     // meters per second
+    public const float BodyRadius = 0.25f, EyeHeight = 1.5f;
+    private const float Speed = 2.6f, FastSpeed = 6;     // meters per second
     private const float MaxDepth = 0.3f;                    // of the water
     private const float SteepNormal = 0.8f;                 // y of the normal: about 37 degrees
     private const float LongestStep = 0.1f;                 // shorter than the body, so nobody jumps through a wall

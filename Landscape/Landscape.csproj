@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\Racing\Assets\sky_day.hdr;..\Racing\Assets\sky_dusk.hdr" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Racing\Assets\sky_day.hdr;..\Racing\Assets\sky_dusk.hdr;..\Racing\Assets\sky_night.hdr" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Example\Assets\fonts\**" LinkBase="Assets\fonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

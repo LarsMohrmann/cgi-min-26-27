@@ -12,7 +12,7 @@ dotnet run --project Landscape -- --style watercolor --evening
 |---|---|
 | V | normal / oil / watercolor / brushstrokes / finebrushstrokes |
 | R | vignette (darker corners) for oil and brush strokes on/off (option `--no-vignette`) |
-| N | day / evening |
+| N | day / afternoon / evening / night / storm (option `--time-of-day NAME`) |
 | G | lake / people around the campfire (option `--group`) / door of a hut (option `--hut`) |
 | F | people with or without faces (option `--no-faces`) |
 | C | ride along the shore / walk (option `--walk`): mouse, WASD, Shift = faster / fly: right mouse button + mouse, WASD, Q/E, Shift = faster |
@@ -22,7 +22,7 @@ dotnet run --project Landscape -- --style watercolor --evening
 Normal, oil, watercolor and brush strokes: [day](Pictures/day.jpg), [evening](Pictures/evening.jpg),
 [meadow](Pictures/meadow.jpg), [people around the fire](Pictures/people.jpg).
 [Huts](Pictures/huts.jpg) from outside and inside, normal and with fine brush strokes.
-[Walking](Pictures/walk.jpg) at the height of the eyes.
+[Walking](Pictures/walk.jpg) at the height of the eyes. [Afternoon, night and storm](Pictures/moods.jpg).
 Brush strokes and fine brush strokes: [comparison](Pictures/fine_brushstrokes.jpg).
 
 ## How it works
@@ -61,6 +61,11 @@ Brush strokes and fine brush strokes: [comparison](Pictures/fine_brushstrokes.jp
   air in 48 steps ("ray marching") and asks 3D noise how dense the cloud is. Two more samples towards the sun make the
   shaded side. The pass is drawn with `DeferredRendering.DrawFullscreen`, also into the mirror image.
 - **Shadows of the clouds**: the same shader, the other way round: how much cloud is between this place and the sun?
+- **Time of day** (`LandscapeWindow.Moods`): only numbers change: sky, color and direction of the sun or moon, haze, clouds.
+- **Storm** (`Lightning.cs`, `lightning.frag.glsl`): the clouds close, and every 9 seconds lightning strikes at a random moment.
+  The line is noise that moves it sideways. For a moment lightning replaces the moon as directional light, so all shadows
+  fall away from it. There is no rain: drops are smaller than a brush stroke, like the grass. There are never more than
+  two flashes shortly after each other, because fast flickering is dangerous for some people.
 - **Haze**: `DeferredRendering.DrawFog` in the color of the sky makes distant mountains paler.
 
 ## How much detail does a person need?
@@ -78,6 +83,6 @@ These values are with volumetric clouds. With flat clouds and huts: normal 11.2 
 
 ## Still missing
 
-The people have no animation. The grass casts no shadows and is missing in the mirror
+There is no sound. The volumetric clouds do not close in a storm. The people have no animation. The grass casts no shadows and is missing in the mirror
 image. Tiles and trees are equally fine, near and far (no level of detail). While walking, trees and walls stop one, but one
 cannot jump, and doors do not move.

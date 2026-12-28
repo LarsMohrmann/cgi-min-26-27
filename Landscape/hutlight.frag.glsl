@@ -61,6 +61,8 @@ void main()
     float bounce = isInside ? 0.16 : 0.0;
 
     float visible = through(p, uRoom.xz) * through(p, uRoom.xz + uWallThickness);
+    // outside also the bright walls of the room shine through the openings, not only the fire
+    if (!isInside) visible *= 3.0;
     float falloff = clamp(1.0 - pow(distance / Radius, 4.0), 0.0, 1.0);
     float attenuation = falloff * falloff / (distance * distance + 1.0);
     vec3 albedo = pow(color.rgb, vec3(2.2));
