@@ -77,7 +77,8 @@ mapping, Blinn-Phong lighting, normal mapping, cube mapping and transparency.
   faces without UVs or normals) and also returns `MeshData`; `.mtl` files are ignored.
 - `Engine/OpenGL/` contains `Mesh` (vertex and index buffer on the GPU),
   `Texture` (image as RGBA texture, loaded with StbImageSharp, an HDR image with
-  `Texture.FromHdrFile`, or a single color with `Texture.FromColor`), `CubeTexture`
+  `Texture.FromHdrFile`, or a single color with `Texture.FromColor`; `Texture.MaxAnisotropy` keeps floors
+  sharp at a flat angle, 1 = off for slow graphics cards), `CubeTexture`
   (cube map from six images), `ShaderSource`
   (where a shader comes from), `ShaderProgram` (GLSL compilation and uniforms) and
   `OpenGlRenderer` (OpenGL state, shader management and draw call).
