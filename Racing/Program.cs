@@ -12,7 +12,7 @@ namespace Racing;
 //   Racing --evening, Racing --night               start in the evening or at night
 //   Racing --screenshot out.png --time 20          image after the test driver has driven for 20 seconds
 //   Racing --look 0,50,0,10,0,10 --screenshot ...  image from another position
-//   Racing --style oil          looks painted, also watercolor, brushstrokes
+//   Racing --style oil          looks painted, also watercolor, brushstrokes, finebrushstrokes
 //   Racing --screenshot out.png --frames 8         several consecutive frames: out-0.png, out-1.png, ...
 //   Racing --benchmark 500                         measures the time of this many frames, without a visible window
 //   Racing --menu --screenshot ...                  image of the menu
@@ -54,7 +54,7 @@ internal static class Program
         catch (ArgumentException exception)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day, also --night\n  --style NAME         oil, watercolor or brushstrokes\n  --frames COUNT       consecutive screenshots\n  --benchmark FRAMES   measures the time per frame\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
+            Console.Error.WriteLine("  --track NAME         coast, city or canyon: starts without the menu\n  --difficulty NAME    easy, medium or hard\n  --evening            evening instead of day, also --night\n  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --frames COUNT       consecutive screenshots\n  --benchmark FRAMES   measures the time per frame\n  --report LAPS        test drive without graphics\n  --report-race        a whole race without graphics");
             Console.Error.WriteLine(AgentOptions.Usage(["final"]));
             return 2;
         }

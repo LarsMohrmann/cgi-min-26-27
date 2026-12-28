@@ -7,11 +7,11 @@ using OpenTK.Mathematics;
 
 namespace Painting;
 
-public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes }
+public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes, FineBrushstrokes }
 
 // Makes the finished image look painted:
 //   deferred.ImageEffect = new PaintingEffect(renderer) { Style = PaintingStyle.Oil, Camera = camera };
-// Both styles begin with the same passes:
+// All styles begin with the same passes:
 //  1. noise that sticks to the surfaces in the world (painting_noise)
 //  2. direction of the brush (structure_tensor, half size), blurred so that neighboring strokes agree
 //  3. areas of one color with sharp edges (kuwahara)
@@ -20,6 +20,7 @@ public enum PaintingStyle { None, Oil, Watercolor, Brushstrokes }
 //             6. pigment on paper (watercolor)
 // Brushstrokes: 4. a thin first layer (underpainting)   5. thousands of single strokes (brushstroke), first with a
 //             broad brush, then with finer ones where there are details   6. light on the paint (oil_light)
+// FineBrushstrokes: the same with smaller brushes
 public sealed class PaintingEffect : IImageEffect, IDisposable
 {
     private readonly OpenGlRenderer _renderer;
@@ -52,8 +53,11 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // With None the image stays as it is; then better set DeferredRendering.ImageEffect to null, that costs nothing.
     public PaintingStyle Style { get; set; }
 
-    // None -> Oil -> Watercolor -> Brushstrokes -> None, for a key or a button
-    public void NextStyle() => Style = (PaintingStyle)(((int)Style + 1) % 4);
+    // None -> Oil -> Watercolor -> Brushstrokes -> FineBrushstrokes -> None, for a key or a button
+    public void NextStyle() => Style = (PaintingStyle)(((int)Style + 1) % 5);
+
+    // The image consists of single strokes, coarse or fine: things smaller than a stroke cannot be recognized.
+    public bool HasBrushstrokes => Style is PaintingStyle.Brushstrokes or PaintingStyle.FineBrushstrokes;
 
     // The camera the image is drawn with
     public Camera Camera { get; set; } = new(Vector3.Zero, -Vector3.UnitZ);
@@ -74,6 +78,9 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     // The brushes, from the first layer to the last: half length and half width; how much detail the image needs there
     public (float Length, float Width, float MinDetail)[] Brushes { get; set; } =
         [(80, 19, 0), (42, 9, 0.045f), (20, 4, 0.1f)];
+    public (float Length, float Width, float MinDetail)[] FineBrushes { get; set; } =
+        [(56, 13, 0), (30, 6.3f, 0.045f), (14, 2.8f, 0.1f)];
+    public float FineBrushRadius { get; set; } = 4.5f;  // like OilRadius
 
     // The value of a command line option; null = no style
     public static PaintingStyle ParseStyle(string? name) =>
@@ -110,11 +117,16 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         // 3. areas of one color
         _kuwaharaMaterial.Image = image;
         _kuwaharaMaterial.Tensor = _tensor!.ColorTexture;
-        _kuwaharaMaterial.Radius = (Style == PaintingStyle.Oil ? OilRadius : WatercolorRadius) * scale;
+        _kuwaharaMaterial.Radius = scale * Style switch
+        {
+            PaintingStyle.Oil => OilRadius,
+            PaintingStyle.FineBrushstrokes => FineBrushRadius,
+            _ => WatercolorRadius
+        };
         DrawInto(_simple!, _kuwaharaMaterial);
 
         if (Style == PaintingStyle.Watercolor) DrawWatercolor(gBuffer, pixelSize, scale);
-        else if (Style == PaintingStyle.Brushstrokes) DrawBrushstrokes(gBuffer, viewProjection, pixelSize, scale);
+        else if (HasBrushstrokes) DrawBrushstrokes(gBuffer, viewProjection, pixelSize, scale);
         else DrawOil(scale);
     }
 
@@ -144,11 +156,12 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         // The depth buffer sorts the strokes by the order of painting, not by the distance.
         GL.Enable(EnableCap.DepthTest);
         GL.Clear(ClearBufferMask.DepthBufferBit);
-        for (int i = 0; i < Brushes.Length; i++)
+        var brushes = Style == PaintingStyle.FineBrushstrokes ? FineBrushes : Brushes;
+        for (int i = 0; i < brushes.Length; i++)
         {
-            _brushstrokeMaterial.StrokeSize = new Vector2(Brushes[i].Length, Brushes[i].Width) * scale;
-            _brushstrokeMaterial.MinDetail = Brushes[i].MinDetail;
-            _brushstrokeMaterial.Layer = (float)i / Brushes.Length;
+            _brushstrokeMaterial.StrokeSize = new Vector2(brushes[i].Length, brushes[i].Width) * scale;
+            _brushstrokeMaterial.MinDetail = brushes[i].MinDetail;
+            _brushstrokeMaterial.Layer = (float)i / brushes.Length;
             _renderer.Draw(_strip, _brushstrokeMaterial, Matrix4.Identity, Camera, _brushstrokeMaterial.Instances);
         }
         GL.Disable(EnableCap.DepthTest);
@@ -158,7 +171,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     private void DrawOilLight(float scale)
     {
         _oilLightMaterial.Strokes = _painted!.ColorTexture;
-        _oilLightMaterial.Smooth = Style == PaintingStyle.Brushstrokes;     // the strokes have hard edges
+        _oilLightMaterial.Smooth = HasBrushstrokes;     // the strokes have hard edges
         _oilLightMaterial.Scale = scale;
         _oilLightMaterial.Relief = OilRelief;
         _oilLightMaterial.Canvas = OilCanvas;

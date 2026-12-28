@@ -13,7 +13,7 @@ dotnet run --project Racing -- --track city --difficulty hard --evening     (sta
 | arrow keys or WASD | drive |
 | C | camera (near, far, hood) |
 | N | day / evening / night |
-| V | normal / oil / watercolor / brushstrokes (project `Painting`) |
+| V | normal / oil / watercolor / brushstrokes / finebrushstrokes (project `Painting`) |
 | B | the test driver takes over |
 | R | new race |
 | P, Escape | pause, back to the menu |

@@ -8,7 +8,7 @@ using Painting;
 namespace Landscape;
 
 //   Landscape                                      window, begins with a ride around the lake
-//   Landscape --style watercolor --evening         looks painted (also oil, brushstrokes), in the evening
+//   Landscape --style watercolor --evening         looks painted (also oil, brushstrokes, finebrushstrokes), in the evening
 //   Landscape --screenshot out.png                 one image, without a visible window
 //   Landscape --look x,y,z,x,y,z                   camera position and target
 //   Landscape --benchmark 300                      measures the time per frame
@@ -33,7 +33,7 @@ internal static class Program
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --style NAME         oil, watercolor or brushstrokes\n  --evening            evening instead of day\n  --group              begins at the people around the fire\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --evening            evening instead of day\n  --group              begins at the people around the fire\n  --no-faces           people without faces\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --benchmark FRAMES   measures the time per frame");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }

@@ -13,7 +13,7 @@ Changes that can break your own code are marked with **Breaking**.
 - New: project `Engine.Gltf` (optional) loads `.glb` and `.gltf` models with their materials, also in
   scene files. New package in this project: SharpGLTF.Core. New asset `lantern.glb`.
 - New: project `Painting` (optional, experiment): `PaintingEffect` makes the finished image look like an oil
-  painting or a watercolor. In `Example`, `Racing` and `SceneViewer`: key V or `--style oil|watercolor|brushstrokes`; `Racing` can also
+  painting or a watercolor. In `Example`, `Racing` and `SceneViewer`: key V or `--style oil|watercolor|brushstrokes|finebrushstrokes`; `Racing` can also
   save consecutive frames (`--frames`) and measure the time per frame (`--benchmark`).
 - New: `OpenGlRenderer.Draw(..., instances)` draws a mesh many times with one call (`gl_InstanceID` in the shader).
 - New: `DeferredRendering.ImageEffect` (`IImageEffect`): an own effect on the finished image, drawn by

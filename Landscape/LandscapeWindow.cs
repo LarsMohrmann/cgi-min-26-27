@@ -19,7 +19,7 @@ namespace Landscape;
 // What the command line says about the start; Look = camera position and target
 internal sealed record StartOptions(PaintingStyle Style, bool Evening, float[]? Look, bool NoFaces, bool AtGroup, int Benchmark);
 
-// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes, N = day / evening, C = ride around the lake or
+// A mountain lake. Keys: V = normal / oil / watercolor / brushstrokes / finebrushstrokes, N = day / evening, C = ride around the lake or
 // steer yourself (right mouse button + mouse = look around, WASD = move, Q/E = down/up, Shift = faster), Tab = text, Escape = quit.
 // G = to the people around the fire and back, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
@@ -234,9 +234,11 @@ internal sealed class LandscapeWindow : Application
         _waterMaterial.MirrorImage = _mirror!.LightBuffer.HdrTexture;
         _waterMaterial.MirrorViewProjection = _mirrorCamera.ViewMatrix * _mirrorCamera.GetProjectionMatrix(_renderer!.AspectRatio);
 
-        DrawScene(deferred, _camera, _renderList.Opaque);
+        // Blades of grass are smaller than a brush stroke: they would only flicker.
+        bool withGrass = !_painting!.HasBrushstrokes;
+        DrawScene(deferred, _camera, _renderList.Opaque.Where(node => withGrass || node.Material != _grassMaterial));
         deferred.ToneMapToScreen();
-        deferred.ImageEffect = _painting!.Style == PaintingStyle.None ? null : _painting;
+        deferred.ImageEffect = _painting.Style == PaintingStyle.None ? null : _painting;
         deferred.EndFrame();
 
         if (_showText) DrawText();
