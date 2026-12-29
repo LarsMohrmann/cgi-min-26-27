@@ -85,6 +85,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
     public float WatercolorRadius { get; set; } = 6;
     public float WatercolorWobbleSize { get; set; } = 22;
     public float WatercolorLevels { get; set; } = 7;    // number of brightness steps
+    public float WatercolorPaperAge { get; set; }               // 0 = white paper, 1 = very old and yellow
 
     // The brushes, from the first layer to the last: half length and half width; how much detail the image needs there
     public (float Length, float Width, float MinDetail)[] Brushes { get; set; } =
@@ -135,6 +136,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _tensorMaterial.Image = image;
         _tensorMaterial.Noise = _noise!.ColorTexture;
         _tensorMaterial.GBuffer = gBuffer;
+        _tensorMaterial.SeesInDarkness = HasBrushstrokes;
         DrawInto(_tensor!, _tensorMaterial);
         Blur(_tensor!, _tensorBlurred!, 2.5f * scale);
 
@@ -245,6 +247,7 @@ public sealed class PaintingEffect : IImageEffect, IDisposable
         _watercolorMaterial.WideEdges = _wideEdges!.ColorTexture;
         _watercolorMaterial.Noise = _noise.ColorTexture;
         _watercolorMaterial.Scale = scale;
+        _watercolorMaterial.PaperAge = WatercolorPaperAge;
         DrawOntoScreen(_watercolorMaterial);
     }
 

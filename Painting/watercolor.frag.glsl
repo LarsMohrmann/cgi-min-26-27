@@ -9,11 +9,15 @@ uniform sampler2D uNoise;
 uniform vec2 uTexelSize;
 uniform float uScale;           // relative to an image with 1080 rows
 uniform float uAspectRatio;
+uniform float uPaperAge;        // 0 = white, 1 = very old and yellow
 
 in vec2 uv;
 out vec4 outColor;
 
-const vec3 Paper = vec3(0.985, 0.97, 0.93);
+const vec3 Paper = vec3(0.985, 0.97, 0.93), OldPaper = vec3(0.90, 0.77, 0.53);
+
+// Every layer of noise is turned by another angle, otherwise one would see the straight lines of its grid as tiles.
+const mat2 Turn = mat2(0.80, 0.60, -0.60, 0.80);
 
 float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
@@ -28,7 +32,17 @@ float paperNoise(vec2 p)
 float paper(vec2 pixel)
 {
     pixel /= uScale;
-    return paperNoise(pixel / 5.0) * 0.5 + paperNoise(pixel / 2.3 + 40.0) * 0.35 + paperNoise(pixel * 0.9 + 80.0) * 0.15;
+    vec2 p = Turn * pixel, q = Turn * p, r = Turn * q;
+    return paperNoise(p / 2.7) * 0.45 + paperNoise(q / 1.7 + 40.0) * 0.35 + paperNoise(r / 1.1 + 80.0) * 0.20;
+}
+
+// Old paper is yellow, but not everywhere the same: with cloudy patches, and brown at the borders where air and light reach it
+vec3 paperColor(vec2 pixel, float toBorder)
+{
+    vec2 p = Turn * pixel / uScale, q = Turn * p, r = Turn * q;
+    float patches = paperNoise(p / 330.0) * 0.5 + paperNoise(q / 140.0 + 20.0) * 0.3 + paperNoise(r / 45.0 + 60.0) * 0.2;
+    float brown = 0.30 * smoothstep(0.35, 0.75, patches) + 0.45 * exp(-toBorder * 14.0);
+    return mix(Paper, OldPaper * mix(vec3(1.0), vec3(0.86, 0.75, 0.56), brown), uPaperAge);
 }
 
 void main()
@@ -62,5 +76,5 @@ void main()
     float border = min(toBorder.x, toBorder.y) + (paperNoise(gl_FragCoord.xy / (45.0 * uScale)) - 0.5) * 0.022 + (grain - 0.5) * 0.012;
     color = mix(vec3(1.0), color, smoothstep(0.012, 0.018, border));
 
-    outColor = vec4(Paper * color * (1.0 + slope * 0.16), 1.0);
+    outColor = vec4(paperColor(gl_FragCoord.xy, min(toBorder.x, toBorder.y)) * color * (1.0 + slope * 0.16), 1.0);
 }

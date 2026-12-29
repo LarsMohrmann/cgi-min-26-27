@@ -12,11 +12,20 @@ uniform sampler2D gColor;       // alpha 0 = no geometry (sky)
 uniform vec2 uTexelSize;        // 1 / size of this render target (half the screen size)
 
 uniform mat4 uView;
+uniform vec3 uCameraPosition;
+uniform bool uSeesInDarkness;   // for brush strokes: in dark places a small contrast is as important as a large one in the light
 
 in vec2 uv;
 out vec4 outTensor;             // gx*gx, gx*gy, gy*gy
 
 vec3 image(float x, float y) { return texture(uImage, uv + vec2(x, y) * uTexelSize).rgb; }
+
+// how far away is this place? As a logarithm: a difference of 0.15 is always about 15 % further
+float depth(float x, float y)
+{
+    vec2 place = uv + vec2(x, y) * uTexelSize;
+    return texture(gColor, place).a == 0.0 ? 8.0 : log(max(distance(texture(gPosition, place).xyz, uCameraPosition), 0.01));
+}
 
 // direction on the screen of a direction in the world
 vec2 toScreen(vec3 position, vec3 direction)
@@ -36,6 +45,20 @@ void main()
     vec3 gx = (image(1, -1) + 2.0 * image(1, 0) + image(1, 1) - image(-1, -1) - 2.0 * image(-1, 0) - image(-1, 1)) / 4.0;
     vec3 gy = (image(-1, 1) + 2.0 * image(0, 1) + image(1, 1) - image(-1, -1) - 2.0 * image(0, -1) - image(1, -1)) / 4.0;
     vec3 tensor = vec3(dot(gx, gx), dot(gx, gy), dot(gy, gy));
+    if (uSeesInDarkness)
+    {
+        vec3 around = (image(1, 0) + image(-1, 0) + image(0, 1) + image(0, -1)) / 4.0;
+        float gain = clamp(0.5 / (max(around.r, max(around.g, around.b)) + 0.02), 1.0, 4.0);     // the same in brushstroke
+        tensor *= gain * gain;
+        // Where something ends in front of something far away there is an outline, even if haze makes both look the same.
+        vec2 outline = vec2(depth(1, 0) - depth(-1, 0), depth(0, 1) - depth(0, -1));
+        float size = length(outline);
+        if (size > 0.15)
+        {
+            outline *= 0.16 / size;
+            tensor += vec3(outline.x * outline.x, outline.x * outline.y, outline.y * outline.y);
+        }
+    }
 
     // Areas of one color have no edges. There the brush follows the surface: down along slopes and walls,
     // sideways on flat ground and in the sky. It is weak, so every real edge wins.

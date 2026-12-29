@@ -50,13 +50,14 @@ vec4 noise(vec3 p)
 }
 
 // Noise with cells of about 'size' meters. The size may only change in steps (powers of 2), otherwise the
-// pattern would flow while the distance changes; between two steps, one fades into the other.
+// pattern would flow while the distance changes; between two steps, one fades into the other. Every step has its own place in
+// the noise, but the same one from both sides: otherwise there would be hard edges where one step ends and the next begins.
 vec4 noiseOfSize(vec3 p, float size)
 {
     float level = log2(size);
-    float cell = exp2(floor(level));
+    float number = floor(level), cell = exp2(number);
     float blend = fract(level);
-    vec4 value = mix(noise(p / cell), noise(p / (cell * 2.0) + 17.0), blend) - 0.5;
+    vec4 value = mix(noise(p / cell + number * 17.0), noise(p / (cell * 2.0) + (number + 1.0) * 17.0), blend) - 0.5;
     // the mean of two random values varies less than one value alone: bring back the contrast
     return clamp(value / sqrt(blend * blend + (1.0 - blend) * (1.0 - blend)) + 0.5, 0.0, 1.0);
 }

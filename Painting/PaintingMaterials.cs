@@ -91,6 +91,7 @@ internal sealed class StructureTensorMaterial() : FullscreenMaterial("structure_
     public Texture Image { get; set; } = null!;
     public Texture Noise { get; set; } = null!;
     public GBuffer GBuffer { get; set; } = null!;
+    public bool SeesInDarkness { get; set; }
 
     protected override void ApplyUniforms(ShaderProgram shader)
     {
@@ -100,6 +101,7 @@ internal sealed class StructureTensorMaterial() : FullscreenMaterial("structure_
         shader.SetTexture("gNormal", GBuffer.NormalTexture, 3);
         shader.SetTexture("gColor", GBuffer.ColorTexture, 4);
         shader.SetVector2("uTexelSize", TexelSize(Image) * 2);      // drawn in half the size
+        shader.SetInt("uSeesInDarkness", SeesInDarkness ? 1 : 0);
     }
 }
 
@@ -267,9 +269,11 @@ internal sealed class WatercolorMaterial() : FullscreenMaterial("watercolor.frag
     public Texture WideEdges { get; set; } = null!;
     public Texture Noise { get; set; } = null!;
     public float Scale { get; set; }
+    public float PaperAge { get; set; }
 
     protected override void ApplyUniforms(ShaderProgram shader)
     {
+        shader.SetFloat("uPaperAge", PaperAge);
         shader.SetTexture("uWash", Wash, 0);
         shader.SetTexture("uEdges", Edges, 1);
         shader.SetTexture("uWideEdges", WideEdges, 2);

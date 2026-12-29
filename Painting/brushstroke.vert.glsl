@@ -257,6 +257,10 @@ void main()
     direction *= side;
     float reach = 0.0;
     bool isPainting = true;
+    // in dark places smaller differences count
+    float gain = clamp(0.5 / (max(color.r, max(color.g, color.b)) + 0.02), 1.0, 4.0);
+    vec3 origin = positionAt(visible), flatOrigin = flatNormal(visible, origin);
+    float originDistance = distance(origin, uCameraPosition);
     for (int i = 1; i <= Steps; i++)
     {
         path[i] = path[i - 1] + direction * size.x / float(Steps) / uScreenSize;
@@ -264,8 +268,16 @@ void main()
         if (dot(next, direction) < 0.0) next = -next;      // the tensor knows no forwards and backwards
         direction = normalize(mix(direction, next, 0.7));
         directions[i] = direction * side;
-        float difference = distance(textureLod(uImage, path[i], 0.0).rgb, color);
+        float difference = distance(textureLod(uImage, path[i], 0.0).rgb, color) * gain;
         float match = 1.0 - smoothstep(0.08, 0.22, difference);
+        // Something else begins here, e.g. the forest behind a wall: it is clearly nearer or further away and not on the same plane
+        // (the ground also becomes further away, but stays one plane).
+        if (!isSky && textureLod(gColor, path[i], 0.0).a > 0.0)
+        {
+            vec3 there = positionAt(path[i]);
+            float ratio = distance(there, uCameraPosition) / originDistance;
+            if (max(ratio, 1.0 / ratio) > 1.15 && abs(dot(there - origin, flatOrigin)) > 0.04 * originDistance) match = 0.0;
+        }
         if (isPainting) reach += match;
         isPainting = isPainting && match > 0.5;
     }

@@ -50,6 +50,8 @@ triangles with a beginning and an end, one color and its own hairs. It can reach
 - **Too fast for the eye?** On a road below a fast car, strokes fixed to the screen take over that point in the
   direction of the movement: along a stroke, nobody sees it sliding. This looks like speed; for a game where one
   walks, `SpeedStrokes = false` turns it off.
+- **What about dark or hazy places?** Contrast counts in relation to the brightness, and outlines also come from the distances in the
+  G-buffer. Otherwise the brush would paint across the edge of a wall into the forest behind it at night.
 
 `PaintingEffect.Brushes` sets the sizes of the brushes. The style `FineBrushstrokes` is the same with brushes of about
 70 % of the size (`FineBrushes`): figures and small things are easier to recognize, but there are about twice as many strokes.
@@ -61,6 +63,11 @@ scene (`HasBrushstrokes` tells when), as `Landscape` does with its grass.
 
 `PaintingEffect.Vignette` makes the corners darker, for oil and brush strokes: 0 = not at all (normal case), 0.55 in
 `Landscape`. So the border of the screen cuts the painting less hard.
+
+### Old paper
+
+`PaintingEffect.WatercolorPaperAge` makes the paper of the watercolor yellow, with cloudy patches and brown borders: 0 = white (normal
+case), 0.85 in `Village`.
 
 ## In motion
 

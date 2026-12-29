@@ -14,6 +14,7 @@ public sealed class Mesh : IDisposable
     private int _vertexBuffer;
     private int _indexBuffer;
     private int _instanceBuffer;        // 0 = no instances
+    private readonly bool _isShared;    // vertices and indices belong to another mesh
 
     internal int VertexArray => _vertexArray;
     public int IndexCount { get; private set; }
@@ -37,16 +38,26 @@ public sealed class Mesh : IDisposable
         IndexCount = data.Indices.Length;
         BoundingRadius = data.BoundingRadius;
         Bounds = data.Bounds;
-        _vertexArray = GL.GenVertexArray();
         _vertexBuffer = GL.GenBuffer();
         _indexBuffer = GL.GenBuffer();
+        _vertexArray = CreateVertexArray();
 
         GL.BindVertexArray(_vertexArray);
         GL.BindBuffer(BufferTarget.ArrayBuffer, _vertexBuffer);
         GL.BufferData(BufferTarget.ArrayBuffer, data.Vertices.Length * Marshal.SizeOf<Vertex>(), data.Vertices, BufferUsageHint.StaticDraw);
-        // The index buffer is stored in the VAO and therefore must not be unbound before the VAO.
-        GL.BindBuffer(BufferTarget.ElementArrayBuffer, _indexBuffer);
         GL.BufferData(BufferTarget.ElementArrayBuffer, data.Indices.Length * sizeof(uint), data.Indices, BufferUsageHint.StaticDraw);
+        // The index buffer is stored in the VAO and therefore must not be unbound before the VAO.
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+    }
+
+    // The vertex array remembers both buffers and where the attributes are in a vertex.
+    private int CreateVertexArray()
+    {
+        int vertexArray = GL.GenVertexArray();
+        GL.BindVertexArray(vertexArray);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _vertexBuffer);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, _indexBuffer);
 
         SetAttribute(0, 3, nameof(Vertex.Position));
         SetAttribute(1, 3, nameof(Vertex.Normal));
@@ -56,6 +67,7 @@ public sealed class Mesh : IDisposable
 
         GL.BindVertexArray(0);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        return vertexArray;
     }
 
     // The same geometry at many places, e.g. a forest ("instancing"): one draw call for all of them.
@@ -66,19 +78,34 @@ public sealed class Mesh : IDisposable
     // Without instances OpenGL delivers (0, 0, 0, 1) there, which changes nothing.
     public Mesh(MeshData data, Vector4[] instances) : this(data)
     {
+        InstanceCount = instances?.Length ?? 0;
+        (BoundingRadius, Bounds) = SetInstances(instances, data.BoundingRadius, data.Bounds);
+    }
+
+    // The same, but with the triangles of a mesh that already lies on the graphics card: many groups of trees need the memory
+    // for one tree only. 'shape' must not be disposed before this mesh.
+    public Mesh(Mesh shape, Vector4[] instances)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        _isShared = true;
+        (IndexCount, _vertexBuffer, _indexBuffer) = (shape.IndexCount, shape._vertexBuffer, shape._indexBuffer);
+        _vertexArray = CreateVertexArray();
+        InstanceCount = instances?.Length ?? 0;
+        (BoundingRadius, Bounds) = SetInstances(instances, shape.BoundingRadius, shape.Bounds);
+    }
+
+    // Returns the bounds of all instances together
+    private (float, Box3) SetInstances(Vector4[]? instances, float radius, Box3 bounds)
+    {
         ArgumentNullException.ThrowIfNull(instances);
         if (instances.Length == 0) throw new ArgumentException("At least one instance is needed.", nameof(instances));
-        InstanceCount = instances.Length;
 
-        // the bounds contain all instances
-        BoundingRadius = instances.Max(i => i.Xyz.Length + data.BoundingRadius * i.W);
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
         foreach (Vector4 i in instances)
         {
-            min = Vector3.ComponentMin(min, data.Bounds.Min * i.W + i.Xyz);
-            max = Vector3.ComponentMax(max, data.Bounds.Max * i.W + i.Xyz);
+            min = Vector3.ComponentMin(min, bounds.Min * i.W + i.Xyz);
+            max = Vector3.ComponentMax(max, bounds.Max * i.W + i.Xyz);
         }
-        Bounds = new Box3(min, max);
 
         _instanceBuffer = GL.GenBuffer();
         GL.BindVertexArray(_vertexArray);
@@ -89,6 +116,7 @@ public sealed class Mesh : IDisposable
         GL.VertexAttribDivisor(5, 1);       // the next value for every instance, not for every vertex
         GL.BindVertexArray(0);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        return (instances.Max(i => i.Xyz.Length + radius * i.W), new Box3(min, max));
     }
 
     // An empty mesh whose triangles are replaced again and again, e.g. every frame for particles. Every three
@@ -130,8 +158,8 @@ public sealed class Mesh : IDisposable
 
     public void Dispose()
     {
-        if (_indexBuffer != 0) GL.DeleteBuffer(_indexBuffer);
-        if (_vertexBuffer != 0) GL.DeleteBuffer(_vertexBuffer);
+        if (_indexBuffer != 0 && !_isShared) GL.DeleteBuffer(_indexBuffer);
+        if (_vertexBuffer != 0 && !_isShared) GL.DeleteBuffer(_vertexBuffer);
         if (_instanceBuffer != 0) GL.DeleteBuffer(_instanceBuffer);
         if (_vertexArray != 0) GL.DeleteVertexArray(_vertexArray);
         _indexBuffer = 0;
