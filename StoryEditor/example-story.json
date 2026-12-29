@@ -1,0 +1,398 @@
+{
+  "title": "Das Licht von Süderhörn",
+  "premise": "Seit drei Nächten ist der Leuchtturm der Insel Süderhörn dunkel, und der Wärter Henning ist verschwunden. Die Inselbewohner sagen, er sei aufs Festland gefahren. Niemand hat ihn auf der Fähre gesehen. In Wahrheit hat Henning das Licht selbst gelöscht: Vor dreißig Jahren lief in einer Sturmnacht ein Kutter auf, weil er am Turm eingeschlafen war. Er hat es nie gestanden. Jetzt soll der Turm automatisiert werden, und er hält es nicht mehr aus.",
+  "tone": "Ruhig, norddeutsch, melancholisch mit trockenem Humor. Kurze Sätze. Niemand erklärt seine Gefühle direkt.",
+  "player": {
+    "name": "Jona",
+    "description": "Technikprüfer des Schifffahrtsamts, Mitte dreißig. Höflich, genau, etwas müde. Wollte eigentlich nur einen Tag bleiben."
+  },
+  "keys": {
+    "weiss_dunkel": "Jona weiß, dass das Licht seit drei Nächten aus ist.",
+    "weiss_streit": "Ole hat vom Streit zwischen Henning und Grete erzählt.",
+    "hat_schluessel": "Jona hat den Turmschlüssel gefunden.",
+    "schluessel_erkannt": "Grete hat zugegeben, dass der Schlüssel Henning gehört.",
+    "weiss_logbuch": "Jona hat die fehlende Seite im Logbuch bemerkt.",
+    "weiss_bootshaus": "Mats hat verraten, dass im Bootshaus nachts Licht brennt.",
+    "henning_erzaehlt": "Henning hat die Wahrheit über die Sturmnacht erzählt."
+  },
+  "people": [
+    {
+      "id": "wiebke",
+      "name": "Wiebke",
+      "role": "Fährfrau",
+      "place": "Anleger",
+      "description": "Um die sechzig, fährt seit vierzig Jahren dieselbe Strecke. Sieht alles, sagt wenig, und das meiste davon ist Wetter. Weiß genau, dass Henning nicht auf der Fähre war.",
+      "voice": "Knapp, trocken, duzt jeden sofort.",
+      "conversations": [
+        {
+          "id": "ankunft",
+          "title": "Ankunft",
+          "once": true,
+          "opening": [
+            { "who": "npc", "text": "Du bist der vom Amt." },
+            { "who": "player", "text": "Sieht man das?" },
+            { "who": "npc", "text": "Du hast als Einziger einen Koffer für einen Tag dabei." }
+          ],
+          "topics": [
+            {
+              "id": "leuchtturm",
+              "label": "Nach dem Leuchtturm fragen",
+              "lines": [
+                { "who": "player", "text": "Man sagte mir, mit dem Leuchtfeuer stimmt etwas nicht." },
+                { "who": "npc", "text": "Stimmt etwas nicht. So kann man das sagen. Es ist aus. Seit drei Nächten." },
+                { "who": "player", "text": "Und das hat niemand gemeldet?" },
+                { "who": "npc", "text": "Doch. Ich. Deswegen bist du hier." }
+              ],
+              "gives": ["weiss_dunkel"]
+            },
+            {
+              "id": "waerter",
+              "label": "Nach dem Wärter fragen",
+              "when": { "all": ["weiss_dunkel"] },
+              "lines": [
+                { "who": "player", "text": "Wo finde ich den Wärter?" },
+                { "who": "npc", "text": "Henning? Aufs Festland, sagen sie im Krug." },
+                { "who": "player", "text": "Mit Ihrer Fähre?" },
+                { "who": "npc", "text": "Es gibt nur meine." },
+                { "who": "think", "text": "Das war keine Antwort. Oder eine sehr deutliche." }
+              ]
+            },
+            {
+              "id": "wetter",
+              "label": "Über das Wetter reden",
+              "lines": [
+                { "who": "player", "text": "Schöner Tag heute." },
+                { "who": "npc", "text": "Bis vier." }
+              ]
+            }
+          ],
+          "again": [{ "who": "npc", "text": "Noch was?" }],
+          "closing": [{ "who": "npc", "text": "Letzte Fähre geht um sechs. Ich warte nicht." }]
+        },
+        {
+          "id": "spaeter",
+          "title": "Danach",
+          "opening": [{ "who": "npc", "text": "Und? Brennt es wieder?" }],
+          "topics": [
+            {
+              "id": "faehre",
+              "label": "Nachhaken, ob Henning auf der Fähre war",
+              "when": { "all": ["weiss_streit"] },
+              "lines": [
+                { "who": "player", "text": "Henning war nie auf Ihrer Fähre, oder?" },
+                { "who": "npc", "text": "Hat mich keiner gefragt. Du fragst jetzt." },
+                { "who": "npc", "text": "Nein. War er nicht." }
+              ]
+            }
+          ],
+          "closing": [{ "who": "npc", "text": "Zieh dir was über. Es ist gleich vier." }]
+        }
+      ]
+    },
+    {
+      "id": "ole",
+      "name": "Ole",
+      "role": "Wirt im Dorfkrug",
+      "place": "Dorfkrug",
+      "description": "Ende vierzig, laut, freundlich, redet, um Stille zu vermeiden. Erzählt die Festland-Geschichte, weil Grete ihn darum gebeten hat, und hat ein schlechtes Gewissen.",
+      "voice": "Herzlich, ausschweifend, unterbricht sich selbst.",
+      "conversations": [
+        {
+          "id": "tresen",
+          "title": "Am Tresen",
+          "opening": [
+            { "who": "player", "text": "Guten Tag. Haben Sie noch ein Zimmer?" },
+            { "who": "npc", "text": "Im November? Such dir eins aus. Ich hab elf und alle haben Meerblick, wenn man sich rauslehnt." }
+          ],
+          "again": [{ "who": "npc", "text": "Setz dich, setz dich. Suppe ist noch warm." }],
+          "topics": [
+            {
+              "id": "henning",
+              "label": "Nach Henning fragen",
+              "when": { "all": ["weiss_dunkel"] },
+              "lines": [
+                { "who": "player", "text": "Ich suche den Leuchtturmwärter." },
+                { "who": "npc", "text": "Henning, ja, der ist drüben. Festland. Zahnarzt. Oder Amt. Eins von beiden." },
+                { "who": "player", "text": "Das Amt bin ich." },
+                { "who": "npc", "text": "Dann Zahnarzt." }
+              ]
+            },
+            {
+              "id": "streit",
+              "label": "Sagen, dass man ihm nicht glaubt",
+              "when": { "all": ["asked:ole/tresen/henning"] },
+              "lines": [
+                { "who": "player", "text": "Sie lügen nicht besonders gern, oder?" },
+                { "who": "npc", "text": "Nee. Kann ich auch nicht. Meine Mutter hat immer gesagt … ach, egal." },
+                { "who": "npc", "text": "Er hat sich mit Grete gestritten. Seiner Schwester. Man hat es bis hierher gehört, und bei Hennings hört man sonst nur die Uhr." }
+              ],
+              "gives": ["weiss_streit"]
+            },
+            {
+              "id": "schluessel",
+              "label": "Nach dem Schlüssel fragen",
+              "when": { "all": ["hat_schluessel"], "none": ["schluessel_erkannt"] },
+              "lines": [
+                { "who": "player", "text": "Kennen Sie diesen Schlüssel?" },
+                { "who": "npc", "text": "Der ist vom Turm. Wo hast du den denn her?" },
+                { "who": "player", "text": "Lag am Strand." },
+                { "who": "npc", "text": "Den legt Henning nicht mal zum Schlafen weg. Zeig den Grete. Nicht mir." }
+              ]
+            }
+          ],
+          "closing": [{ "who": "npc", "text": "Um sieben gibt es Essen. Es gibt immer dasselbe, aber es gibt es um sieben." }]
+        }
+      ]
+    },
+    {
+      "id": "grete",
+      "name": "Grete",
+      "role": "Hennings Schwester",
+      "place": "Kapitänshaus",
+      "when": { "all": ["weiss_streit"] },
+      "description": "Anfang sechzig, frühere Lehrerin. Streng, kontrolliert, beschützt ihren Bruder. Weiß seit dreißig Jahren, was in der Sturmnacht geschah, und hat ihm geraten zu schweigen.",
+      "voice": "Vollständige Sätze, siezt, korrigiert andere.",
+      "conversations": [
+        {
+          "id": "tuer",
+          "title": "An der Tür",
+          "once": true,
+          "when": { "none": ["hat_schluessel"] },
+          "opening": [
+            { "who": "npc", "text": "Wir kaufen nichts." },
+            { "who": "player", "text": "Ich verkaufe nichts. Schifffahrtsamt. Es geht um Ihren Bruder." },
+            { "who": "npc", "text": "Mein Bruder ist verreist. Einen guten Tag." },
+            { "who": "think", "text": "Sie hat nicht gefragt, was mit ihm ist." }
+          ]
+        },
+        {
+          "id": "schluessel",
+          "title": "Der Schlüssel",
+          "once": true,
+          "when": { "all": ["hat_schluessel"] },
+          "opening": [
+            { "who": "npc", "text": "Ich habe Ihnen bereits gesagt, dass …" },
+            { "who": "narrator", "text": "Jona hält den Schlüssel hoch. Grete verstummt." }
+          ],
+          "again": [{ "who": "npc", "text": "Sie sind hartnäckig. Das habe ich früher benotet." }],
+          "topics": [
+            {
+              "id": "woher",
+              "label": "Nach dem Schlüssel fragen",
+              "lines": [
+                { "who": "player", "text": "Der gehört Ihrem Bruder, nicht wahr?" },
+                { "who": "npc", "text": "Wo haben Sie diesen Schlüssel her?" },
+                { "who": "player", "text": "Vom Strand. Er lag da, als hätte ihn jemand weggeworfen." },
+                { "who": "npc", "text": "Dann hat er es also wirklich getan. Gehen Sie in den Turm. Lesen Sie. Und danach entscheiden Sie, ob Sie noch einmal klingeln möchten." }
+              ],
+              "gives": ["schluessel_erkannt"]
+            }
+          ]
+        },
+        {
+          "id": "logbuch",
+          "title": "Die fehlende Seite",
+          "when": { "all": ["weiss_logbuch"] },
+          "opening": [
+            { "who": "npc", "text": "Sie waren oben." },
+            { "who": "player", "text": "Es fehlt eine Seite." }
+          ],
+          "topics": [
+            {
+              "id": "seite",
+              "label": "Fragen, was auf der Seite stand",
+              "lines": [
+                { "who": "player", "text": "Was stand darauf?" },
+                { "who": "npc", "text": "Nichts. Das ist ja das Schlimme. In dieser Nacht hat er nichts eingetragen." },
+                { "who": "npc", "text": "Fragen Sie ihn selbst. Der kleine Mats weiß mehr als wir alle. Kinder werden ja nie gefragt." }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mats",
+      "name": "Mats",
+      "role": "Oles Sohn",
+      "place": "Hafenmauer",
+      "when": { "all": ["weiss_logbuch"] },
+      "description": "Neun Jahre alt, sammelt Strandgut und Geheimnisse. Bringt Henning heimlich Suppe und hat versprochen, nichts zu sagen. Nimmt Versprechen wörtlich.",
+      "voice": "Direkt, sachlich, sehr ernst.",
+      "conversations": [
+        {
+          "id": "geheimnis",
+          "title": "Das Versprechen",
+          "once": true,
+          "opening": [
+            { "who": "npc", "text": "Ich darf nicht sagen, wo Henning ist." },
+            { "who": "player", "text": "Ich habe noch gar nichts gefragt." },
+            { "who": "npc", "text": "Ich wollte es nur vorher sagen." }
+          ],
+          "again": [{ "who": "npc", "text": "Ich darf es immer noch nicht sagen." }],
+          "topics": [
+            {
+              "id": "suppe",
+              "label": "Nach der Thermoskanne fragen",
+              "lines": [
+                { "who": "player", "text": "Für wen ist die Suppe?" },
+                { "who": "npc", "text": "Das darf ich auch nicht sagen. Aber ich hab nicht versprochen, dass ich nichts über das Bootshaus sage." },
+                { "who": "player", "text": "Was ist denn mit dem Bootshaus?" },
+                { "who": "npc", "text": "Da brennt nachts Licht. Sonst brennt ja keins mehr." }
+              ],
+              "gives": ["weiss_bootshaus"]
+            },
+            {
+              "id": "strandgut",
+              "label": "Seine Sammlung bewundern",
+              "lines": [
+                { "who": "player", "text": "Was hast du da alles?" },
+                { "who": "npc", "text": "Ein Stück Planke. Ein Schuh. Und das hier war mal ein Kompass, der zeigt jetzt immer auf mich." }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "danach",
+          "title": "Danach",
+          "opening": [
+            { "who": "npc", "text": "Ich hab nichts gesagt, oder?" },
+            { "who": "player", "text": "Kein Wort." }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "henning",
+      "name": "Henning",
+      "role": "Leuchtturmwärter",
+      "place": "Bootshaus",
+      "when": { "all": ["done:bootshaus"] },
+      "description": "Mitte sechzig, schmal, übernächtigt. Hat das Licht gelöscht, weil er es nicht verdient zu haben glaubt. Will gefunden werden, würde es aber nie sagen.",
+      "voice": "Leise, lange Pausen, weicht erst aus und sagt dann alles auf einmal.",
+      "conversations": [
+        {
+          "id": "wahrheit",
+          "title": "Die Sturmnacht",
+          "once": true,
+          "opening": [
+            { "who": "player", "text": "Henning?" },
+            { "who": "npc", "text": "Das Amt schickt jetzt schon Leute ins Bootshaus." }
+          ],
+          "again": [{ "who": "npc", "text": "Du bist noch da. Gut." }],
+          "topics": [
+            {
+              "id": "licht",
+              "label": "Fragen, warum das Licht aus ist",
+              "lines": [
+                { "who": "player", "text": "Die Lampe ist in Ordnung. Sie haben sie ausgemacht." },
+                { "who": "npc", "text": "Ab Januar macht das ein Computer. Der schläft nicht ein." },
+                { "who": "think", "text": "Er schläft nicht ein. Merkwürdig, das so zu sagen." }
+              ]
+            },
+            {
+              "id": "seite",
+              "label": "Auf die fehlende Seite ansprechen",
+              "when": { "all": ["asked:henning/wahrheit/licht"] },
+              "lines": [
+                { "who": "player", "text": "Im Logbuch fehlt eine Nacht." },
+                { "who": "npc", "text": "Vierzehnter November. Der Kutter hieß Marie. Drei Mann." },
+                { "who": "npc", "text": "Ich hab geschlafen. Eine Stunde vielleicht. Als ich wach wurde, war die Lampe aus, und es war sehr ruhig." },
+                { "who": "player", "text": "Und Sie haben es nie jemandem gesagt." },
+                { "who": "npc", "text": "Doch. Eben." }
+              ],
+              "gives": ["henning_erzaehlt"],
+              "ends": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "ankunft",
+      "name": "Die Überfahrt",
+      "trigger": "auto",
+      "style": "cutscene",
+      "setting": "Eine kleine Fähre im grauen Morgenlicht. Am Horizont die flache Insel, darauf ein dunkler Leuchtturm.",
+      "sound": "sea",
+      "lines": [
+        { "who": "narrator", "text": "November. Die Fähre nach Süderhörn hat Platz für vierzig Leute. Heute ist Jona allein an Bord." },
+        { "who": "think", "text": "Ein Tag. Lampe prüfen, Formular ausfüllen, zurück. Mehr ist es nicht." },
+        { "who": "narrator", "text": "Vor ihm wächst der Turm aus dem Dunst. Oben brennt nichts." }
+      ]
+    },
+    {
+      "id": "strand",
+      "name": "Schlüssel im Sand",
+      "trigger": "item",
+      "style": "thought",
+      "place": "Strand",
+      "when": { "all": ["weiss_streit"] },
+      "sound": "sea",
+      "lines": [
+        { "who": "think", "text": "Ein Schlüssel. Schwer, Messing, kein bisschen angelaufen." },
+        { "who": "think", "text": "Der liegt hier keine drei Tage. Den hat niemand verloren. Den hat jemand geworfen." }
+      ],
+      "gives": ["hat_schluessel"]
+    },
+    {
+      "id": "turm_zu",
+      "name": "Verschlossene Turmtür",
+      "trigger": "area",
+      "style": "thought",
+      "place": "Leuchtturm",
+      "when": { "all": ["weiss_dunkel"], "none": ["schluessel_erkannt"] },
+      "repeat": true,
+      "sound": "wind",
+      "lines": [{ "who": "think", "text": "Abgeschlossen. Eine Tür wie von einem Tresor. Ohne Schlüssel und ohne Erlaubnis komme ich hier nicht weiter." }]
+    },
+    {
+      "id": "logbuch",
+      "name": "Im Leuchtturm",
+      "trigger": "area",
+      "style": "cutscene",
+      "place": "Leuchtturm",
+      "when": { "all": ["schluessel_erkannt"] },
+      "setting": "Der runde Lampenraum an der Spitze des Turms. Die große Linse ist dunkel. Auf dem Tisch liegt ein aufgeschlagenes Logbuch.",
+      "sound": "wind",
+      "lines": [
+        { "who": "narrator", "text": "Hundertzwölf Stufen. Oben riecht es nach Öl und kaltem Tee." },
+        { "who": "think", "text": "Die Lampe ist in Ordnung. Sie wurde einfach ausgeschaltet." },
+        { "who": "narrator", "text": "Das Logbuch reicht dreißig Jahre zurück. Jede Nacht ein Eintrag, dieselbe Handschrift. Nur eine Seite ist herausgetrennt." },
+        { "who": "think", "text": "Vierzehnter November. Heute vor dreißig Jahren." }
+      ],
+      "gives": ["weiss_logbuch"]
+    },
+    {
+      "id": "bootshaus",
+      "name": "Licht im Bootshaus",
+      "trigger": "area",
+      "style": "cutscene",
+      "place": "Bootshaus",
+      "when": { "all": ["weiss_bootshaus"] },
+      "setting": "Ein schiefes Bootshaus am dunklen Ufer. Durch die Ritzen zwischen den Brettern fällt warmes Licht auf das Wasser.",
+      "sound": "night",
+      "lines": [
+        { "who": "narrator", "text": "Es ist dunkel geworden. Zwischen den Brettern liegt ein schmaler Streifen Licht." },
+        { "who": "narrator", "text": "Drinnen sitzt ein Mann neben einer Petroleumlampe und schaut auf die Tür, als hätte er sie seit drei Tagen nicht aus den Augen gelassen." }
+      ]
+    },
+    {
+      "id": "licht",
+      "name": "Das Licht brennt wieder",
+      "trigger": "auto",
+      "style": "cutscene",
+      "when": { "all": ["henning_erzaehlt"] },
+      "setting": "Der Leuchtturm bei Nacht, von der Hafenmauer aus gesehen. Sein Lichtkegel streicht über das Meer. Fünf kleine Figuren schauen hinauf.",
+      "sound": "sea",
+      "ending": true,
+      "lines": [
+        { "who": "narrator", "text": "Um kurz nach neun geht das Licht an." },
+        { "who": "narrator", "text": "Wiebke hat die letzte Fähre nicht fahren lassen. Sie sagt, es sei der Motor." },
+        { "who": "think", "text": "Im Formular gibt es ein Feld für die Ursache. Ich lasse es heute leer." }
+      ]
+    }
+  ]
+}
