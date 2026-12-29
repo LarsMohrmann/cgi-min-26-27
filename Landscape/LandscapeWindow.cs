@@ -34,7 +34,7 @@ internal enum Steering { Ride, Walk, Fly }
 // G = lake / people around the fire / door of a hut, F = people with or without faces.
 internal sealed class LandscapeWindow : Application
 {
-    private sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure,
+    internal sealed record Mood(string Sky, Vector3 SunDirection, Vector3 SunColor, Vector3 HazeColor, float HazeDensity, float Exposure,
         Vector3 CloudLit, Vector3 CloudShadow)
     {
         public Vector4 Horizon { get; init; }           // color of the sky at the horizon, w = how much of it
@@ -45,7 +45,7 @@ internal sealed class LandscapeWindow : Application
     }
 
     // in the order of TimeOfDay
-    private static readonly Mood[] Moods =
+    internal static readonly Mood[] Moods =
     [
         new("sky_day.hdr", new(0.80f, 0.45f, 0.30f), new(3.8f, 3.3f, 2.6f), new(0.50f, 0.68f, 0.88f), 0.00017f, 0.8f,
             new(1.55f, 1.48f, 1.36f), new(0.36f, 0.48f, 0.68f)),

@@ -1,0 +1,67 @@
+# Village
+
+A medieval village at a river, to walk around in: for a walking simulator. Half-timbered houses around a
+market square, a church, a mill and a wall. Sky, times of day and lightning come from `Landscape`.
+
+```
+dotnet run -c Release --project Village                                 (begins on the jetty, one can walk at once)
+dotnet run -c Release --project Village -- --style finebrushstrokes
+dotnet run -c Release --project Village -- --spacing 0.8                (everything closer together)
+```
+
+| Key | |
+|---|---|
+| mouse, WASD, Shift | look around, walk, faster |
+| 1 to 6 | jump to jetty, market square, inn, church, mill, farm |
+| 7 | the village from above, north at the top |
+| C | walk / fly: right mouse button + mouse, WASD, Q/E = down/up, Shift = faster |
+| V | normal / oil / watercolor / brushstrokes / finebrushstrokes (option `--style NAME`) |
+| R | vignette on/off (option `--no-vignette`) |
+| N | day / afternoon / evening / night / storm (option `--time-of-day NAME`) |
+| F | fullscreen on/off |
+| Tab | text on/off |
+| Escape | quit |
+
+For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = from above), `--look X,Y,Z,X,Y,Z`, `--time` and
+`--frames COUNT` for consecutive images; `--drift X,Y,Z` moves the `--look` camera between them, to see whether something flickers. `--benchmark FRAMES` measures the time per frame.
+
+## How it works
+
+- **All places** are in `Layout.cs`: buildings, walls, fences, ways, river, trees. `Layout.Spacing` moves everything towards the
+  middle of the market square; buildings and the gate keep their size, so with small values neighboring houses
+  overlap. 1 = as in the plan; now it is 0.95.
+- **Houses** (`TimberHouse.cs`, `Shapes.cs`): built by code from the size in `Layout.cs`: floors, posts, braces, windows, a door towards
+  the market square, gables, windows in the roof. Beams are real geometry and thicker than in reality, because thin things
+  disappear below brush strokes.
+- **Trim sheet** (`Assets/trimsheet_*.png`, `Trim.cs`): one texture with all materials as horizontal stripes: plaster, stone, tiles, thatch,
+  beam, board, glass. So a whole house is one mesh with one material. `Assets/trimsheet.py` draws it; it can also be painted over
+  by hand, as long as the stripes keep their places. Small details do not flicker more below the strokes, strong contrasts do.
+- **Paving** (`Assets/paving_*.png`, drawn by the same script): 4 x 4 meters of stones with a normal map; their tops are smoother than the
+  gaps and shine a little when one looks towards the sun.
+- **Trees** (`TreeShape.cs`): a trunk, branches that divide twice, and tufts of real leaves at their ends. `Species` says how a kind grows (oak,
+  linden, birch, apple, willow), a seed makes every tree different. Normals belong to the tuft, not to the single leaf, so light and shadow
+  become calm areas. `Layout.Trees` places them.
+- **Forest** (`Forest.cs`, `PlantGroup.cs`): spruces, pines, beeches, oaks, birches and bushes, thousands of trees but only nine different
+  meshes (instancing). **Level of detail**: every mesh exists with three levels of detail, and a group of trees changes its mesh with the
+  distance to the camera. Few large groups are faster than many small ones: the draw calls cost more than the triangles.
+- **Light and air** (`Air.cs`, `air.frag.glsl`): day, afternoon and evening are warmer than in `Landscape`. The haze has the color of the
+  sun when one looks towards it, and is cool on the other side; low above the river it is denser. Night and storm are those of `Landscape`.
+- **Grass in the paving** (`Layout.Beds`, `ground.frag.glsl`): every stone has a random number in the alpha channel of its texture; the
+  closer to the tree, the more stones are missing.
+- **River** (`River.cs`, `river.frag.glsl`): only the northern bank is given. Cross sections of 55 meters make the southern bank and
+  a ribbon with its own coordinates: meters downstream and meters from the bank. In them the river is straight, so the shader
+  only moves its pattern along one axis, and it follows every bend. Speed and direction: `Layout.FlowSpeed` or `--flow 1.5`,
+  negative = the other way. The pattern consists of long soft streaks, because small waves would flicker below brush strokes.
+- **Ground** (`Terrain.cs`): almost flat in the village, hills from the edge of the forest on, and directly at the other bank.
+  The market square rises by half a meter to its middle. Calculated once for a grid of 2 x 2 meters; drawing and walking use the same points.
+- **Walking** (`Walker.cs`): as in `Landscape`, a circle against rectangles with round corners. One cannot leave the plan: thick bushes
+  close the forest, and on the three ways out the hero has a thought.
+- **Thoughts** (`Thoughts.cs`): the sentences belong to the story and are not in this repository. They are read from
+  `Documents/bodenheuer/dorf.md`; without this file there is one short sentence in English.
+
+GeForce RTX 4060, 1920x1080, on the jetty: fine brush strokes 16.3 ms (61 fps).
+
+## Still missing
+
+Doors that open, rooms, people, lights at night, a boat, and everything at the other bank. There is no grass: blades are
+smaller than a brush stroke.

@@ -21,10 +21,11 @@ Changes that can break your own code are marked with **Breaking**.
 - New: `Landscape` (optional), a mountain lake: calculated terrain in tiles, a material without textures, a
   forest, a meadow, clouds (flat or volumetric) with shadows, a mirror image in the water and a group of medieval people around a campfire
   and two huts with lit rooms. One can walk around in it (key C), by day, at night or in a storm.
+- New: `Village` (optional), a village of half-timbered houses at a flowing river to walk around in; one trim sheet has all its materials. It uses parts of `Landscape`.
 - New: `DeferredRendering.DrawFullscreen(material, camera)`, an own fullscreen pass over the lit image, e.g. for clouds;
   with `additive: true` for an own kind of light.
 - New: `new Mesh(data, instances)` draws the same geometry at many places with one draw call, with shadows. Existing
-  meshes and own shaders are not affected.
+  meshes and own shaders are not affected. `new Mesh(shape, instances)` takes the geometry of an existing mesh, without a copy.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
 - New: `SpotLight` and `DeferredRendering.DrawSpotLight`: a light with a direction and a soft edge, drawn on a
   cone (`Primitives.CreateCone`). In scene files: `spotLights`. The cars in `Racing` use it as headlights.

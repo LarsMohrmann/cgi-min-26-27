@@ -1,0 +1,219 @@
+using Engine.Geometry;
+using Landscape;
+using OpenTK.Mathematics;
+using Village;
+using Buildings = Village.Buildings;
+using Terrain = Village.Terrain;
+using Walker = Village.Walker;
+
+namespace Tests;
+
+public class VillageTests
+{
+    private const float Frame = 1 / 60f;
+    private static readonly (Terrain Terrain, List<Obstacle> Obstacles) Village = Create();
+
+    private static (Terrain, List<Obstacle>) Create()
+    {
+        var terrain = new Terrain(new River());
+        return (terrain, [.. new Buildings(terrain).Obstacles, .. new Forest(terrain).Obstacles()]);
+    }
+
+    private static Walker At(Vector2 plan, (Terrain Terrain, List<Obstacle> Obstacles)? village = null)
+    {
+        (Terrain terrain, List<Obstacle> obstacles) = village ?? Village;
+        var walker = new Walker(terrain, new ObstacleGrid(obstacles));
+        walker.Place(Layout.ToWorld(plan), -Vector3.UnitZ);
+        return walker;
+    }
+
+    // Walks straight to the place; returns the seconds it took
+    private static float WalkTo(Walker walker, Vector2 plan, float maxSeconds = 60)
+    {
+        Vector2 target = Layout.ToWorld(plan);
+        float time = 0;
+        for (; time < maxSeconds && (target - walker.Position).Length > 0.3f; time += Frame)
+        {
+            Vector2 d = target - walker.Position;
+            walker.Look(MathF.Atan2(d.X, -d.Y) - walker.Yaw, 0);
+            walker.Walk(0, 1, false, Frame);
+        }
+        return time;
+    }
+
+    [Fact]
+    public void TheRiverIsBetween50And60MetersWide()
+    {
+        var river = new River();
+        for (int i = 0; i < river.North.Count; i++)
+        {
+            Assert.InRange(river.South.Min(p => (p - river.North[i]).Length), 48, 60);
+            // the cross sections never cross each other
+            if (i > 0) Assert.True(Vector2.Dot(river.South[i] - river.South[i - 1], river.North[i] - river.North[i - 1]) > 0, $"section {i} at {river.North[i]}");
+        }
+    }
+
+    // from the jetty through the gate to the places of the keys 2 to 6
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void EveryPlaceCanBeReachedFromTheJetty(int place)
+    {
+        Walker walker = At(Layout.Places[0].Position);
+        Assert.Equal(Layout.JettyHeight + Walker.EyeHeight, walker.Eye.Y, 0.01f);
+        Vector2[] way = place == 5 ? [new(57.2f, 31), new(54, 21), new(8, -6), new(-6.5f, -25), new(-18.5f, -38.9f)] : [new(57.2f, 31), new(54, 21)];
+        foreach (Vector2 target in way.Append(Layout.Places[place].Position))
+        {
+            WalkTo(walker, target);
+            Assert.True((walker.Position - Layout.ToWorld(target)).Length < 0.5f, $"stopped at {Layout.ToPlan(walker.Position)}, wanted {target}");
+        }
+    }
+
+    // With a closed gate nobody gets from the river into the village
+    [Fact]
+    public void OnlyTheGateLeadsThroughTheWall()
+    {
+        Vector2 left = Layout.GateToWorld(Layout.Walls[0][^1]), right = Layout.GateToWorld(Layout.Walls[1][0]);
+        var gate = new Obstacle((left + right) / 2, 0.3f, new((right - left).Length / 2, 0), MathF.Atan2(left.Y - right.Y, right.X - left.X));
+        Assert.True(CanReach(Layout.Places[0].Position, Layout.Places[1].Position, []));
+        Assert.False(CanReach(Layout.Places[0].Position, Layout.Places[1].Position, [gate]));
+    }
+
+    // Tries all places in steps of 0.4 meters, starting at 'from'
+    private static bool CanReach(Vector2 from, Vector2 to, Obstacle[] more)
+    {
+        Walker walker = At(from, (Village.Terrain, [.. Village.Obstacles, .. more]));
+        (from, to) = (Layout.ToWorld(from), Layout.ToWorld(to));
+        var seen = new HashSet<Vector2i> { Vector2i.Zero };
+        var next = new Queue<Vector2i>(seen);
+        while (next.TryDequeue(out Vector2i cell))
+        {
+            if ((from + (Vector2)cell * 0.4f - to).Length < 1) return true;
+            foreach (Vector2i side in new Vector2i[] { new(1, 0), new(-1, 0), new(0, 1), new(0, -1) })
+                if (walker.IsFree(from + (Vector2)(cell + side) * 0.4f) && seen.Add(cell + side)) next.Enqueue(cell + side);
+        }
+        return false;
+    }
+
+    // A few steps before the border of the plan, then on along the way
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TheWaysOutOfTheVillageEndWithAThought(int exit)
+    {
+        Vector2 end = Layout.Exits[exit];
+        Vector2[] line = Layout.Ways[exit];
+        int outside = Array.FindIndex(line, p => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) < Layout.HalfSize);
+        Walker walker = At(line[outside + 1]);
+        WalkTo(walker, line[outside], 20);
+        Assert.Null(walker.Exit);
+        WalkTo(walker, line[outside - 1], 4);
+        Assert.Equal(exit, walker.Exit);
+        Assert.True((walker.Position - Layout.ToWorld(end)).Length < 6, $"stopped at {walker.Position}, the exit is at {end}");
+    }
+
+    [Fact]
+    public void WaterWallsAndHousesStop()
+    {
+        Walker walker = At(Layout.Places[0].Position);
+        WalkTo(walker, new Vector2(58, 80), 5);
+        Assert.True(Layout.ToPlan(walker.Position).Y < 50.5f, $"in the river at {walker.Position}");
+        foreach (Building building in Layout.Buildings.Where(b => b.Kind != BuildingKind.OpenBarn))
+        {
+            walker = At(building.Position + new Vector2(20, 12));
+            WalkTo(walker, building.Position, 15);
+            Vector2 local = Obstacle.Turn(walker.Position - building.WorldPosition, -building.Radians);
+            Assert.True(MathF.Abs(local.X) > building.Size.X / 2 || MathF.Abs(local.Y) > building.Size.Y / 2, $"inside of {building.Name}");
+        }
+    }
+
+    // Everybody can walk below oaks and lindens, and no tree is too heavy for the graphics card
+    [Fact]
+    public void TreesHaveNoLeavesAtTheHeightOfTheEyes()
+    {
+        for (int i = 0; i < Layout.Trees.Length; i++)
+        {
+            Tree tree = Layout.Trees[i];
+            MeshData mesh = TreeShape.Create(tree.Species, i);
+            Assert.Equal(1, mesh.Bounds.Max.Y, 0.001f);
+            Assert.InRange(mesh.Indices.Length / 3, 5000, 150000);
+            if (tree.Species == Species.Oak || tree.Species == Species.Linden)
+                Assert.True(mesh.Vertices.Where(v => v.TexCoord.X >= 1).Min(v => v.Position.Y) * tree.Height > Walker.EyeHeight + 0.2f, $"tree {i}");
+        }
+    }
+
+    // Level of detail: far away a tree is much simpler, but it still has about the same size
+    [Fact]
+    public void FarTreesAreSimplerButNotSmaller()
+    {
+        foreach ((Species species, int seed) in Forest.Shapes)
+        {
+            MeshData near = TreeShape.Create(species, seed), middle = TreeShape.Create(species, seed, Detail.Middle), far = TreeShape.Create(species, seed, Detail.Far);
+            Assert.True(near.Indices.Length > 2 * middle.Indices.Length && middle.Indices.Length > 2 * far.Indices.Length);
+            Assert.InRange(far.Indices.Length / 3, 50, 700);
+            Assert.InRange(far.Bounds.Size.X / near.Bounds.Size.X, 0.7f, 1.3f);
+            Assert.InRange(far.Bounds.Size.Z / near.Bounds.Size.Z, 0.7f, 1.3f);
+        }
+    }
+
+    // The market square rises a little to its middle, but nobody notices it as a hill
+    [Fact]
+    public void TheMarketSquareIsSlightlyCurved()
+    {
+        float middle = Village.Terrain.Height(Layout.ToWorld(Layout.MarketCenter));
+        float border = Layout.MarketSquare.Average(p => Village.Terrain.Height(Layout.ToWorld(p)));
+        Assert.InRange(middle - border, 0.3f, 0.9f);
+    }
+
+    // The stripes of the trim sheet lie below each other without gaps, and no triangle reaches into another stripe
+    [Fact]
+    public void EveryTriangleOfAHouseStaysInOneStripeOfTheTrimSheet()
+    {
+        Trim[] stripes = [Trim.Plaster, Trim.Stone, Trim.Tiles, Trim.Thatch, Trim.Beam, Trim.Plank, Trim.Glass];
+        int top = 0;
+        foreach (Trim stripe in stripes)
+        {
+            Assert.Equal(top, stripe.Top);
+            top += stripe.Height;
+        }
+        Assert.Equal(1024, top);
+
+        foreach (Building building in Layout.Buildings.Where(b => b.Kind is BuildingKind.House or BuildingKind.Church))
+        {
+            MeshData mesh = TimberHouse.Create(building);
+            for (int i = 0; i < mesh.Indices.Length; i += 3)
+            {
+                float[] pixels = [.. mesh.Indices.Skip(i).Take(3).Select(index => (1 - mesh.Vertices[index].TexCoord.Y) * 1024)];
+                Assert.Contains(stripes, stripe => pixels.All(y => y > stripe.Top && y < stripe.Top + stripe.Height));
+            }
+        }
+    }
+
+    // Beams and doors stand out a little, but nobody who walks along a wall may see them from inside
+    [Fact]
+    public void NothingAtTheHeightOfTheEyesStandsFarOutOfAHouse()
+    {
+        foreach (Building building in Layout.Buildings.Where(b => b.Kind == BuildingKind.House))
+            foreach (Vertex vertex in TimberHouse.Create(building).Vertices.Where(v => v.Position.Y is > 0.3f and < 2))
+                Assert.True(MathF.Abs(vertex.Position.X) < building.Size.X / 2 + 0.2f && MathF.Abs(vertex.Position.Z) < building.Size.Y / 2 + 0.2f, $"{building.Name}: {vertex.Position}");
+    }
+
+    // The whole village closer together: still possible to get through the gate to the market square
+    [Fact]
+    public void TheVillageCanBeMovedTogether()
+    {
+        float normal = Layout.Spacing;
+        Layout.Spacing = 0.8f;
+        try
+        {
+            Walker walker = At(Layout.Places[0].Position, Create());
+            foreach (Vector2 target in new[] { new Vector2(57.2f, 31), new(54, 21), Layout.Places[1].Position }) WalkTo(walker, target);
+            Assert.True((walker.Position - Layout.ToWorld(Layout.Places[1].Position)).Length < 0.5f, $"stopped at {Layout.ToPlan(walker.Position)}");
+        }
+        finally { Layout.Spacing = normal; }
+    }
+}

@@ -1,0 +1,284 @@
+using Engine.Geometry;
+using Landscape;
+using OpenTK.Mathematics;
+
+namespace Village;
+
+// Half-timbered houses, and the church out of stone. Everything here is in the coordinates of the building: x and z from its middle,
+// y = 0 at the ground. Beams, windows and doors are real geometry, only the material comes from the trim sheet. They are larger than
+// in reality: thin things disappear below brush strokes, or flicker.
+internal sealed class TimberHouse
+{
+    private const float BeamWidth = 0.26f, BeamDepth = 0.07f;
+    private const float BayWidth = 1.9f;                    // about this far from one post to the next
+    private const float PlinthHeight = 0.45f;
+    private const float Overhang = 0.22f;                   // every floor is a little larger than the one below
+    private const float WindowWidth = 0.8f, WindowHeight = 1.05f, ShutterWidth = 0.36f;
+    private const float DoorHeight = 2.15f;
+
+    // One side of a floor. x = to the right, y = up from the ground, both along the wall
+    private readonly record struct Side(Vector3 Middle, Vector3 Right, Vector3 Normal, float Length)
+    {
+        public Vector3 At(float x, float y, float outside = 0) => Middle + Right * x + Vector3.UnitY * y + Normal * outside;
+    }
+
+    private readonly Building _building;
+    private readonly Shapes _shapes = new();
+
+    private TimberHouse(Building building) => _building = building;
+
+    public static MeshData Create(Building building)
+    {
+        var house = new TimberHouse(building);
+        if (building.Kind == BuildingKind.Church) house.BuildChurch();
+        else house.BuildHouse();
+        return house._shapes.Finish();
+    }
+
+    private static Side[] Sides(Vector2 size) => new Vector3[] { new(0, 0, 1), new(0, 0, -1), new(1, 0, 0), new(-1, 0, 0) }.Select(normal =>
+        new Side(normal * new Vector3(size.X / 2, 0, size.Y / 2), Vector3.Cross(Vector3.UnitY, normal), normal, normal.X == 0 ? size.X : size.Y)).ToArray();
+
+    // The doors of all houses look towards the market square
+    private bool IsFront(Side side)
+    {
+        Vector2 toMarket = Obstacle.Turn(Layout.MarketCenter - _building.WorldPosition, -_building.Radians);
+        return Vector3.Dot(side.Normal, new(toMarket.X, 0, toMarket.Y)) >= Sides(_building.Size).Max(other => Vector3.Dot(other.Normal, new(toMarket.X, 0, toMarket.Y))) - 0.01f;
+    }
+
+    private void BuildHouse()
+    {
+        Vector2 size = _building.Size;
+        int floors = Math.Max((int)(_building.WallHeight / 2.4f), 1);
+        Block(Trim.Stone, size + new Vector2(0.1f), -Buildings.BelowGround, PlinthHeight);
+
+        float bottom = PlinthHeight;
+        for (int floor = 0; floor < floors; floor++)
+        {
+            float top = _building.WallHeight * (floor + 1) / floors;
+            bool isStone = floor == 0 && _building.StoneGroundFloor;
+            if (floor > 0) size += new Vector2(2 * Overhang);
+            Block(isStone ? Trim.Stone : Trim.Plaster, size, bottom, top);
+            foreach (Side side in Sides(size))
+            {
+                Front(side, bottom, top, floor == 0 && IsFront(side), isStone);
+                // the ends of the joists that carry the next floor
+                if (floor + 1 < floors)
+                    for (float x = -side.Length / 2 + 0.5f; x < side.Length / 2; x += 0.95f) Timber(side, new(x, top - 0.1f), new(x, top + 0.1f), 0.2f, Overhang + BeamDepth);
+            }
+            bottom = top;
+        }
+
+        float height = MathF.Min(size.X, size.Y) * 0.5f;
+        _shapes.GableRoof(size, bottom, height, 0.45f, _building.Roof, Trim.Plaster);
+        foreach (Side side in Sides(size).Where(side => side.Length <= MathF.Min(size.X, size.Y) && (side.Normal.X != 0) == size.X > size.Y)) Gable(side, bottom, height);
+
+        OnTheRoof(size, bottom, height);
+        if (_building.HasSign) Sign(Sides(_building.Size).First(IsFront));
+    }
+
+    private void Block(Trim material, Vector2 size, float bottom, float top)
+    {
+        _shapes.Material = material;
+        _shapes.Box(new(0, (bottom + top) / 2, 0), new(size.X, top - bottom, size.Y));
+    }
+
+    private void Timber(Side side, Vector2 from, Vector2 to, float width = BeamWidth, float depth = BeamDepth)
+    {
+        _shapes.Material = Trim.Beam;
+        _shapes.Beam(side.At(from.X, from.Y), side.At(to.X, to.Y), side.Normal, width, depth);
+    }
+
+    // One floor of a wall: posts, and between them windows, braces and perhaps a door
+    private void Front(Side side, float bottom, float top, bool hasDoor, bool isStone)
+    {
+        int bays = Math.Max((int)MathF.Round(side.Length / BayWidth), 2);
+        float bay = side.Length / bays, sill = bottom + 0.95f, lintel = MathF.Min(sill + WindowHeight, top - 0.35f);
+        int door = hasDoor ? bays / 2 : -1;
+        for (int i = 0; i < bays; i++)
+        {
+            float left = -side.Length / 2 + i * bay, right = left + bay, middle = left + bay / 2;
+            bool isCorner = i == 0 || i == bays - 1;
+            if (i == door) Door(side, middle);
+            else
+            {
+                // in the middle of the wall every second bay has a window
+                if (!isCorner && (i - door) % 2 == 0 || bays == 3 && i == 1) Window(side, middle, sill, lintel);
+                if (isStone) continue;
+                Timber(side, new(left, sill - 0.1f), new(right, sill - 0.1f), 0.2f);
+                // against the wind: from the foot of the inner post to the top of the corner post
+                if (isCorner) Timber(side, new(i == 0 ? right : left, bottom), new(i == 0 ? left : right, top - 0.2f), 0.22f, BeamDepth - 0.015f);
+                Timber(side, new(left, bottom + 0.1f), new(right, bottom + 0.1f));
+            }
+            if (isStone) continue;
+            if (!isCorner || i == door) Timber(side, new(left, MathF.Max(lintel, i == door ? DoorHeight : 0) + 0.1f), new(right, MathF.Max(lintel, i == door ? DoorHeight : 0) + 0.1f), 0.2f);
+            if (i > 0) Timber(side, new(left, bottom), new(left, top), depth: BeamDepth + 0.01f);
+        }
+        if (isStone) return;
+        foreach (float end in new[] { -1f, 1f }) Timber(side, new(end * (side.Length - BeamWidth) / 2, bottom), new(end * (side.Length - BeamWidth) / 2, top), BeamWidth + 0.04f, BeamDepth + 0.01f);
+        Timber(side, new(-side.Length / 2, top - 0.13f), new(side.Length / 2, top - 0.13f), depth: BeamDepth + 0.02f);
+    }
+
+    private void Window(Side side, float x, float bottom, float top)
+    {
+        const float half = WindowWidth / 2, frame = 0.1f;
+        _shapes.Material = Trim.Glass;
+        _shapes.Quad(side.At(x - half, bottom, 0.02f), side.At(x + half, bottom, 0.02f), side.At(x + half, top, 0.02f), side.At(x - half, top, 0.02f), side.Normal);
+        foreach (float at in new[] { x - half, x, x + half }) Timber(side, new(at, bottom), new(at, top), frame, 0.09f);
+        foreach (float at in new[] { bottom, top }) Timber(side, new(x - half - 0.05f, at), new(x + half + 0.05f, at), frame, 0.1f);
+        // the open shutters
+        _shapes.Material = Trim.Plank;
+        foreach (float at in new[] { -1f, 1f })
+        {
+            float shutter = x + at * (half + ShutterWidth / 2 + 0.04f);
+            _shapes.Beam(side.At(shutter, bottom), side.At(shutter, top), side.Normal, ShutterWidth, 0.1f);
+        }
+    }
+
+    private void Door(Side side, float x)
+    {
+        const float half = 0.62f;
+        _shapes.Material = Trim.Plank;
+        _shapes.Beam(side.At(x, 0), side.At(x, DoorHeight), side.Normal, 2 * half, 0.09f);
+        foreach (float at in new[] { x - half, x + half }) Timber(side, new(at, 0), new(at, DoorHeight), 0.2f, 0.14f);
+        Timber(side, new(x - half - 0.1f, DoorHeight), new(x + half + 0.1f, DoorHeight), 0.22f, 0.15f);
+        foreach (float y in new[] { 0.45f, 1.6f }) Timber(side, new(x - half, y), new(x + half, y), 0.12f, 0.11f);
+    }
+
+    // The triangle below the roof
+    private void Gable(Side side, float bottom, float height)
+    {
+        float half = side.Length / 2;
+        float HeightAt(float x) => bottom + height * (1 - MathF.Abs(x) / half) - 0.12f;
+        foreach (float end in new[] { -1f, 1f }) Timber(side, new(end * half, bottom - 0.05f), new(0, bottom + height - 0.05f), depth: BeamDepth + 0.01f);
+        int posts = (int)(half / BayWidth);
+        for (int i = -posts; i <= posts; i++)
+            if (HeightAt(i * BayWidth) - bottom > 0.5f) Timber(side, new(i * BayWidth, bottom), new(i * BayWidth, HeightAt(i * BayWidth)));
+        for (float y = 1.9f; y < height - 0.8f; y += 1.9f)
+        {
+            float wide = half * (1 - y / height);
+            Timber(side, new(-wide, bottom + y), new(wide, bottom + y), depth: BeamDepth + 0.02f);
+        }
+        if (height > 4) foreach (float x in new[] { -0.5f, 0.5f }) Window(side, x * BayWidth, bottom + 0.5f, bottom + 1.5f);
+    }
+
+    // Chimney, windows in the roof, and a small tower for the town hall
+    private void OnTheRoof(Vector2 size, float bottom, float height)
+    {
+        bool alongX = size.X > size.Y;
+        float length = MathF.Max(size.X, size.Y), half = MathF.Min(size.X, size.Y) / 2;
+        // now z goes along the ridge and x across
+        Matrix4 turn = alongX ? Matrix4.CreateRotationY(MathF.PI / 2) : Matrix4.Identity;
+        _shapes.Place = turn;
+        if (length > 9)
+        {
+            _shapes.Material = Trim.Stone;
+            _shapes.Box(new(half * 0.25f, bottom + height * 0.95f, length * 0.27f), new(0.9f, height * 0.4f + 1.6f, 0.9f));
+        }
+        if (length > 14 && _building.Roof == Trim.Tiles)
+            foreach (float side in new[] { 0, MathF.PI })
+                for (float z = -length / 2 + 3.5f; z <= length / 2 - 3.4f; z += (length - 7) / MathF.Max(MathF.Floor((length - 7) / 4.2f), 1))
+                {
+                    // its front stands on the roof, a third of the way up; behind it runs into the roof
+                    var window = new Vector2(1.7f, 2.6f);
+                    _shapes.Place = Matrix4.CreateRotationY(MathF.PI / 2) * Matrix4.CreateTranslation(half * 0.62f - window.Y / 2, bottom + height * 0.38f, z) * Matrix4.CreateRotationY(side) * turn;
+                    Block(Trim.Plaster, window, -0.6f, 1.45f);
+                    Side front = Sides(window)[0];
+                    Window(front, 0, 0.3f, 1.25f);
+                    foreach (float x in new[] { -0.76f, 0.76f }) Timber(front, new(x, -0.4f), new(x, 1.45f), 0.18f);
+                    _shapes.GableRoof(window, 1.45f, 0.85f, 0.22f, Trim.Tiles, Trim.Plaster);
+                }
+        _shapes.Place = Matrix4.CreateTranslation(0, bottom + height, 0);
+        if (_building.HasTurret)
+        {
+            var tower = new Vector2(2.2f);
+            Block(Trim.Plank, tower, -1.2f, 2.2f);
+            foreach (Side side in Sides(tower))
+            {
+                foreach (float x in new[] { -1f, 0, 1f }) Timber(side, new(x, -1), new(x, 2.2f), 0.2f);
+                Timber(side, new(-1.1f, 1), new(1.1f, 1), 0.2f);
+            }
+            _shapes.Material = Trim.Tiles;
+            _shapes.PointedRoof(tower, 2.2f, 3.4f, 0.3f);
+        }
+        _shapes.Place = Matrix4.Identity;
+    }
+
+    // A board on a beam next to the door: here one can get in
+    private void Sign(Side side)
+    {
+        float x = 1.9f, y = 2.9f;
+        Timber(side, new(x, y), new(x, y + 0.14f), 0.14f, 1.35f);
+        _shapes.Material = Trim.Plank;
+        _shapes.Beam(side.At(x - 0.04f, y - 0.42f, 0.8f), side.At(x + 0.04f, y - 0.42f, 0.8f), side.Normal, 0.8f, 0.45f);
+    }
+
+    // ---- church ----
+
+    private void BuildChurch()
+    {
+        Vector2 size = _building.Size;
+        float wall = _building.WallHeight;
+        Block(Trim.Stone, size, -Buildings.BelowGround, wall);
+        Block(Trim.Stone, size + new Vector2(0.3f), -Buildings.BelowGround, 0.7f);
+        foreach (Side side in Sides(size))
+        {
+            int bays = Math.Max((int)MathF.Round(side.Length / 4.6f), 1);
+            float bay = side.Length / bays;
+            for (int i = 0; i < bays; i++)
+            {
+                float x = -side.Length / 2 + (i + 0.5f) * bay;
+                if (IsFront(side) && i == bays / 2) Portal(side, x);
+                else PointedWindow(side, x, 2.6f, wall - 2.6f, 1.3f, Trim.Glass);
+            }
+        }
+        foreach ((Vector3 center, Vector3 buttress) in Buttresses(_building))
+        {
+            _shapes.Material = Trim.Stone;
+            _shapes.Box(center, buttress);
+        }
+        float height = MathF.Min(size.X, size.Y) * 0.6f;
+        _shapes.GableRoof(size, wall, height, 0.4f, _building.Roof, Trim.Stone);
+    }
+
+    // Pillars against the long walls, between the windows
+    public static IEnumerable<(Vector3 Center, Vector3 Size)> Buttresses(Building church)
+    {
+        const float depth = 0.7f;
+        int bays = (int)MathF.Round(church.Size.Y / 4.6f);
+        foreach (float side in new[] { -1f, 1f })
+            for (int i = 1; i < bays; i++)
+                yield return (new(side * (church.Size.X + depth) / 2, church.WallHeight * 0.4f - 1, (i / (float)bays - 0.5f) * church.Size.Y), new(depth, church.WallHeight * 0.8f + 2, 0.9f));
+    }
+
+    private void PointedWindow(Side side, float x, float bottom, float top, float width, Trim filling)
+    {
+        float half = width / 2;
+        Vector2 left = new(x - half, bottom), right = new(x + half, bottom), leftTop = new(x - half, top), rightTop = new(x + half, top), tip = new(x, top + width);
+        _shapes.Material = filling;
+        _shapes.Quad(side.At(left.X, bottom, 0.02f), side.At(right.X, bottom, 0.02f), side.At(right.X, top, 0.02f), side.At(left.X, top, 0.02f), side.Normal);
+        _shapes.Quad(side.At(left.X, top, 0.02f), side.At(right.X, top, 0.02f), side.At(x, tip.Y, 0.02f), side.At(x, tip.Y, 0.02f), side.Normal);
+        _shapes.Material = Trim.Stone;
+        foreach ((Vector2 from, Vector2 to) in new[] { (left, leftTop), (right, rightTop), (leftTop, tip), (rightTop, tip), (left, right), (new(x, bottom), tip) })
+            _shapes.Beam(side.At(from.X, from.Y), side.At(to.X, to.Y), side.Normal, from.X == x ? 0.14f : 0.3f, 0.14f);
+    }
+
+    private void Portal(Side side, float x)
+    {
+        PointedWindow(side, x, 0, 2.9f, 2.6f, Trim.Plank);
+        _shapes.Material = Trim.Stone;
+        _shapes.Beam(side.At(x - 2, 0.1f), side.At(x + 2, 0.1f), side.Normal, 0.2f, 0.9f);
+    }
+
+    public static MeshData CreateTower(Building building)
+    {
+        var tower = new TimberHouse(building);
+        float wall = building.WallHeight;
+        tower.Block(Trim.Stone, building.Size, -Buildings.BelowGround, wall);
+        foreach (float y in new[] { 0.7f, wall * 0.45f, wall - 5 }) tower.Block(Trim.Stone, building.Size + new Vector2(0.3f), y - 0.3f, y);
+        // openings for the sound of the bell
+        foreach (Side side in Sides(building.Size)) tower.PointedWindow(side, 0, wall - 4, wall - 2.2f, 1.5f, Trim.Plank);
+        tower._shapes.Material = Trim.Tiles;
+        tower._shapes.PointedRoof(building.Size, wall, 8, 0.35f);
+        return tower._shapes.Finish();
+    }
+}

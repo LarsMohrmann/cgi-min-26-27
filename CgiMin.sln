@@ -24,6 +24,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Painting", "Painting\Painti
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Landscape", "Landscape\Landscape.csproj", "{3B7C91E4-5A2D-4E68-9F10-C84D27B6A15E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Village", "Village\Village.csproj", "{7D15A8F2-63BE-4C09-8E47-A92F0C6D31B4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -74,5 +76,9 @@ Global
 		{3B7C91E4-5A2D-4E68-9F10-C84D27B6A15E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8E2B5D71-94AC-4F36-B0E7-6D1C3A9F5B28}.Release|Any CPU.Build.0 = Release|Any CPU
 		{3B7C91E4-5A2D-4E68-9F10-C84D27B6A15E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7D15A8F2-63BE-4C09-8E47-A92F0C6D31B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7D15A8F2-63BE-4C09-8E47-A92F0C6D31B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7D15A8F2-63BE-4C09-8E47-A92F0C6D31B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7D15A8F2-63BE-4C09-8E47-A92F0C6D31B4}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

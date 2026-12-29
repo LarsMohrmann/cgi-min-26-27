@@ -1,0 +1,121 @@
+using Engine.Geometry;
+using Engine.Materials;
+using Engine.OpenGL;
+using Engine.Scenes;
+using Landscape;
+using OpenTK.Mathematics;
+
+namespace Village;
+
+// Puts everything into the scene: from here on it lies on the graphics card.
+internal sealed class VillageScene : IDisposable
+{
+    private readonly Scene _scene;
+    private readonly List<Mesh> _meshes = new();
+    private readonly List<PlantGroup> _groups = new();
+    private readonly Texture _color = Load("trimsheet_color"), _surface = Load("trimsheet_surface");
+    private readonly Texture _pavingColor = Load("paving_color"), _pavingSurface = Load("paving_surface");
+
+    public Terrain Terrain { get; }
+    public Walker Walker { get; }
+    public GroundMaterial GroundMaterial { get; }
+    public RiverMaterial RiverMaterial { get; } = new();
+    public Dictionary<Species, TreeMaterial> TreeMaterials { get; } = new();
+    public SceneNode RiverSurface { get; }
+
+    public VillageScene(Scene scene)
+    {
+        _scene = scene;
+        GroundMaterial = new GroundMaterial(_pavingColor, _pavingSurface);
+        var river = new River();
+        Terrain = new Terrain(river);
+        var buildings = new Buildings(Terrain);
+        var forest = new Forest(Terrain);
+        Walker = new Walker(Terrain, new ObstacleGrid(buildings.Obstacles.Concat(forest.Obstacles())));
+
+        for (int tile = 0; tile < Terrain.Tiles * Terrain.Tiles; tile++)
+        {
+            Vector2 center = Terrain.TileCenter(tile);
+            Add($"Tile {tile}", new Mesh(Terrain.CreateTile(tile)), GroundMaterial, new Vector3(center.X, 0, center.Y));
+        }
+        foreach (Part part in buildings.Parts)
+            Add(part.Name, new Mesh(part.Mesh), new HouseMaterial(_color, _surface, part.PlasterColor), part.Position).Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        AddPlants(forest);
+        AddTrees();
+        RiverSurface = Add("River", new Mesh(river.CreateSurface()), RiverMaterial, Vector3.Zero);
+        RiverSurface.CastShadows = false;
+    }
+
+    private static Texture Load(string name) => Texture.FromFile(Path.Combine(AppContext.BaseDirectory, "Assets", $"{name}.png"));
+
+    private SceneNode Add(string name, Mesh mesh, Material material, Vector3 position)
+    {
+        mesh.Name = name;
+        _meshes.Add(mesh);
+        return _scene.Add(new SceneNode(name, mesh, material) { Position = position, IsStatic = true });
+    }
+
+    // Trees in the village: every one is different
+    private void AddTrees()
+    {
+        for (int i = 0; i < Layout.Trees.Length; i++)
+        {
+            Tree tree = Layout.Trees[i];
+            Vector2 p = Layout.ToWorld(tree.Position);
+            Add($"Tree {i}", new Mesh(TreeShape.Create(tree.Species, i), [new Vector4(0, 0, 0, tree.Height)]), GetMaterial(tree.Species), new Vector3(p.X, Terrain.Height(p), p.Y));
+        }
+    }
+
+    // Trees of the same kind have the same material
+    private TreeMaterial GetMaterial(Species species)
+    {
+        if (!TreeMaterials.TryGetValue(species, out TreeMaterial? material)) TreeMaterials[species] = material = new TreeMaterial(species);
+        return material;
+    }
+
+    // The forest: the same trees again and again (instancing), in groups that are drawn with more or less detail. Where nobody can
+    // walk the groups are larger and always simple.
+    private void AddPlants(Forest forest)
+    {
+        const float small = 32, large = 128, near = 192;
+        var shapes = new Mesh[Forest.Shapes.Length, 3];
+        for (int shape = 0; shape < Forest.Shapes.Length; shape++)
+            for (int detail = 0; detail < 3; detail++)
+            {
+                (Species species, int seed) = Forest.Shapes[shape];
+                _meshes.Add(shapes[shape, detail] = new Mesh(TreeShape.Create(species, seed, (Detail)detail)));
+            }
+
+        foreach (var group in forest.Plants.GroupBy(plant =>
+        {
+            bool isNear = MathF.Max(MathF.Abs(plant.Foot.X), MathF.Abs(plant.Foot.Z)) < near;
+            float size = isNear ? small : large;
+            return (plant.Shape, isNear, MathF.Floor(plant.Foot.X / size), MathF.Floor(plant.Foot.Z / size));
+        }))
+        {
+            (int shape, bool isNear, _, _) = group.Key;
+            // the node is in the middle of its plants, so that the bounding sphere is small
+            var middle = new Vector3(group.Average(p => p.Foot.X), group.Average(p => p.Foot.Y), group.Average(p => p.Foot.Z));
+            Vector4[] instances = group.Select(p => new Vector4(p.Foot - middle, p.Height)).ToArray();
+            Mesh[] meshes = Enumerable.Range(isNear ? 0 : 2, isNear ? 3 : 1).Select(detail => new Mesh(shapes[shape, detail], instances)).ToArray();
+            _meshes.AddRange(meshes[..^1]);     // the last one is added with the node
+            SceneNode node = Add($"Forest {group.Key}", meshes[^1], GetMaterial(Forest.Shapes[shape].Species), middle);
+            _groups.Add(new PlantGroup(node, meshes));
+        }
+    }
+
+    public void Update(Vector3 camera)
+    {
+        foreach (PlantGroup group in _groups) group.Update(camera);
+    }
+
+    public void Dispose()
+    {
+        // the groups of trees before the trees whose triangles they use
+        foreach (Mesh mesh in Enumerable.Reverse(_meshes)) mesh.Dispose();
+        _color.Dispose();
+        _surface.Dispose();
+        _pavingColor.Dispose();
+        _pavingSurface.Dispose();
+    }
+}
