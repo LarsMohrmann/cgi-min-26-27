@@ -18,6 +18,10 @@ uniform float uPointLightRadius;
 uniform vec3 uPointLightAmbientColor;
 uniform vec3 uPointLightDiffuseColor;   // the color of the light ("radiance" at distance 0)
 
+// the light can be limited to a box, e.g. a room: there all coordinates are between -1 and 1
+uniform int uHasBox;
+uniform mat4 uWorldToBox;
+
 out vec4 outColor;
 
 const float PI = 3.14159265359;
@@ -115,6 +119,7 @@ void main()
 
     // the world position of the surface at this pixel
     vec3 worldPosition = texture(gPosition, fragmentScreenCoordinates).rgb;
+    if (uHasBox == 1 && any(greaterThan(abs((vec4(worldPosition, 1.0) * uWorldToBox).xyz), vec3(1.0)))) discard;
     vec3 V = normalize(uCameraPosition - worldPosition);
 
     // unlike the directional light, the light direction is different for every pixel

@@ -31,6 +31,8 @@ internal sealed class PointLightPassMaterial : Material
 
         shader.SetVector3("uPointLightPosition", light.Position);
         shader.SetFloat("uPointLightRadius", light.Radius);
+        shader.SetInt("uHasBox", light.Box is null ? 0 : 1);
+        shader.SetMatrix4("uWorldToBox", light.Box ?? Matrix4.Identity);
         shader.SetVector3("uPointLightAmbientColor", light.AmbientColor);
         shader.SetVector3("uPointLightDiffuseColor", light.DiffuseColor);
     }

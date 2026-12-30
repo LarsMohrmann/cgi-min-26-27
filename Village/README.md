@@ -17,7 +17,7 @@ dotnet run -c Release --project Village -- --spacing 0.8                (everyth
 | C | walk / fly: right mouse button + mouse, WASD, Q/E = down/up, Shift = faster |
 | V | normal / oil / watercolor / brushstrokes / finebrushstrokes (option `--style NAME`) |
 | R | vignette on/off (option `--no-vignette`) |
-| E | open and close a door (only the tavern has one that opens) |
+| E | open and close a door (the tavern, the inn, its guest room and the side entrance of the church have one that opens) |
 | N | day / afternoon / evening / night / storm (option `--time-of-day NAME`) |
 | F | fullscreen on/off |
 | Tab | text on/off |
@@ -66,12 +66,18 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Barn of the mill**: a wooden floor (`Buildings.BarnFloor`), because the bank goes down to the river there, and a heap of flour sacks.
 - **Meadow of the farm**: a haystack, and an open gate at its back (`Layout.MeadowGate`). The stone in front of the town wall is in `Layout.Things`, with a
   second place behind the gate as a comment.
-- **A house one can enter** (`Room.cs`, `Tavern.cs`; `HasRoom` in `Layout.cs`): the walls of its ground floor have real holes.
-  - Windows: the glass has only one side. From outside one sees the panes, from inside back-face culling removes them, and one looks at the village.
-    Nothing is switched. The glass casts no shadow, so the sun shines on the floor.
-  - Light: `house.frag.glsl` calculates for every point in the room how much of the sky its windows and the door let in. Hearth and lanterns always
-    burn. `VillageMoods.RoomExposures`: the eyes get used to the dark room.
-  - The furniture is only drawn from inside or while the door is open. `--open-doors` opens it for screenshots.
+- **Houses one can enter** (`OpenHouse.cs`; `Inside` in `Layout.cs`): `Tavern.cs`, and `Inn.cs` with a counter, stairs, a corridor with five
+  rooms, and one of them open: the guest room with a window to the market square. `Interior.cs` has the furniture both share.
+  - `Nave.cs` is the church: pillars and a vault (the higher one of two crossing tunnels), altar, choir stalls, pulpit, pews. One comes in
+    through the side entrance, which has two leaves; the main portal stays closed. The panes behind the altar are colored (`stainedGlass` in
+    `house.frag.glsl`), all other windows are open to look out.
+  - Windows: the walls have real holes, and the glass has only one side. From outside one sees the panes, from inside back-face culling removes
+    them, and one looks at the village. Nothing is switched. The glass casts no shadow, so the sun shines on the floor.
+  - Light: `house.frag.glsl` calculates for every point how much of the sky the windows and the door of its room let in. Rooms with the same
+    number (`Room.Light`) share their light. Hearths and lanterns always burn; `PointLight.Box` keeps their light within the walls.
+    `VillageMoods.RoomExposures`: the eyes get used to the dark room.
+  - Floors: `OpenHouse.FloorAt` gives the highest floor the feet can reach, so one can walk above and below the same place.
+  - What is inside is only drawn from inside or while the entrance is open. `--open-doors` opens all doors for screenshots.
 - **Ivy and shrubs** (`Greenery.cs`): tendrils climb up the town wall, the church and some corners of low houses; leaves lie around them.
 - **Mill wheel** (`MillWheel.cs`): its edge moves almost as fast as the river, in the same direction. For the painted looks it is a
   `MovingObject`, so the brush strokes turn with it.
@@ -92,5 +98,5 @@ GeForce RTX 4060, 1920x1080, on the jetty: fine brush strokes 16.3 ms (61 fps).
 
 ## Still missing
 
-Other houses one can enter, the kitchen and the upper floor of the tavern, people, a boat, and everything at the other bank. There is no grass: blades are
+More houses one can enter, the kitchens and the upper floor of the tavern, people, a boat, and everything at the other bank. There is no grass: blades are
 smaller than a brush stroke.

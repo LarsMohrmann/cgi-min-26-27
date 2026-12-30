@@ -34,8 +34,9 @@ internal sealed class HouseMaterial(Texture color, Texture surface, Vector3 plas
     public Vector3 WindowLight { get; set; }        // linear HDR color, only for windows with light
     public bool IsInside { get; init; }
 
-    // What lies in this room only gets the light of the sky that comes in through its windows and its door
-    public Room? Room { get; set; }
+    // What lies in a room of this house only gets the light of the sky that comes in through its windows and its door
+    public OpenHouse? House { get; set; }
+    public Vector3 GlassLight { get; set; }         // of the sky behind colored panes
     public float DoorLight { get; set; } = 1;       // 0 = the door is closed
 
     protected override void ApplyUniforms(ShaderProgram shader)
@@ -44,14 +45,22 @@ internal sealed class HouseMaterial(Texture color, Texture surface, Vector3 plas
         shader.SetTexture("uSurfaceTexture", surface, 1);
         shader.SetVector3("uPlasterColor", plasterColor);
         shader.SetVector3("uWindowLight", WindowLight);
-        shader.SetInt("uOpeningCount", Room?.Openings.Length ?? 0);
-        if (Room is null) return;
-        shader.SetMatrix4("uToRoom", Room.ToRoom);
-        shader.SetVector3("uRoomSize", new Vector3(Room.Building.Size.X / 2 - 0.01f, Room.Ceiling, Room.Building.Size.Y / 2 - 0.01f));
-        for (int i = 0; i < Room.Openings.Length; i++)
+        shader.SetVector3("uGlassLight", GlassLight);
+        shader.SetInt("uOpeningCount", House?.Openings.Length ?? 0);
+        if (House is null) return;
+        shader.SetMatrix4("uToHouse", House.ToHouse);
+        shader.SetVector2("uHouseSize", House.Building.Size / 2);
+        shader.SetInt("uRoomCount", House.Rooms.Length);
+        for (int i = 0; i < House.Rooms.Length; i++)
         {
-            Opening opening = Room.Openings[i];
+            shader.SetVector4($"uRoomLow[{i}]", new Vector4(House.Rooms[i].Low, House.Rooms[i].Light));
+            shader.SetVector3($"uRoomHigh[{i}]", House.Rooms[i].High);
+        }
+        for (int i = 0; i < House.Openings.Length; i++)
+        {
+            Opening opening = House.Openings[i];
             shader.SetVector4($"uOpenings[{i}]", new Vector4(opening.Middle, opening.Area * (opening.IsDoor ? DoorLight : 1)));
+            shader.SetFloat($"uOpeningLight[{i}]", House.LightOf(opening));
         }
     }
 }

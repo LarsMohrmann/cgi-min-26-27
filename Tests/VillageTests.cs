@@ -4,7 +4,6 @@ using OpenTK.Mathematics;
 using Village;
 using Buildings = Village.Buildings;
 using Part = Village.Part;
-using Room = Village.Room;
 using Terrain = Village.Terrain;
 using Walker = Village.Walker;
 
@@ -226,18 +225,35 @@ public class VillageTests
         Assert.True(Village.Terrain.Height(position.Xz) < 0.3f);
     }
 
-    // Up both steps to the side entrance of the church, and there the door stops
+    // Up both steps to the side entrance of the church. There the closed door stops; the open one leads to the altar
     [Fact]
-    public void TheStepsOfTheChurchCanBeClimbed()
+    public void TheAltarOfTheChurchCanBeReached()
     {
-        Building church = TimberHouse.Church;
-        Vector2 InWorld(float outside) => church.WorldPosition + Obstacle.Turn(new Vector2(-church.Size.X / 2 - outside, TimberHouse.SideDoorAt * church.Size.Y), church.Radians);
-        Walker walker = At(Layout.ToPlan(InWorld(4)));
+        OpenHouse church = HouseOf(Inside.Church);
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [church]);
+        float half = church.Building.Size.X / 2, door = TimberHouse.SideDoorAt * church.Building.Size.Y;
+        walker.Place(Vector3.TransformPosition(new(-half - 4, 0, door), church.ToWorld).Xz, Vector3.UnitX);
         float start = walker.Eye.Y;
-        WalkTo(walker, Layout.ToPlan(InWorld(0)), 5);
-        Assert.Equal(2.4f + Walker.EyeHeight, walker.Eye.Y, 0.02f);
+        WalkIn(church, walker, (-5.5f, door));
+        Assert.Equal(OpenHouse.ChurchFloor + Walker.EyeHeight, Local(church, walker).Y, 0.02f);
         Assert.InRange(walker.Eye.Y - start, 0.2f, 0.5f);
-        Assert.InRange((walker.Position - InWorld(0)).Length, 0.2f, 0.5f);
+        Assert.InRange(-half - Local(church, walker).X, 0.2f, 0.5f);
+
+        Assert.Equal(2, church.Entrance.Hinges.Length);
+        Open(church.Entrance, walker);
+        WalkIn(church, walker, (-5.5f, door), (0, door), (0, -5), (0, -9.5f), (0, -14));
+        // on the third step, in front of the altar
+        Vector3 p = Local(church, walker);
+        Assert.True(MathF.Abs(p.X) < 0.3f && p.Z is > -11.6f and < -10.9f, $"at {p}");
+        Assert.Equal(OpenHouse.ChurchFloor + 0.45f + Walker.EyeHeight, p.Y, 0.02f);
+
+        foreach ((float, float) place in new[] { (0f, -5f), (0, door), (0, 20), (0, door), (20, door), (0, door), (-5.5f, door) })
+        {
+            WalkIn(church, walker, place);
+            Assert.True(church.Contains(walker.Eye), $"left the church at {Local(church, walker)}");
+        }
+        WalkIn(church, walker, (-half - 4, door));
+        Assert.Equal(start, walker.Eye.Y, 0.02f);
     }
 
     // From the way into the meadow of the farm: only through the gate at its back
@@ -271,34 +287,102 @@ public class VillageTests
         Assert.InRange(Triangles(TimeOfDay.Evening), 1, Triangles(TimeOfDay.Day) / 3);
     }
 
-    // A closed door stops, an open one does not. Inside one can walk to the counter, but not through the walls
+    private static OpenHouse HouseOf(Inside inside) => new Buildings(Village.Terrain).Houses.Single(house => house.Building.Inside == inside);
+
+    // Walks to places in the coordinates of the house
+    private static void WalkIn(OpenHouse house, Walker walker, params (float X, float Z)[] places)
+    {
+        foreach ((float x, float z) in places) WalkTo(walker, Layout.ToPlan(Vector3.TransformPosition(new(x, 0, z), house.ToWorld).Xz), 8);
+    }
+
+    private static void Open(Door door, Walker walker)
+    {
+        door.Toggle(walker.Position);
+        for (int i = 0; i < 90; i++) door.Update(Frame);
+        Assert.True(door.IsOpen);
+    }
+
+    private static Vector3 Local(OpenHouse house, Walker walker) => Vector3.TransformPosition(walker.Eye, house.ToHouse);
+
+    // A closed door stops, an open one does not. Inside one can walk around, but not through the walls
     [Fact]
     public void TheTavernCanBeEntered()
     {
-        Room room = new Buildings(Village.Terrain).Rooms.Single();
-        Vector2 Plan(float x, float z) => Layout.ToPlan(Vector3.TransformPosition(new(x, 0, z), room.ToWorld).Xz);
-        float door = room.Openings.Single(o => o.IsDoor).X, front = room.Building.Size.Y / 2;
-        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [room.Door]);
-        walker.Place(Layout.ToWorld(Plan(door, front + 3)), -Vector3.UnitZ);
-        WalkTo(walker, Plan(door, 0), 4);
-        Assert.False(room.Contains(walker.Eye));
+        OpenHouse house = HouseOf(Inside.Tavern);
+        float door = house.Openings.Single(o => o.IsDoor).X, front = house.Building.Size.Y / 2;
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [house]);
+        walker.Place(Vector3.TransformPosition(new(door, 0, front + 3), house.ToWorld).Xz, -Vector3.UnitZ);
+        WalkIn(house, walker, (door, 0));
+        Assert.False(house.Contains(walker.Eye));
 
-        room.Door.Toggle(walker.Position);
-        for (int i = 0; i < 90; i++) room.Door.Update(Frame);
-        WalkTo(walker, Plan(door, 0), 8);
-        Assert.True(room.Contains(walker.Eye), $"stopped at {walker.Position}");
-        Assert.Equal(Buildings.GroundHeight + Room.Floor + Walker.EyeHeight, walker.Eye.Y, 0.02f);
-        foreach ((float x, float z) in new[] { (12f, 0f), (-12, 0), (0, -12) })
+        Open(house.Entrance, walker);
+        WalkIn(house, walker, (door, 0));
+        Assert.True(house.Contains(walker.Eye), $"stopped at {Local(house, walker)}");
+        Assert.Equal(OpenHouse.Floor + Walker.EyeHeight, Local(house, walker).Y, 0.02f);
+        foreach ((float, float) place in new[] { (12f, 0f), (-12, 0), (0, -12) })
         {
-            WalkTo(walker, Plan(x, z), 8);
-            Assert.True(room.Contains(walker.Eye), $"left the room at {walker.Position}");
+            WalkIn(house, walker, place);
+            Assert.True(house.Contains(walker.Eye), $"left the room at {Local(house, walker)}");
+        }
+    }
+
+    // In through the door, up the stairs, along the corridor into the guest room, and all the way back
+    [Fact]
+    public void TheGuestRoomOfTheInnCanBeReached()
+    {
+        const float up = 2.95f;
+        OpenHouse house = HouseOf(Inside.Inn);
+        float door = -house.Openings.Single(o => o.IsDoor).X, front = house.Building.Size.X / 2;
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [house]);
+        walker.Place(Vector3.TransformPosition(new(front + 3, 0, door), house.ToWorld).Xz, -Vector3.UnitX);
+        void IsAt(float x, float z, float floor)
+        {
+            Vector3 p = Local(house, walker);
+            Assert.True((p - new Vector3(x, floor + Walker.EyeHeight, z)).Length < 0.4f, $"at {p} instead of {x}, {z} on {floor}");
+        }
+
+        WalkIn(house, walker, (7, door));
+        Assert.False(house.Contains(walker.Eye));
+        Open(house.Entrance, walker);
+        // below the guest room one stays on the ground floor
+        WalkIn(house, walker, (7, door), (7, 2.4f));
+        IsAt(7, 2.4f, OpenHouse.Floor);
+        WalkIn(house, walker, (6.5f, -2), (6.5f, -4.8f), (0.2f, -4.8f));
+        IsAt(0.2f, -4.8f, up);
+        WalkIn(house, walker, (0.2f, -1), (6.5f, -1), (6.5f, 1.5f));
+        Assert.True(Local(house, walker).Z < 0, "walked through the closed door");
+
+        Open(house.Doors.Single(d => d != house.Entrance), walker);
+        WalkIn(house, walker, (6.5f, 1.5f), (8.8f, 2.4f));
+        IsAt(8.8f, 2.4f, up);
+        foreach ((float, float) place in new[] { (20f, 2.4f), (8.8f, 20), (8.8f, 2.4f) })
+        {
+            WalkIn(house, walker, place);
+            Assert.True(house.Rooms[^1].Contains(Local(house, walker)), $"left the guest room at {Local(house, walker)}");
+        }
+        WalkIn(house, walker, (6.5f, 1.5f), (6.5f, -1), (0.2f, -1), (0.2f, -4.8f), (6.5f, -4.8f));
+        IsAt(6.5f, -4.8f, OpenHouse.Floor);
+        WalkIn(house, walker, (6.5f, -2), (7, door), (front + 2, door));
+        Assert.False(house.Contains(walker.Eye));
+    }
+
+    [Fact]
+    public void NobodyFallsIntoTheStairs()
+    {
+        OpenHouse house = HouseOf(Inside.Inn);
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [house]);
+        foreach ((float x, float z) in new[] { (2.5f, -3f), (4.6f, -5) })
+        {
+            walker.Place(Vector3.TransformPosition(new(x, 0, z), house.ToWorld).Xz, Vector3.UnitX, Buildings.GroundHeight + 2.95f);
+            WalkIn(house, walker, (2.5f, -5));
+            Assert.Equal(2.95f + Walker.EyeHeight, Local(house, walker).Y, 0.05f);
         }
     }
 
     [Fact]
     public void NobodyIsCaughtInAClosingDoor()
     {
-        Door door = new Buildings(Village.Terrain).Rooms.Single().Door;
+        Door door = HouseOf(Inside.Tavern).Entrance;
         door.OpenAtOnce();
         door.Toggle(door.Middle);
         Assert.True(door.IsOpen);
@@ -311,17 +395,35 @@ public class VillageTests
     [Fact]
     public void WindowsAreOnlyTransparentFromInside()
     {
-        (MeshData house, MeshData glass, Room room) = TimberHouse.CreateWithRoom(Layout.Buildings.Single(b => b.HasRoom), out _);
-        var windows = room.Openings.Where(o => !o.IsDoor).ToArray();
-        Assert.Equal(13, windows.Length);
-        foreach (var window in windows)
+        foreach (Building building in Layout.Buildings.Where(b => b.Inside != Inside.None))
         {
-            // next to the beam in the middle
-            Vector3 inside = window.Side.At(window.X + 0.18f, 1.8f, -0.6f), outside = window.Side.At(window.X + 0.18f, 1.8f, 0.5f);
-            Assert.False(HitsFront(house, inside, outside));
-            Assert.False(HitsFront(glass, inside, outside));
-            Assert.True(HitsFront(glass, outside, inside));
+            (MeshData house, MeshData glass, var openings) = TimberHouse.CreateOpen(building, out _);
+            Assert.True(openings.Length > 10);
+            foreach (var window in openings.Where(o => !o.IsDoor))
+            {
+                // next to the beam in the middle
+                float x = window.X + 0.25f, y = window.Middle.Y;
+                Vector3 inside = window.Side.At(x, y, -1), outside = window.Side.At(x, y, 0.5f);
+                // only behind the altar there are colored panes one cannot look through
+                bool isColored = building.Inside == Inside.Church && window.Side.Normal.Z < 0;
+                Assert.False(HitsFront(house, inside, outside));
+                Assert.Equal(isColored, HitsFront(glass, inside, outside));
+                Assert.True(HitsFront(glass, outside, inside));
+            }
         }
+    }
+
+    // The shader has space for a limited number, and every opening must belong to a room
+    [Fact]
+    public void EveryOpeningShinesIntoARoom()
+    {
+        foreach (OpenHouse house in new Buildings(Village.Terrain).Houses)
+        {
+            Assert.InRange(house.Openings.Length, 1, 40);
+            Assert.InRange(house.Rooms.Length, 1, 4);
+            foreach (var opening in house.Openings) Assert.Contains(house.Rooms, room => room.Light == house.LightOf(opening));
+        }
+        Assert.Contains(HouseOf(Inside.Inn).Openings, o => o.Side.Normal.X > 0 && HouseOf(Inside.Inn).LightOf(o) == 2);      // towards the market square
     }
 
     // Does somebody at 'from' who looks to 'to' see the front of a triangle in between?
@@ -366,7 +468,7 @@ public class VillageTests
     public void ThingsAndShrubsDoNotStandInTheWay()
     {
         var buildings = new Buildings(Village.Terrain);
-        Assert.True(buildings.Fires.Count(f => f.HasFlames && !f.IsInside) == 4, "two torches at the gate and two baskets");
+        Assert.True(buildings.Fires.Count(f => f.HasFlames && f.House is null) == 4, "two torches at the gate and two baskets");
         Assert.True(buildings.Greenery.Shrubs.Count > 30);
         // Every door can be reached; only the farm stands half a meter in front of its shed since the village was moved together
         foreach (Building house in Layout.Buildings.Where(b => b.Kind == BuildingKind.House && b.Name != "Farm shed"))

@@ -18,8 +18,9 @@ internal sealed class TimberHouse
     private const float BeamWidth = 0.26f, BeamDepth = 0.07f;
     private const float BayWidth = 1.9f;                    // about this far from one post to the next
     private const float PlinthHeight = 0.45f;
-    private const float Overhang = 0.22f;                   // every floor is a little larger than the one below
+    public const float Overhang = 0.22f;                   // every floor is a little larger than the one below
     private const float WindowWidth = 0.8f, WindowHeight = 1.05f, ShutterWidth = 0.36f;
+    private const float LargeWindowWidth = 1.35f, LargeWindowHeight = 1.35f;       // of a house one can enter: there one looks out
     private const float DoorHeight = 2.15f;
 
     private readonly Building _building;
@@ -31,12 +32,14 @@ internal sealed class TimberHouse
     private readonly List<Vector3> _lanterns = new();
 
     // Only for a house one can enter
+    private readonly Room[] _rooms;
     private readonly Shapes _glass = new();
     private readonly List<Opening> _openings = new();
 
     private TimberHouse(Building building)
     {
         _building = building;
+        _rooms = OpenHouse.RoomsOf(building);
         _random = new Random((int)(building.Position.X * 10) * 1000 + (int)(building.Position.Y * 10));
         bool isDark = building.Kind != BuildingKind.House || building.WallHeight < 3 || _random.NextSingle() < 0.25f;
         _awake = building.HasSign ? 0.75f : isDark ? 0 : 0.45f;
@@ -45,12 +48,13 @@ internal sealed class TimberHouse
     public static MeshData Create(Building building) => Create(building, out _);
 
     // The glass is a mesh of its own, because it must not cast a shadow: the sun shines through it
-    public static (MeshData House, MeshData Glass, Room Room) CreateWithRoom(Building building, out List<Vector3> lanterns)
+    public static (MeshData House, MeshData Glass, Opening[] Openings) CreateOpen(Building building, out List<Vector3> lanterns)
     {
         var house = new TimberHouse(building);
-        house.BuildHouse();
+        if (building.Kind == BuildingKind.Church) house.BuildChurch();
+        else house.BuildHouse();
         lanterns = house._lanterns;
-        return (house._shapes.Finish(), house._glass.Finish(), new Room(building, house._openings, building.WallHeight / Floors(building)));
+        return (house._shapes.Finish(), house._glass.Finish(), house._openings.ToArray());
     }
 
     private static int Floors(Building building) => Math.Max((int)(building.WallHeight / 2.4f), 1);
@@ -81,7 +85,7 @@ internal sealed class TimberHouse
     {
         Vector2 size = _building.Size;
         int floors = Floors(_building);
-        if (!_building.HasRoom) Block(Trim.Stone, size + new Vector2(0.1f), -Buildings.BelowGround, PlinthHeight);
+        if (_rooms.Length == 0) Block(Trim.Stone, size + new Vector2(0.1f), -Buildings.BelowGround, PlinthHeight);
 
         float bottom = PlinthHeight;
         for (int floor = 0; floor < floors; floor++)
@@ -89,20 +93,20 @@ internal sealed class TimberHouse
             float top = _building.WallHeight * (floor + 1) / floors;
             bool isStone = floor == 0 && _building.StoneGroundFloor;
             if (floor > 0) size += new Vector2(2 * Overhang);
-            if (floor > 0 || !_building.HasRoom) Block(isStone ? Trim.Stone : Trim.Plaster, size, bottom, top);
+            bool isHollow = _rooms.Any(room => room.Low.Y < (bottom + top) / 2 && room.High.Y > (bottom + top) / 2);
+            if (!isHollow) Block(isStone ? Trim.Stone : Trim.Plaster, size, bottom, top);
             foreach (Side side in Sides(size))
             {
-                Front(side, bottom, top, floor == 0 && IsFront(side), isStone, floor == 0 && _building.HasRoom);
+                Front(side, bottom, top, floor == 0 && IsFront(side), isStone);
                 // the ends of the joists that carry the next floor
                 if (floor + 1 < floors)
                     for (float x = -side.Length / 2 + 0.5f; x < side.Length / 2; x += 0.95f) Timber(side, new(x, top - 0.1f), new(x, top + 0.1f), 0.2f, Overhang + BeamDepth);
             }
-            if (floor == 0 && _building.HasRoom)
+            if (isHollow) Walls(isStone ? Trim.Stone : Trim.Plaster, size, OpenHouse.TimberWall, bottom, top);
+            if (isHollow && floor == 0)
             {
-                Walls(Trim.Stone, size + new Vector2(0.1f), -Buildings.BelowGround, PlinthHeight);
-                Walls(isStone ? Trim.Stone : Trim.Plaster, size, PlinthHeight, top);
-                Vector2 inside = size - new Vector2(2 * Room.WallThickness);
-                Block(Trim.Plank, inside, -Buildings.BelowGround, Room.Floor);
+                Walls(Trim.Stone, size + new Vector2(0.1f), OpenHouse.TimberWall + 0.05f, -Buildings.BelowGround, PlinthHeight);
+                Block(Trim.Plank, size - new Vector2(2 * OpenHouse.TimberWall), -Buildings.BelowGround, OpenHouse.Floor);
             }
             bottom = top;
         }
@@ -122,9 +126,8 @@ internal sealed class TimberHouse
     }
 
     // Four walls with the openings that Front has found, instead of a block
-    private void Walls(Trim material, Vector2 size, float bottom, float top)
+    private void Walls(Trim material, Vector2 size, float thickness, float bottom, float top)
     {
-        float thickness = Room.WallThickness + (size.X - _building.Size.X) / 2;
         foreach (Side side in Sides(size))
         {
             void Piece(float left, float right, float low, float high)
@@ -136,15 +139,32 @@ internal sealed class TimberHouse
             }
 
             float end = side.Length / 2 - (side.Normal.X == 0 ? 0 : thickness), from = -end;      // no wall twice at the corners
-            foreach (Opening opening in _openings.Where(o => o.Side.Normal == side.Normal).OrderBy(o => o.X))
+            foreach (Opening opening in _openings.Where(o => o.Side.Normal == side.Normal && o.Top > bottom && o.Bottom < top).OrderBy(o => o.X))
             {
                 float left = opening.X - opening.Half, right = opening.X + opening.Half;
                 Piece(from, left, bottom, top);
                 Piece(left, right, bottom, MathF.Min(top, opening.Bottom));
                 Piece(left, right, MathF.Max(bottom, opening.Top), top);
+                if (opening.Arch > 0 && top >= opening.Top) PointedCorners(opening, side, material, thickness);
                 from = right;
             }
             Piece(from, end, bottom, top);
+        }
+    }
+
+    // The hole is a rectangle: these two triangles make its upper end pointed
+    private void PointedCorners(Opening opening, Side side, Trim material, float thickness)
+    {
+        foreach (float end in new[] { -1f, 1f })
+        {
+            float x = opening.X + end * opening.Half;
+            Vector3 Low(float outside) => side.At(x, opening.Top - opening.Arch, outside);
+            Vector3 High(float outside) => side.At(x, opening.Top, outside);
+            Vector3 Tip(float outside) => side.At(opening.X, opening.Top, outside);
+            _shapes.Material = material;
+            _shapes.Quad(Tip(0), High(0), Low(0), Low(0), side.Normal);
+            _shapes.Quad(Tip(-thickness), High(-thickness), Low(-thickness), Low(-thickness), -side.Normal);
+            _shapes.Quad(Low(0), Low(-thickness), Tip(-thickness), Tip(0), -end * side.Right - Vector3.UnitY);
         }
     }
 
@@ -159,11 +179,16 @@ internal sealed class TimberHouse
     // The door is in the middle, or next to it
     public static float DoorAt(Side side) => (Bays(side) / 2 + 0.5f) * side.Length / Bays(side) - side.Length / 2;
 
+    // Between the bays
+    public static IEnumerable<float> PostsAt(Side side) => Enumerable.Range(1, Bays(side) - 1).Select(i => i * side.Length / Bays(side) - side.Length / 2);
+
     // One floor of a wall: posts, and between them windows, braces and perhaps a door
-    private void Front(Side side, float bottom, float top, bool hasDoor, bool isStone, bool hasRoom)
+    private void Front(Side side, float bottom, float top, bool hasDoor, bool isStone)
     {
         int bays = Bays(side);
-        float bay = side.Length / bays, sill = bottom + 0.95f, lintel = MathF.Min(sill + WindowHeight, top - 0.35f);
+        bool isLarge = _rooms.Length > 0;
+        float bay = side.Length / bays, sill = bottom + (!isLarge ? 0.95f : bottom < 1 ? 0.55f : 0.85f);
+        float lintel = MathF.Min(sill + (isLarge ? LargeWindowHeight : WindowHeight), top - 0.35f);
         int door = hasDoor ? bays / 2 : -1;
         for (int i = 0; i < bays; i++)
         {
@@ -171,14 +196,14 @@ internal sealed class TimberHouse
             bool isCorner = i == 0 || i == bays - 1;
             if (i == door)
             {
-                Door(side, middle, hasRoom);
+                Door(side, middle);
                 if (_awake > 0) Lantern(side, middle + 1);
                 if (_building.HasSign || _building.HasTurret) Lantern(side, middle - 1);
             }
             else
             {
                 // in the middle of the wall every second bay has a window
-                if (!isCorner && (i - door) % 2 == 0 || bays == 3 && i == 1) Window(side, middle, sill, lintel, hasRoom);
+                if (!isCorner && (i - door) % 2 == 0 || bays == 3 && i == 1) Window(side, middle, sill, lintel, isLarge);
                 if (isStone) continue;
                 Timber(side, new(left, sill - 0.1f), new(right, sill - 0.1f), 0.2f);
                 // against the wind: from the foot of the inner post to the top of the corner post
@@ -194,10 +219,12 @@ internal sealed class TimberHouse
         Timber(side, new(-side.Length / 2, top - 0.13f), new(side.Length / 2, top - 0.13f), depth: BeamDepth + 0.02f);
     }
 
-    // isOpen: behind the glass is a hole in the wall
-    private void Window(Side side, float x, float bottom, float top, bool isOpen = false)
+    // If there is a room behind the glass, the wall has a hole. A large window has no shutters, there is no space for them
+    private void Window(Side side, float x, float bottom, float top, bool isLarge = false)
     {
-        const float half = WindowWidth / 2, frame = 0.1f;
+        const float frame = 0.1f;
+        float half = (isLarge ? LargeWindowWidth : WindowWidth) / 2;
+        bool isOpen = isLarge && _rooms.Any(room => room.Contains(side.At(x, (bottom + top) / 2, -OpenHouse.TimberWall / 2)));
         Shapes glass = isOpen ? _glass : _shapes;
         glass.Material = Trim.Glass;
         glass.WindowLight = _random.NextSingle() < _awake ? _random.Next(1, 9) : 0;
@@ -211,6 +238,7 @@ internal sealed class TimberHouse
         }
         foreach (float at in new[] { x - half, x, x + half }) Timber(side, new(at, bottom), new(at, top), frame, 0.09f);
         foreach (float at in new[] { bottom, top }) Timber(side, new(x - half - 0.05f, at), new(x + half + 0.05f, at), frame, 0.1f);
+        if (isLarge) return;
         // the open shutters
         _shapes.Material = Trim.Plank;
         foreach (float at in new[] { -1f, 1f })
@@ -220,27 +248,34 @@ internal sealed class TimberHouse
         }
     }
 
-    // isOpen: only its frame, the door itself can move (see DoorLeaf)
-    private void Door(Side side, float x, bool isOpen)
+    // In a house one can enter only its frame, the door itself can move (see DoorLeaf)
+    private void Door(Side side, float x)
     {
         const float half = 0.62f;
+        bool isOpen = _rooms.Length > 0;
         _shapes.Material = Trim.Plank;
-        if (isOpen) _openings.Add(new(side, x, half - 0.1f, Room.Floor, DoorHeight - 0.11f, true));
+        if (isOpen) _openings.Add(new(side, x, half - 0.1f, OpenHouse.Floor, DoorHeight - 0.11f, true));
         else _shapes.Beam(side.At(x, 0), side.At(x, DoorHeight), side.Normal, 2 * half, 0.09f);
         foreach (float at in new[] { x - half, x + half }) Timber(side, new(at, 0), new(at, DoorHeight), 0.2f, 0.14f);
         Timber(side, new(x - half - 0.1f, DoorHeight), new(x + half + 0.1f, DoorHeight), 0.22f, 0.15f);
         if (!isOpen) foreach (float y in new[] { 0.45f, 1.6f }) Timber(side, new(x - half, y), new(x + half, y), 0.12f, 0.11f);
     }
 
-    // The part of a door that turns around its hinge at (0, 0, 0)
-    public static MeshData DoorLeaf(Vector2 size)
+    // The part of a door that turns around its hinge at (0, 0, 0). leaf: 0 = the hinge is at its left side, 1 = at its right side
+    public static MeshData DoorLeaf(Door door, int leaf)
     {
         const float thickness = 0.08f;
         var shapes = new Shapes { Material = Trim.Plank };
-        shapes.Box(new(size.X / 2, size.Y / 2, thickness / 2), new(size.X - 0.02f, size.Y - 0.03f, thickness));
+        Vector2 size = door.Size;
+        float end = leaf == 0 ? 1 : -1, near = end * 0.01f, far = end * (size.X - 0.01f), low = size.Y - door.Arch - 0.03f, high = size.Y - 0.03f;
+        // the planks are upright
+        foreach (float z in new[] { 0, thickness }) shapes.Quad(new(near, 0, z), new(near, low, z), new(far, high, z), new(far, 0, z), new(0, 0, z - thickness / 2));
+        shapes.Quad(new(far, 0, 0), new(far, high, 0), new(far, high, thickness), new(far, 0, thickness), new(end, 0, 0));
+        shapes.Quad(new(near, 0, 0), new(near, low, 0), new(near, low, thickness), new(near, 0, thickness), new(-end, 0, 0));
+        shapes.Quad(new(near, low, 0), new(far, high, 0), new(far, high, thickness), new(near, low, thickness), Vector3.UnitY);
         shapes.Material = Trim.Beam;
-        foreach (float y in new[] { 0.35f, 1.5f }) shapes.Box(new(size.X / 2, y, thickness / 2), new(size.X - 0.06f, 0.13f, thickness + 0.05f));
-        shapes.Box(new(size.X - 0.14f, 0.95f, thickness / 2), new(0.06f, 0.2f, thickness + 0.14f));       // the handle
+        foreach (float y in new[] { 0.35f, 1.5f }) shapes.Box(new(end * size.X / 2, y, thickness / 2), new(size.X - 0.06f, 0.13f, thickness + 0.05f));
+        shapes.Box(new(end * (size.X - 0.14f), 0.95f, thickness / 2), new(0.06f, 0.2f, thickness + 0.14f));       // the handle
         return shapes.Finish();
     }
 
@@ -340,8 +375,6 @@ internal sealed class TimberHouse
     {
         Vector2 size = _building.Size;
         float wall = _building.WallHeight;
-        Block(Trim.Stone, size, -Buildings.BelowGround, wall);
-        Block(Trim.Stone, size + new Vector2(0.3f), -Buildings.BelowGround, 0.7f);
         foreach (Side side in Sides(size))
         {
             int bays = Math.Max((int)MathF.Round(side.Length / 4.6f), 1);
@@ -351,9 +384,17 @@ internal sealed class TimberHouse
                 float x = -side.Length / 2 + (i + 0.5f) * bay;
                 if (IsFront(side) && i == bays / 2) Portal(side, x);
                 else if (side.Normal.X < 0 && MathF.Abs(x - SideDoorAt * side.Length) < 0.1f) PointedWindow(side, x, 2 * StepHeight, 2.5f, 1.7f, Trim.Plank);
+                else if (IsAtTower(side.At(x, 0))) continue;
                 else PointedWindow(side, x, 2.6f, wall - 2.6f, 1.3f, Trim.Glass);
             }
         }
+        // white inside
+        const float plaster = 0.06f;
+        Walls(Trim.Stone, size, OpenHouse.StoneWall - plaster, -Buildings.BelowGround, wall);
+        Walls(Trim.Plaster, size - new Vector2(2 * (OpenHouse.StoneWall - plaster)), plaster, 0, wall);
+        Walls(Trim.Stone, size + new Vector2(0.3f), 0.15f, -Buildings.BelowGround, 0.7f);
+        Block(Trim.Stone, size - new Vector2(2 * OpenHouse.StoneWall), -Buildings.BelowGround, OpenHouse.ChurchFloor);
+
         foreach ((Vector3 center, Vector3 buttress) in Buttresses(_building))
         {
             _shapes.Material = Trim.Stone;
@@ -363,6 +404,13 @@ internal sealed class TimberHouse
         foreach ((Vector3 center, Vector3 step) in SideSteps) _shapes.Box(center, step);
         float height = MathF.Min(size.X, size.Y) * 0.6f;
         _shapes.GableRoof(size, wall, height, 0.4f, _building.Roof, Trim.Stone);
+    }
+
+    // There the tower covers the wall
+    private bool IsAtTower(Vector3 p)
+    {
+        Vector2 local = Obstacle.Turn(Layout.ChurchTower.WorldPosition - _building.WorldPosition, -_building.Radians);
+        return MathF.Abs(p.X - local.X) < Layout.ChurchTower.Size.X / 2 && MathF.Abs(p.Z - local.Y) < Layout.ChurchTower.Size.Y / 2;
     }
 
     // Pillars against the long walls, between the windows
@@ -375,15 +423,35 @@ internal sealed class TimberHouse
                 yield return (new(side * (church.Size.X + depth) / 2, church.WallHeight * 0.4f - 1, (i / (float)bays - 0.5f) * church.Size.Y), new(depth, church.WallHeight * 0.8f + 2, 0.9f));
     }
 
+    // In a church one can enter, windows and side entrance are holes in the wall. Those behind the altar have colored panes: from there
+    // one does not look out.
     private void PointedWindow(Side side, float x, float bottom, float top, float width, Trim filling)
     {
         float half = width / 2;
+        bool isGlass = filling == Trim.Glass, isOpen = _rooms.Length > 0 && (isGlass || !IsFront(side)), isDoor = isOpen && !isGlass;
+        void Pane(Shapes shapes, int light, float outside, Vector3 normal)
+        {
+            (shapes.Material, shapes.WindowLight) = (filling, light);
+            shapes.Quad(side.At(x - half, bottom, outside), side.At(x + half, bottom, outside), side.At(x + half, top, outside), side.At(x - half, top, outside), normal);
+            shapes.Quad(side.At(x - half, top, outside), side.At(x + half, top, outside), side.At(x, top + width, outside), side.At(x, top + width, outside), normal);
+        }
+        if (isOpen)
+        {
+            float hole = half - 0.1f;
+            _openings.Add(new(side, x, hole, isDoor ? bottom : bottom + 0.1f, top + 2 * hole, isDoor, 2 * hole));
+            if (!isDoor)
+            {
+                _shapes.Material = Trim.Stone;
+                _shapes.Beam(side.At(x, bottom), side.At(x, top + width), -side.Normal, 0.12f, 0.08f);
+            }
+        }
+        // the candles always burn
+        if (!isDoor) Pane(isOpen ? _glass : _shapes, isOpen ? 3 : 0, 0.02f, side.Normal);
+        if (isOpen && isGlass && side.Normal.Z < 0) Pane(_glass, Shapes.StainedGlass, -0.2f, -side.Normal);
         Vector2 left = new(x - half, bottom), right = new(x + half, bottom), leftTop = new(x - half, top), rightTop = new(x + half, top), tip = new(x, top + width);
-        _shapes.Material = filling;
-        _shapes.Quad(side.At(left.X, bottom, 0.02f), side.At(right.X, bottom, 0.02f), side.At(right.X, top, 0.02f), side.At(left.X, top, 0.02f), side.Normal);
-        _shapes.Quad(side.At(left.X, top, 0.02f), side.At(right.X, top, 0.02f), side.At(x, tip.Y, 0.02f), side.At(x, tip.Y, 0.02f), side.Normal);
         _shapes.Material = Trim.Stone;
-        foreach ((Vector2 from, Vector2 to) in new[] { (left, leftTop), (right, rightTop), (leftTop, tip), (rightTop, tip), (left, right), (new(x, bottom), tip) })
+        (Vector2, Vector2)[] frame = [(left, leftTop), (right, rightTop), (leftTop, tip), (rightTop, tip), (left, right), (new(x, bottom), tip)];
+        foreach ((Vector2 from, Vector2 to) in isDoor ? frame[..4] : frame)
             _shapes.Beam(side.At(from.X, from.Y), side.At(to.X, to.Y), side.Normal, from.X == x ? 0.14f : 0.3f, 0.14f);
     }
 

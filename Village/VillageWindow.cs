@@ -110,7 +110,7 @@ internal sealed class VillageWindow : Application
         _spriteBatch = new SpriteBatch();
         _font = Font.FromFile(Asset("fonts/Roboto-Regular.ttf"));
 
-        if (_start.OpenDoors) foreach (Room room in _village.Rooms) room.Door.OpenAtOnce();
+        if (_start.OpenDoors) foreach (Door door in _village.Doors) door.OpenAtOnce();
         if (_start.Place == 0) LookFromAbove();
         else JumpTo(Layout.Places[_start.Place - 1]);
         MoveCamera();
@@ -142,8 +142,9 @@ internal sealed class VillageWindow : Application
             foreach (TreeMaterial material in _village.TreeMaterials.Values)
                 (material.Sun, material.Time, material.Wind) = (_renderer.DirectionalLight, _time, VillageMoods.Winds[_mood]);
             Vector3 roomFire = VillageMoods.RoomFireColors[_mood];
-            foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = material.IsInside ? roomFire * new Vector3(0.22f, 0.15f, 0.07f) : VillageMoods.WindowLights[_mood];
-            _village.Fires.RoomColor = _village.Rooms.Any(room => _village.CanSee(room, _camera.Position)) ? roomFire : Vector3.Zero;
+            foreach (HouseMaterial material in _village.HouseMaterials)
+                (material.GlassLight, material.WindowLight) = (VillageMoods.GlassLights[_mood], material.IsInside ? roomFire * new Vector3(0.22f, 0.15f, 0.07f) : VillageMoods.WindowLights[_mood]);
+            _village.Fires.RoomColor = roomFire;
             _village.ShowGoods(VillageMoods.Goods[_mood]);
             _village.Fires.Color = VillageMoods.FireColors[_mood];
         }
@@ -167,15 +168,15 @@ internal sealed class VillageWindow : Application
         ApplyLight();
         _thoughtTime -= UnscaledDeltaTime;
         if (!_isHidden) Keyboard();
-        foreach (Room room in _village.Rooms) room.Door.Update(deltaTime);
+        foreach (Door door in _village.Doors) door.Update(deltaTime);
         MoveCamera();
-        _inside = MathHelper.Lerp(_inside, _village.RoomAt(_camera.Position) is null ? 0 : 1, 1 - MathF.Exp(-3 * deltaTime));
+        _inside = MathHelper.Lerp(_inside, _village.IsInside(_camera.Position) ? 1 : 0, 1 - MathF.Exp(-3 * deltaTime));
         _village.Update(_camera.Position, _time);
         // the brush strokes turn with the wheel
         _painting!.MovingObjects.Clear();
         _painting.MovingObjects.Add(new MovingObject(_village.MillWheel.LocalMatrix, Vector3.Zero, new Vector3(MillWheel.Radius, MillWheel.Radius, MillWheel.Width / 2 + 0.05f)));
 
-        foreach ((Matrix4 place, Vector2 size) in _village.MovingDoors()) _painting.MovingObjects.Add(new MovingObject(place, new Vector3(size / 2) { Z = 0.04f }, new Vector3(size / 2) { Z = 0.12f }));
+        foreach ((Matrix4 place, Vector3 middle, Vector3 half) in _village.MovingDoors()) _painting.MovingObjects.Add(new MovingObject(place, middle, half));
 
         _scene.Update();
         _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);
@@ -211,7 +212,7 @@ internal sealed class VillageWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.C))
         {
             // continues where the camera is now
-            if (_isFlying) Walk(_camera.Position.Xz, _camera.Target - _camera.Position);
+            if (_isFlying) Walk(_camera.Position.Xz, _camera.Target - _camera.Position, _camera.Position.Y - Walker.EyeHeight);
             else Fly(_camera.Position, _village!.Walker.Yaw, _village.Walker.Pitch);
         }
 
@@ -219,7 +220,7 @@ internal sealed class VillageWindow : Application
         else MoveWalker(_village!.Walker);
     }
 
-    private Door? DoorInReach => _isFlying ? null : _village!.Rooms.Select(room => room.Door).FirstOrDefault(door => door.IsInReach(_camera.Position, _camera.Target - _camera.Position));
+    private Door? DoorInReach => _isFlying ? null : _village!.Doors.FirstOrDefault(door => door.IsInReach(_camera.Position, _camera.Target - _camera.Position));
 
     // in the resolution of the desktop; the window comes back with its old size
     private void ToggleFullscreen()
@@ -237,9 +238,9 @@ internal sealed class VillageWindow : Application
     // almost straight down (therefore not exactly above the middle), north is at the top as on the plan
     private void LookFromAbove() => Fly(new Vector3(0, 235, 4.1f), 0, MathHelper.DegreesToRadians(-89));
 
-    private void Walk(Vector2 position, Vector3 direction)
+    private void Walk(Vector2 position, Vector3 direction, float feet = Buildings.GroundHeight)
     {
-        _village!.Walker.Place(position, direction);
+        _village!.Walker.Place(position, direction, feet);
         _isFlying = false;
         // the near plane has to be closer than the wall one stands at
         (_camera.NearPlane, _camera.FieldOfViewDegrees) = (0.1f, 60);

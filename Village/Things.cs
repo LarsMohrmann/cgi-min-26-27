@@ -3,8 +3,8 @@ using OpenTK.Mathematics;
 
 namespace Village;
 
-// A light outside of the houses: a lantern, or an open fire with flames
-internal readonly record struct Fire(Vector3 Position, float Size, bool HasFlames, bool IsInside = false);
+// A lantern, or an open fire with flames. House and LightBox: only for those in a house, see OpenHouse
+internal readonly record struct Fire(Vector3 Position, float Size, bool HasFlames, OpenHouse? House = null, Matrix4? LightBox = null);
 
 // Small things that people leave next to their houses: barrels, crates, firewood, benches, a cart; and what burns at night. They are a
 // little larger than in reality, as everything here. All of them are one mesh, so they cost a single draw call.

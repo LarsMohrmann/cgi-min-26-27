@@ -19,9 +19,10 @@ internal sealed class FireLights : IDisposable
     private readonly List<(Fire Fire, PointLight Light, SceneNode? Flames, FireMaterial Material)> _fires = new();
 
     public Vector3 Color { get; set; }      // of a lantern, linear HDR; black = nothing burns
-    public Vector3 RoomColor { get; set; }  // the same in a room; black = one cannot see the room
+    public Vector3 RoomColor { get; set; }  // the same in a house
+    public List<OpenHouse> VisibleHouses { get; } = new();     // only in them something burns
 
-    private Vector3 ColorOf(Fire fire) => fire.IsInside ? RoomColor : Color;
+    private Vector3 ColorOf(Fire fire) => fire.House is null ? Color : VisibleHouses.Contains(fire.House) ? RoomColor : Vector3.Zero;
 
     public FireLights(Scene scene, IEnumerable<Fire> fires)
     {
@@ -31,7 +32,7 @@ internal sealed class FireLights : IDisposable
         {
             var material = new FireMaterial { Calm = fire.Size < 1 ? 0 : 1 };
             SceneNode? flames = fire.HasFlames ? scene.Add(new SceneNode("Flames", null, material) { Position = fire.Position, Scale = new Vector3(fire.Size), CastShadows = false }) : null;
-            _fires.Add((fire, new PointLight { Radius = fire.HasFlames ? 6 + 7 * fire.Size : 7 * fire.Size }, flames, material));
+            _fires.Add((fire, new PointLight { Box = fire.LightBox, Radius = fire.HasFlames ? 6 + 7 * fire.Size : 7 * fire.Size }, flames, material));
         }
     }
 

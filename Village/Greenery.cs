@@ -22,7 +22,8 @@ internal sealed class Greenery
         (_terrain, _obstacles) = (terrain, obstacles);
         foreach (Vector2[] wall in Layout.Walls) OnTownWall(Layout.ToWorld(wall));
         OnChurch(Layout.Buildings.Single(b => b.Kind == BuildingKind.Church));
-        foreach (Side side in TimberHouse.Sides(Layout.ChurchTower.Size)) Climb(Layout.ChurchTower, side, 0, 2.6f, 9.5f, 0.2f);
+        // its western side is inside of the church
+        foreach (Side side in TimberHouse.Sides(Layout.ChurchTower.Size).Where(side => side.Normal.X >= 0)) Climb(Layout.ChurchTower, side, 0, 2.6f, 9.5f, 0.2f);
         foreach (Building building in Layout.Buildings) OnHouse(building);
     }
 

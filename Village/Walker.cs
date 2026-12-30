@@ -32,18 +32,20 @@ internal sealed class ObstacleGrid
 
 // Somebody who walks through the village, like the Walker of Landscape. Buildings, walls, fences, trees and water stop him or
 // her, and so does the end of the map. No keyboard and no OpenGL here, so it can be tested.
-internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyList<Door>? doors = null)
+internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyList<OpenHouse>? houses = null)
 {
-    public const float BodyRadius = 0.25f, EyeHeight = 1.7f;
+    public const float BodyRadius = 0.25f, EyeHeight = 1.58f;
     private const float Speed = 2.6f, FastSpeed = 6;        // meters per second
     private const float MaxDepth = 0.3f;                    // of the water
-    private const float HighestStep = 0.5f;                 // e.g. from the jetty into the water
+    public const float HighestStep = 0.5f;                  // e.g. from the jetty into the water
     private const float LongestStep = 0.1f;                 // shorter than the body, so nobody jumps through a wall
     private const float MaxPitch = 1.5f;
     private const float ExitSize = 9;                       // how far from the middle of an exit one still notices it
 
     private Vector2 _velocity;
-    private float _ground;
+    private float _ground;                                  // follows _floor a little later, so steps are soft
+    private float _floor;                                   // below the feet
+    private readonly IReadOnlyList<OpenHouse> _houses = houses ?? [];
 
     public Vector2 Position { get; private set; }           // x and z
     public float Yaw { get; private set; }                  // 0 = looking to the north (-z), as in MouseCamera
@@ -56,8 +58,10 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
     public Vector3 Forward => new(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), -MathF.Cos(Yaw) * MathF.Cos(Pitch));
 
     // Begins here, or at the nearest free place
-    public void Place(Vector2 position, Vector3 direction)
+    // feet: which floor, if there are two above each other
+    public void Place(Vector2 position, Vector3 direction, float feet = Buildings.GroundHeight)
     {
+        _floor = feet;
         Position = position;
         for (int i = 1; !IsFree(Position) && i < 200000; i++)
         {
@@ -66,7 +70,7 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
             Position = position + new Vector2(sin, cos) * 0.15f * MathF.Sqrt(i);
         }
         _velocity = Vector2.Zero;
-        _ground = Ground(Position);
+        _ground = _floor = Ground(Position);
         Exit = null;
         Yaw = MathF.Atan2(direction.X, -direction.Z);
         Pitch = MathF.Asin(Math.Clamp(direction.Normalized().Y, -0.99f, 0.99f));
@@ -91,7 +95,7 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
         Vector2 way = _velocity * deltaTime;
         int steps = (int)MathF.Ceiling(way.Length / LongestStep);
         for (int i = 0; i < steps; i++) Step(way / steps);
-        _ground = MathHelper.Lerp(_ground, Ground(Position), 1 - MathF.Exp(-10 * deltaTime));
+        _ground = MathHelper.Lerp(_ground, _floor, 1 - MathF.Exp(-10 * deltaTime));
     }
 
     private void Step(Vector2 way)
@@ -105,8 +109,9 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
                 foreach (Obstacle obstacle in Near(next)) next += obstacle.Push(next, BodyRadius);
 
             if (!terrain.IsOnMap(next)) Exit ??= NearestExit(next);
-            if (!IsFree(next) || MathF.Abs(Ground(next) - Ground(Position)) > HighestStep) continue;
+            if (!IsFree(next) || MathF.Abs(Ground(next) - _floor) > HighestStep) continue;
             Position = next;
+            _floor = Ground(next);
             return;
         }
     }
@@ -121,8 +126,17 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
     internal bool IsFree(Vector2 p) => terrain.IsOnMap(p) && Ground(p) > -MaxDepth
         && !Near(p).Any(obstacle => obstacle.Touches(p, BodyRadius));
 
-    // with the doors that are closed now
-    private IEnumerable<Obstacle> Near(Vector2 p) => obstacles.Near(p).Concat((doors ?? []).Select(door => door.Blocking).OfType<Obstacle>());
+    // What stands on the same floor, with the doors that are closed now
+    private IEnumerable<Obstacle> Near(Vector2 p)
+    {
+        IEnumerable<Obstacle> near = _houses.FirstOrDefault(house => house.IsUpstairs(p, _floor))?.UpstairsObstacles ?? obstacles.Near(p);
+        return near.Concat(_houses.SelectMany(house => house.Doors).Where(door => MathF.Abs(door.Hinges[0].Y - _floor) < 1.5f).Select(door => door.Blocking).OfType<Obstacle>());
+    }
 
-    private float Ground(Vector2 p) => MathF.Max(terrain.Height(p), Buildings.FloorAt(p) ?? float.MinValue);
+    private float Ground(Vector2 p)
+    {
+        float height = MathF.Max(terrain.Height(p), Buildings.FloorAt(p) ?? float.MinValue);
+        foreach (OpenHouse house in _houses) height = MathF.Max(height, house.FloorAt(p, _floor) ?? float.MinValue);
+        return height;
+    }
 }

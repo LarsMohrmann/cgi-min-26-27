@@ -45,6 +45,9 @@ internal static class VillageMoods
     public static readonly Vector3[] RoomFireColors = [new(5.5f, 2.6f, 0.95f), new(5.5f, 2.6f, 0.95f), new(5.5f, 2.5f, 0.85f), new(4.2f, 1.8f, 0.55f), new(4.2f, 1.8f, 0.55f)];
     public static readonly float[] RoomExposures = [2.2f, 2.2f, 1.7f, 1.3f, 1.4f];
 
+    // The sky behind the colored windows of the church
+    public static readonly Vector3[] GlassLights = [new(0.62f, 0.56f, 0.48f), new(0.66f, 0.52f, 0.38f), new(0.34f, 0.25f, 0.23f), new(0.05f, 0.07f, 0.12f), new(0.08f, 0.1f, 0.14f)];
+
     // Trees only move at night and in the storm
     public static readonly float[] Winds = [0, 0, 0, 1, 2.2f];
 
