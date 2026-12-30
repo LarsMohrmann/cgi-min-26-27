@@ -40,6 +40,12 @@ internal static class VillageMoods
     // and lanterns, torches and fires burn (color of the light one meter away from a lantern)
     public static readonly Vector3[] FireColors = [Vector3.Zero, Vector3.Zero, new(2.4f, 0.95f, 0.26f), new(1.5f, 0.56f, 0.14f), Vector3.Zero];
 
+    // Trees only move at night and in the storm
+    public static readonly float[] Winds = [0, 0, 0, 1, 2.2f];
+
+    // On the tables of the market: 2 = many, 1 = few, 0 = nothing
+    public static readonly int[] Goods = [2, 2, 1, 0, 0];
+
     public static readonly Air?[] Airs =
     [
         new(DaySun, new(0.30f, 0.52f, 0.85f, 0.55f), new(0.62f, 0.68f, 0.80f), new(1.45f, 1.02f, 0.58f), 0.0008f, 0.07f, SunInDayImage),

@@ -118,6 +118,41 @@ internal sealed class Shapes
             }
     }
 
+    // An egg that lies on nothing: radius in all three directions
+    public void Ball(Vector3 center, Vector3 radius)
+    {
+        Matrix4 place = Place;
+        Place = Matrix4.CreateScale(radius) * Matrix4.CreateTranslation(center) * place;
+        Rings(Vector3.Zero, [(0, 1), (0.6f, 0.8f), (0.95f, 0.31f), (0.95f, -0.31f), (0.6f, -0.8f), (0, -1)], 8);
+        Place = place;
+    }
+
+    // A full sack that stands, tied together at its top; about one meter high
+    public void Sack(float size)
+    {
+        Matrix4 place = Place;
+        Place = Matrix4.CreateScale(size, size, size * 0.74f) * place;
+        Rings(Vector3.Zero, [(0, 0.93f), (0.13f, 0.97f), (0.06f, 0.83f), (0.20f, 0.76f), (0.31f, 0.60f), (0.35f, 0.32f), (0.32f, 0.08f), (0.22f, 0), (0, 0)], 10);
+        Place = place;
+    }
+
+    // An upright board with any symmetric outline, e.g. a gravestone: half of its width at every height, from below to above
+    public void Slab((float Half, float Height)[] outline, float depth)
+    {
+        for (int i = 0; i + 1 < outline.Length; i++)
+        {
+            (float half, float height) = outline[i];
+            (float nextHalf, float nextHeight) = outline[i + 1];
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Vector3 At(float x, float y, float z) => new(x, y, z * side * depth / 2);
+                Quad(At(-half, height, 1), At(half, height, 1), At(nextHalf, nextHeight, 1), At(-nextHalf, nextHeight, 1), new(0, 0, side));
+                Vector3 outside = new((nextHeight - height) * side, half - nextHalf, 0);
+                Quad(At(half * side, height, 1), At(half * side, height, -1), At(nextHalf * side, nextHeight, -1), At(nextHalf * side, nextHeight, 1), outside);
+            }
+        }
+    }
+
     // The corners in any direction: the normal says which side is the front. a to b is the lower edge, c and d are above of it
     // (c = d: a triangle). High surfaces consist of several rows of the trim sheet.
     public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)

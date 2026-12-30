@@ -5,19 +5,24 @@ using OpenTK.Mathematics;
 namespace Village;
 
 // One mesh at a place in the world, with the color of its plaster
-internal sealed record Part(string Name, MeshData Mesh, Vector3 PlasterColor, Vector3 Position, float Angle = 0);
+internal sealed record Part(string Name, MeshData Mesh, Vector3 PlasterColor, Vector3 Position, float Angle = 0)
+{
+    public int Goods { get; init; }         // see Paints
+}
 
 // Everything that was built by people, and what of it stops somebody who walks. Houses: see TimberHouse. No OpenGL here.
 internal sealed class Buildings
 {
     public const float BelowGround = 3;            // walls reach into the ground, because it is not flat everywhere
     public const float GroundHeight = 2;
+    public const float BarnFloor = 0.12f;          // of the open barn, above GroundHeight: outside the bank goes down to the river
 
     private readonly Terrain _terrain;
 
     public List<Part> Parts { get; } = new();
     public List<Obstacle> Obstacles { get; } = new();
     public Greenery Greenery { get; }
+    public Graveyard Graveyard { get; }
     public List<Fire> Fires { get; } = new();       // lanterns, torches and fire baskets
 
     public Buildings(Terrain terrain)
@@ -30,8 +35,12 @@ internal sealed class Buildings
         Fences();
         Well();
         Jetty();
-        var things = new Things(terrain, Obstacles);
+        var paints = new Paints();
+        var things = new Things(terrain, Obstacles, paints);
         Parts.Add(things.Finish());
+        Graveyard = new Graveyard(terrain, Obstacles, paints);
+        _ = new Goods(paints);
+        Parts.AddRange(paints.Finish("Painted things"));
         Fires.AddRange(things.Fires);
         Obstacles.Add(MillWheel.Obstacle);
         Parts.Add(new("Frame of the mill wheel", MillWheel.CreateFrame(), Vector3.One, MillWheel.Position));
@@ -42,6 +51,7 @@ internal sealed class Buildings
     public static float? FloorAt(Vector2 p)
     {
         if (IsInside(Layout.Jetty, Vector2.Zero, Layout.Jetty.Size, p)) return Layout.JettyHeight;
+        if (IsInside(Layout.Barn, Vector2.Zero, Layout.Barn.Size, p)) return GroundHeight + BarnFloor;
         // the highest step below the feet
         foreach ((Vector3 center, Vector3 size) in TimberHouse.SideSteps.Reverse())
             if (IsInside(TimberHouse.Church, center.Xz, size.Xz, p)) return GroundHeight + center.Y + size.Y / 2;
@@ -82,6 +92,7 @@ internal sealed class Buildings
                     shapes.Box(new(at.X, (wall - BelowGround) / 2, at.Y), new(wallSize.X, wall + BelowGround, wallSize.Y));
                     AddObstacle(building, at, wallSize);
                 }
+                shapes.Box(new(0, (BarnFloor - BelowGround) / 2, 0), new(size.X - 0.1f, BarnFloor + BelowGround, size.Y - 0.1f));
                 shapes.GableRoof(size, wall, 2, 0.4f, building.Roof, Trim.Plank);
                 AddPart(building, shapes.Finish());
                 break;
@@ -174,6 +185,15 @@ internal sealed class Buildings
                 foreach (float rail in new[] { 0.45f, 0.9f }) Line(wood, posts, rail, rail + 0.14f, 0.07f);
             }
         }
+        // an open wing with a slanted board, between two higher posts
+        Vector2 hinge = Layout.ToWorld(Layout.MeadowGate[0]), end = Layout.ToWorld(Layout.MeadowGate[1]);
+        foreach (Vector2 p in new[] { hinge, Layout.ToWorld(Layout.Fences[1][0]) }) wood.Box(new(p.X, _terrain.Height(p) + 0.7f, p.Y), new(0.24f, 1.9f, 0.24f));
+        foreach (float rail in new[] { 0.25f, 0.65f, 1.05f }) Line(wood, [hinge, end], rail, rail + 0.14f, 0.07f);
+        Line(wood, [Vector2.Lerp(hinge, end, 0.95f), end], 0.15f, 1.3f, 0.12f);
+        Vector3 low = new(hinge.X, _terrain.Height(hinge) + 0.3f, hinge.Y), high = new(end.X, _terrain.Height(end) + 1.1f, end.Y);
+        Vector3 aside = Vector3.Cross(high - low, Vector3.UnitY).Normalized();
+        foreach (float side in new[] { -1f, 1f }) wood.Beam(low, high, aside * side, 0.12f, 0.06f);
+        LineObstacles([hinge, end], 0.12f);
         Parts.Add(new("Fences", wood.Finish(), Vector3.One, Vector3.Zero));
     }
 

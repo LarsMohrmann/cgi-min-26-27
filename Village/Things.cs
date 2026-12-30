@@ -14,13 +14,14 @@ internal sealed class Things
     private readonly List<Obstacle> _obstacles;
     private readonly Shapes _shapes = new();
     private readonly Random _random = new(3);       // the same places at every start
+    private readonly Paints _paints;
     private Matrix4 _place;                         // of the thing that is built now
 
     public List<Fire> Fires { get; } = new();
 
-    public Things(Terrain terrain, List<Obstacle> obstacles)
+    public Things(Terrain terrain, List<Obstacle> obstacles, Paints paints)
     {
-        (_terrain, _obstacles) = (terrain, obstacles);
+        (_terrain, _obstacles, _paints) = (terrain, obstacles, paints);
         foreach (Building building in Layout.Buildings) AtHouse(building);
         foreach ((Thing thing, Vector2 position, float angle) in Layout.Things) Add(thing, Layout.ToWorld(position), MathHelper.DegreesToRadians(angle));
         Torch(Layout.Walls[0][^1]);
@@ -68,14 +69,15 @@ internal sealed class Things
     // Half width and half depth of the place it needs
     private static Vector2 Room(Thing thing) => thing switch
     {
-        Thing.Barrels => new(0.95f, 0.5f), Thing.Crates => new(0.85f, 0.5f), Thing.Firewood => new(1.1f, 0.42f), Thing.Bench => new(0.9f, 0.25f), Thing.Cart => new(0.95f, 2.0f), _ => new(0.45f)
+        Thing.Barrels => new(0.95f, 0.5f), Thing.Crates => new(0.85f, 0.5f), Thing.Firewood => new(1.1f, 0.42f), Thing.Bench => new(0.9f, 0.25f), Thing.Cart => new(0.95f, 2.0f),
+        Thing.FlourSacks => new(1.75f, 1.05f), Thing.Rock => new(0.8f, 0.5f), Thing.Haystack => new(1.7f), _ => new(0.45f)
     };
 
     // Where something else stands already, or in the water, nothing is added
     private void Add(Thing thing, Vector2 p, float angle)
     {
         Vector2 room = Room(thing);
-        float height = _terrain.Height(p);
+        float height = MathF.Max(_terrain.Height(p), Buildings.FloorAt(p) ?? 0);
         bool isFree = height > 1.2f && new[] { -1f, 0, 1f }.All(k => _obstacles.All(o => o.Push(p + Obstacle.Turn(new(k * (room.X - room.Y), 0), angle), MathF.Min(room.X, room.Y) - 0.05f) == Vector2.Zero));
         if (!isFree) return;
         _obstacles.Add(new(p, 0, room, angle));
@@ -100,6 +102,9 @@ internal sealed class Things
                 foreach (float x in new[] { -0.7f, 0.7f }) _shapes.Box(new(x, 0.22f, 0), new(0.12f, 0.5f, 0.34f));
                 break;
             case Thing.Cart: Cart(); break;
+            case Thing.FlourSacks: FlourSacks(); break;
+            case Thing.Rock: Rock(); break;
+            case Thing.Haystack: Haystack(); break;
             case Thing.FireBasket:
                 FireBasket();
                 Fires.Add(new(new(p.X, height + 0.85f, p.Y), 1, true));
@@ -151,6 +156,65 @@ internal sealed class Things
             }
         _shapes.Place = _place;
         foreach (float x in new[] { -1.08f, 1.08f }) _shapes.Box(new(x, 0.65f, 0), new(0.1f, 1.35f, 0.12f));
+    }
+
+    // A heap out of three layers, and some that stand in front of it
+    private void FlourSacks()
+    {
+        var linen = new Vector3(0.68f, 0.56f, 0.38f);
+        for (int layer = 0; layer < 3; layer++)
+            for (int x = 0; x < 5 - layer; x++)
+                for (int z = 0; z < (layer < 2 ? 2 : 1); z++)
+                {
+                    // they lie on their side, the tied end to the front or to the back
+                    var at = new Vector3((x - (4 - layer) / 2f) * 0.66f, 0.25f + 0.43f * layer, -0.28f + (layer < 2 ? z - 0.5f : 0) * 0.95f + Random(-0.05f, 0.05f));
+                    Matrix4 lying = Matrix4.CreateTranslation(0, -0.45f, 0) * Matrix4.CreateRotationX(z == 0 ? -MathF.PI / 2 : MathF.PI / 2) * Matrix4.CreateRotationY(Random(-0.12f, 0.12f));
+                    _paints.Get(linen, lying * Matrix4.CreateTranslation(at) * _place).Sack(Random(0.95f, 1.05f));
+                }
+        foreach (float x in new[] { -1.3f, -0.55f, 0.95f })
+            _paints.Get(linen, Matrix4.CreateRotationX(-0.12f) * Matrix4.CreateRotationY(Random(-0.4f, 0.4f)) * Matrix4.CreateTranslation(x, 0, 0.95f + Random(-0.05f, 0.05f)) * _place).Sack(Random(0.9f, 1.05f));
+    }
+
+    // High enough to sit on it, with a smaller one next to it
+    private void Rock()
+    {
+        void Boulder(Vector3 at, Vector3 size, float angle, float lean)
+        {
+            Shapes stone = _paints.Get(new(0.50f, 0.49f, 0.45f), Matrix4.CreateScale(size) * Matrix4.CreateRotationZ(lean) * Matrix4.CreateRotationY(angle) * Matrix4.CreateTranslation(at) * _place);
+            // few corners, so that its edges stay sharp (see Paints.Smooth)
+            stone.Rings(Vector3.Zero, [(0, 1), (0.66f, 0.96f), (1, 0.42f), (0.88f, -0.5f)], 5);
+        }
+        Boulder(Vector3.Zero, new(0.88f, 0.60f, 0.62f), 0.3f, 0.06f);
+        Boulder(new(-0.85f, 0, 0.25f), new(0.42f, 0.32f, 0.36f), 1.2f, -0.15f);
+        Boulder(new(0.50f, 0, -0.42f), new(0.66f, 0.80f, 0.50f), -0.35f, 0.24f);
+    }
+
+    // Around a pole, and a fork leans on it
+    private void Haystack()
+    {
+        Shapes hay = _paints.Get(new(0.80f, 0.60f, 0.26f), _place);
+        (float Radius, float Height)[] outline = [(0, 3.1f), (0.35f, 2.95f), (0.95f, 2.4f), (1.5f, 1.6f), (1.8f, 0.8f), (1.75f, 0.3f), (1.9f, -0.1f)];
+        hay.Rings(Vector3.Zero, outline, 14);
+        // loose wisps hang down all around, brighter and darker ones
+        for (int i = 0; i < 260; i++)
+        {
+            float along = 1 + 4.6f * MathF.Sqrt(_random.NextSingle());
+            (float radius, float height) = outline[(int)along];
+            (float nextRadius, float nextHeight) = outline[(int)along + 1];
+            float part = along - (int)along, slope = MathF.Atan2(nextRadius - radius, height - nextHeight);
+            Matrix4 place = Matrix4.CreateRotationZ(Random(-0.35f, 0.35f)) * Matrix4.CreateRotationX(-slope - 0.12f)
+                * Matrix4.CreateTranslation(0, MathHelper.Lerp(height, nextHeight, part), MathHelper.Lerp(radius, nextRadius, part)) * Matrix4.CreateRotationY(Random(0, MathF.Tau)) * _place;
+            Vector3 color = (i % 3) switch { 0 => new(0.93f, 0.74f, 0.36f), 1 => new(0.62f, 0.44f, 0.17f), _ => new(0.80f, 0.60f, 0.26f) };
+            _paints.Get(color, place).Box(Vector3.Zero, new(Random(0.08f, 0.16f), Random(0.4f, 0.75f), 0.07f));
+        }
+        hay.Place = _place;
+        hay.Ball(new(1.9f, 0.1f, 0.9f), new(0.8f, 0.45f, 0.65f));
+        _shapes.Material = Trim.Beam;
+        _shapes.Box(new(0, 1.8f, 0), new(0.12f, 3.6f, 0.12f));
+        _shapes.Place = Matrix4.CreateRotationX(-0.42f) * Matrix4.CreateTranslation(-0.5f, 0, 2.4f) * _place;
+        _shapes.Box(new(0, 1.1f, 0), new(0.07f, 2.0f, 0.07f));
+        _shapes.Box(new(0, 2.1f, 0), new(0.42f, 0.07f, 0.07f));
+        foreach (float x in new[] { -0.18f, 0, 0.18f }) _shapes.Box(new(x, 2.35f, 0), new(0.05f, 0.5f, 0.05f));
     }
 
     // With two wheels; its shafts lie on the ground

@@ -13,6 +13,7 @@ internal sealed class VillageScene : IDisposable
     private readonly Scene _scene;
     private readonly List<Mesh> _meshes = new();
     private readonly List<PlantGroup> _groups = new();
+    private readonly List<(SceneNode Node, Mesh Mesh, int Goods)> _goods = new();
     private readonly Texture _color = Load("trimsheet_color"), _surface = Load("trimsheet_surface");
     private readonly Texture _pavingColor = Load("paving_color"), _pavingSurface = Load("paving_surface");
 
@@ -67,6 +68,7 @@ internal sealed class VillageScene : IDisposable
         HouseMaterials.Add(material);
         SceneNode node = Add(part.Name, new Mesh(part.Mesh), material, part.Position);
         node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        if (part.Goods > 0) _goods.Add((node, node.Mesh!, part.Goods));
         return node;
     }
 
@@ -117,6 +119,12 @@ internal sealed class VillageScene : IDisposable
             SceneNode node = Add($"Forest {group.Key}", meshes[^1], GetMaterial(Forest.Shapes[shape].Species), middle);
             _groups.Add(new PlantGroup(node, meshes));
         }
+    }
+
+    // 2 = many goods on the market, 1 = few, 0 = nothing. A node without a mesh is not drawn.
+    public void ShowGoods(int amount)
+    {
+        foreach ((SceneNode node, Mesh mesh, int goods) in _goods) node.Mesh = goods <= amount ? mesh : null;
     }
 
     public void Update(Vector3 camera, float time)

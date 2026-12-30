@@ -17,7 +17,7 @@ internal sealed record Building(string Name, Vector2 Position, Vector2 Size, flo
 }
 
 // What stands around, see Things.cs
-internal enum Thing { Barrels, Crates, Firewood, Bench, Cart, FireBasket }
+internal enum Thing { Barrels, Crates, Firewood, Bench, Cart, FireBasket, FlourSacks, Rock, Haystack }
 
 internal sealed record Tree(Species Species, Vector2 Position, float Height);
 
@@ -99,6 +99,8 @@ internal static class Layout
         new("House", new(-48.1f, 24.4f), new(17.2f, 11.1f), 1, HouseColor, 4)
     ];
 
+    public static readonly Building Barn = Buildings.Single(b => b.Kind == BuildingKind.OpenBarn);
+
     // The small part of the church at its northern corner: here it is the tower
     public static readonly Building ChurchTower = new("Church tower", new(-15.0f, -28.5f), new(6.6f, 5.8f), -44, ChurchColor, 17);
 
@@ -124,12 +126,18 @@ internal static class Layout
         return ToWorld(middle) + plan - middle;
     }
 
+    public static readonly Vector2[] Graveyard = [new(-17.8f, -31.2f), new(-46.2f, -62.4f), new(-70.3f, -42.0f), new(-40.0f, -10.6f), new(-36.9f, -13.5f), new(-34.5f, -12.7f)];
+
+    // the open wing in the fence: hinge and end
+    public static readonly Vector2[] MeadowGate = [new(-33.3f, -77.3f), new(-31.3f, -75.1f)];
+
     public static readonly Vector2[][] Fences =
     [
-        // meadow of the farm
-        [new(-21.4f, -47.7f), new(-42.0f, -70.5f), new(-18.9f, -88.6f), new(11.8f, -51.7f), new(0.7f, -41.8f)],
+        // meadow of the farm, with an open gate at its back
+        [new(-21.4f, -47.7f), new(-42.0f, -70.5f), MeadowGate[0]],
+        [new(-30.8f, -79.3f), new(-18.9f, -88.6f), new(11.8f, -51.7f), new(0.7f, -41.8f)],
         // graveyard with its open gate
-        [new(-17.8f, -31.2f), new(-46.2f, -62.4f), new(-70.3f, -42.0f), new(-40.0f, -10.6f), new(-36.9f, -13.5f), new(-34.5f, -12.7f)],
+        Graveyard,
         [new(-31.1f, -17.1f), new(-31.3f, -14.1f)]
     ];
 
@@ -191,8 +199,12 @@ internal static class Layout
     public static readonly (Thing Thing, Vector2 Position, float Angle)[] Things =
     [
         (Thing.FireBasket, new(27, -6), 0), (Thing.FireBasket, new(53, 9), 0),
-        (Thing.Cart, new(63, 6.5f), 35), (Thing.Cart, new(-27.5f, -37.5f), 120), (Thing.Barrels, new(61.8f, 41.5f), 20), (Thing.Crates, new(54.3f, 41.6f), -15),
-        (Thing.Barrels, new(-4.5f, 46.4f), 180), (Thing.Crates, new(-8.0f, 46.6f), 180)
+        (Thing.Cart, new(63, 6.5f), 35), (Thing.Cart, new(-25.5f, -76.5f), 120), (Thing.Barrels, new(61.8f, 41.5f), 20), (Thing.Crates, new(54.3f, 41.6f), -15),
+        (Thing.Barrels, new(-10.2f, 46.6f), 180), (Thing.Crates, new(-8.0f, 46.6f), 180), (Thing.FlourSacks, new(-2.3f, 47.4f), 180),
+        (Thing.Haystack, new(-20.5f, -81.5f), 0),
+        // where the blind man will sit: behind the gate, or in front of the wall
+        (Thing.Rock, new(62.0f, 20.6f), 160)
+        // (Thing.Rock, new(63.0f, 26.0f), -20)
     ];
 
     // Single trees in the village. Height in meters; every tree has its own shape

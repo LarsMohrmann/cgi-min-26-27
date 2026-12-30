@@ -3,6 +3,7 @@ using Landscape;
 using OpenTK.Mathematics;
 using Village;
 using Buildings = Village.Buildings;
+using Part = Village.Part;
 using Terrain = Village.Terrain;
 using Walker = Village.Walker;
 
@@ -236,6 +237,37 @@ public class VillageTests
         Assert.Equal(2.4f + Walker.EyeHeight, walker.Eye.Y, 0.02f);
         Assert.InRange(walker.Eye.Y - start, 0.2f, 0.5f);
         Assert.InRange((walker.Position - InWorld(0)).Length, 0.2f, 0.5f);
+    }
+
+    // From the way into the meadow of the farm: only through the gate at its back
+    [Fact]
+    public void TheMeadowIsEnteredFromBehind()
+    {
+        Vector2 way = new(-47, -67), meadow = new(-24, -73);
+        Vector2 left = Layout.ToWorld(Layout.Fences[0][^1]), right = Layout.ToWorld(Layout.Fences[1][0]);
+        var closed = new Obstacle((left + right) / 2, 0.1f, new((right - left).Length / 2, 0), MathF.Atan2(left.Y - right.Y, right.X - left.X));
+        Assert.True(CanReach(way, meadow, []));
+        Assert.False(CanReach(way, meadow, [closed]));
+    }
+
+    // One can walk from the gate of the graveyard along the path to the large cross
+    [Fact]
+    public void TheGraveyardHasRoomForTheWholeVillage()
+    {
+        Assert.InRange(new Buildings(Village.Terrain).Graveyard.Graves, 35, 90);
+        Walker walker = At(new(-30.5f, -11.5f));
+        WalkTo(walker, new(-37, -20), 10);
+        WalkTo(walker, new(-58.5f, -44.5f), 30);
+        Assert.True((walker.Position - Layout.ToWorld(new Vector2(-58.5f, -44.5f))).Length < 2, $"stopped at {Layout.ToPlan(walker.Position)}");
+    }
+
+    [Fact]
+    public void GoodsAreOnlyThereByDay()
+    {
+        List<Part> parts = new Buildings(Village.Terrain).Parts;
+        int Triangles(TimeOfDay time) => parts.Where(p => p.Goods > 0 && p.Goods <= VillageMoods.Goods[(int)time]).Sum(p => p.Mesh.Indices.Length / 3);
+        Assert.Equal(0, Triangles(TimeOfDay.Night));
+        Assert.InRange(Triangles(TimeOfDay.Evening), 1, Triangles(TimeOfDay.Day) / 3);
     }
 
     // A division by zero somewhere (e.g. in the middle of a lid) makes a surface invisible

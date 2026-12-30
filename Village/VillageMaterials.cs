@@ -50,12 +50,16 @@ internal sealed class TreeMaterial(Species species) : Material
     protected override ShaderSource ShaderSource => Source;
 
     public DirectionalLight Sun { get; set; } = new();      // it shines through the leaves
+    public float Time { get; set; }
+    public float Wind { get; set; } = 1;
 
     protected override void ApplyUniforms(ShaderProgram shader)
     {
         shader.SetVector3("uLeafColor", species.LeafColor);
         shader.SetVector3("uBarkColor", species.BarkColor);
         shader.SetFloat("uColorful", species.Colorful);
+        shader.SetFloat("uTime", Time);
+        shader.SetFloat("uWind", Wind * species.Sway);
         shader.SetVector3("uSunDirection", Sun.Direction.Normalized());
         shader.SetVector3("uSunColor", Sun.DiffuseColor);
     }

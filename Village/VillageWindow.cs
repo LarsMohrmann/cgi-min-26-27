@@ -137,8 +137,10 @@ internal sealed class VillageWindow : Application
         };
         if (_village is not null)
         {
-            foreach (TreeMaterial material in _village.TreeMaterials.Values) material.Sun = _renderer.DirectionalLight;
+            foreach (TreeMaterial material in _village.TreeMaterials.Values)
+                (material.Sun, material.Time, material.Wind) = (_renderer.DirectionalLight, _time, VillageMoods.Winds[_mood]);
             foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = VillageMoods.WindowLights[_mood];
+            _village.ShowGoods(VillageMoods.Goods[_mood]);
             _village.Fires.Color = VillageMoods.FireColors[_mood];
         }
         _skies[_mood].Intensity = mood.SkyLight + 9 * _lightning.Strength;

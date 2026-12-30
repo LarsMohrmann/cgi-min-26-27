@@ -41,6 +41,9 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Trees** (`TreeShape.cs`): a trunk, branches that divide twice, and tufts of real leaves at their ends. `Species` says how a kind grows (oak,
   linden, birch, apple, willow), a seed makes every tree different. Normals belong to the tuft, not to the single leaf, so light and shadow
   become calm areas. `Layout.Trees` places them.
+- **Wind** (`tree.vert.glsl`): trunks bend, branches swing and leaves tremble a little, but only at night and more in the storm (`VillageMoods.Winds`); `Species.Sway` says how much a kind moves.
+  The movement only depends on the place, so leaves stay at their branches. It is slow: brush strokes cannot follow small fast movements.
+  Shadows, ivy and the obstacles for walking do not move.
 - **Forest** (`Forest.cs`, `PlantGroup.cs`): spruces, pines, beeches, oaks, birches and bushes, thousands of trees but only nine different
   meshes (instancing). **Level of detail**: every mesh exists with three levels of detail, and a group of trees changes its mesh with the
   distance to the camera. Few large groups are faster than many small ones: the draw calls cost more than the triangles.
@@ -56,6 +59,12 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Barrels, crates, firewood, benches, carts** (`Things.cs`): most of them are placed by the houses themselves, the others are in `Layout.Things`.
   Where something else stands, nothing is added. All together are one mesh.
 - **Side entrance of the church** (`TimberHouse.SideSteps`): two steps that one can climb, `Buildings.FloorAt` knows their height. The door is a dummy.
+- **Things in any color** (`Paints.cs`): flour sacks, stones, hay and goods use the plaster of the trim sheet, painted. Every color is one mesh.
+- **Goods on the market** (`Goods.cs`): many by day, few in the evening, none at night and in the storm (`VillageMoods.Goods`).
+- **Graveyard** (`Graveyard.cs`): rows of random stones and crosses with a path from the gate to a large cross.
+- **Barn of the mill**: a wooden floor (`Buildings.BarnFloor`), because the bank goes down to the river there, and a heap of flour sacks.
+- **Meadow of the farm**: a haystack, and an open gate at its back (`Layout.MeadowGate`). The stone behind the town gate is in `Layout.Things`, with a
+  second place in front of the wall as a comment.
 - **Ivy and shrubs** (`Greenery.cs`): tendrils climb up the town wall, the church and some corners of low houses; leaves lie around them.
 - **Mill wheel** (`MillWheel.cs`): its edge moves almost as fast as the river, in the same direction. For the painted looks it is a
   `MovingObject`, so the brush strokes turn with it.
