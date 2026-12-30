@@ -224,6 +224,41 @@ public class VillageTests
         Assert.True(Village.Terrain.Height(position.Xz) < 0.3f);
     }
 
+    // Up both steps to the side entrance of the church, and there the door stops
+    [Fact]
+    public void TheStepsOfTheChurchCanBeClimbed()
+    {
+        Building church = TimberHouse.Church;
+        Vector2 InWorld(float outside) => church.WorldPosition + Obstacle.Turn(new Vector2(-church.Size.X / 2 - outside, TimberHouse.SideDoorAt * church.Size.Y), church.Radians);
+        Walker walker = At(Layout.ToPlan(InWorld(4)));
+        float start = walker.Eye.Y;
+        WalkTo(walker, Layout.ToPlan(InWorld(0)), 5);
+        Assert.Equal(2.4f + Walker.EyeHeight, walker.Eye.Y, 0.02f);
+        Assert.InRange(walker.Eye.Y - start, 0.2f, 0.5f);
+        Assert.InRange((walker.Position - InWorld(0)).Length, 0.2f, 0.5f);
+    }
+
+    // A division by zero somewhere (e.g. in the middle of a lid) makes a surface invisible
+    [Fact]
+    public void NoSurfaceIsMissing()
+    {
+        foreach (var part in new Buildings(Village.Terrain).Parts)
+        {
+            int broken = part.Mesh.Vertices.Count(v => !float.IsFinite((v.Position + v.Normal).LengthSquared) || !float.IsFinite(v.TexCoord.LengthSquared));
+            Assert.True(broken == 0, $"{part.Name}: {broken} of {part.Mesh.Vertices.Length} vertices");
+        }
+    }
+
+    // The light of a candle becomes a little brighter and darker, but never jumps
+    [Fact]
+    public void LightFlickersOnlyALittle()
+    {
+        float[] values = Enumerable.Range(0, 3600).Select(i => FireLights.Flicker(i * Frame)).ToArray();
+        Assert.InRange(values.Min(), -1, -0.5f);
+        Assert.InRange(values.Max(), 0.5f, 1);
+        Assert.True(values.Zip(values.Skip(1), (a, b) => MathF.Abs(a - b)).Max() < 0.2f);
+    }
+
     [Fact]
     public void ThingsAndShrubsDoNotStandInTheWay()
     {

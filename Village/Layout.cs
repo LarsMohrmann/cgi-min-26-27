@@ -133,8 +133,7 @@ internal static class Layout
         [new(-31.1f, -17.1f), new(-31.3f, -14.1f)]
     ];
 
-    // The small black rectangle south of the church. Nobody knows yet what it is: only a low border of stone.
-    public static readonly Vector2[] UnknownRectangle = [new(-19.4f, -5.1f), new(-21.2f, -3.0f), new(-17.7f, 0.1f), new(-16.0f, -1.5f), new(-19.4f, -5.1f)];
+    // The small black rectangle at the church, around (-18.6, -2.4), are the steps to its side entrance: see TimberHouse.SideSteps
 
     public const float WayWidth = 4.6f;
     public static readonly Vector2[][] Ways =

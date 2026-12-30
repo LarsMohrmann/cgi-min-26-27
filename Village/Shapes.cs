@@ -111,7 +111,10 @@ internal sealed class Shapes
             {
                 Vector3 a = At(ring, i), b = At(ring + 1, i), c = At(ring + 1, i + 1), d = At(ring, i + 1);
                 Vector3 normal = Vector3.Cross(b - d, c - a);
-                Quad(d, a, b, c, inside ? -normal : normal);
+                if (inside) normal = -normal;
+                // in the middle of a lid all points of a ring are the same: a triangle, and its lower edge has to be the outer one
+                if (rings[ring].Radius == 0) Quad(b, c, a, a, normal);
+                else Quad(d, a, b, c, normal);
             }
     }
 

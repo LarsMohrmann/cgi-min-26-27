@@ -41,9 +41,17 @@ internal sealed class Buildings
     // Height of a floor one can stand on, if there is one
     public static float? FloorAt(Vector2 p)
     {
-        Building jetty = Layout.Jetty;
-        Vector2 local = Obstacle.Turn(p - jetty.WorldPosition, -jetty.Radians), half = jetty.Size / 2;
-        return MathF.Abs(local.X) < half.X && MathF.Abs(local.Y) < half.Y ? Layout.JettyHeight : null;
+        if (IsInside(Layout.Jetty, Vector2.Zero, Layout.Jetty.Size, p)) return Layout.JettyHeight;
+        // the highest step below the feet
+        foreach ((Vector3 center, Vector3 size) in TimberHouse.SideSteps.Reverse())
+            if (IsInside(TimberHouse.Church, center.Xz, size.Xz, p)) return GroundHeight + center.Y + size.Y / 2;
+        return null;
+    }
+
+    private static bool IsInside(Building building, Vector2 center, Vector2 size, Vector2 p)
+    {
+        Vector2 local = Obstacle.Turn(p - building.WorldPosition, -building.Radians) - center;
+        return MathF.Abs(local.X) < size.X / 2 && MathF.Abs(local.Y) < size.Y / 2;
     }
 
     private void Add(Building building)
@@ -167,12 +175,6 @@ internal sealed class Buildings
             }
         }
         Parts.Add(new("Fences", wood.Finish(), Vector3.One, Vector3.Zero));
-
-        var border = new Shapes { Material = Trim.Stone };
-        Vector2[] rectangle = Layout.ToWorld(Layout.UnknownRectangle);
-        Line(border, rectangle, -0.5f, 0.45f, 0.35f);
-        LineObstacles(rectangle, 0.35f);
-        Parts.Add(new("Unknown rectangle", border.Finish(), Vector3.One, Vector3.Zero));
     }
 
     private void Well()
@@ -181,10 +183,20 @@ internal sealed class Buildings
         var position = new Vector3(p.X, _terrain.Height(p), p.Y);
         var stone = new Shapes { Material = Trim.Stone };
         stone.Rings(Vector3.Zero, [(0.85f, 0.3f), (0.85f, 0.95f), (1.2f, 0.95f), (1.2f, -0.5f)], 14);
-        stone.Rings(Vector3.Zero, [(0, 0.3f), (0.85f, 0.3f)], 14);
+        // dark water: "plaster" can have any color
+        var water = new Shapes { Material = Trim.Plaster };
+        water.Rings(Vector3.Zero, [(0, 0.32f), (0.87f, 0.32f)], 14);
+        // two posts up to the ridge of the roof, beams below its edges, and the axle for the rope
+        const float edge = 2.3f, height = 0.8f;
         var wood = new Shapes { Material = Trim.Beam };
-        foreach (float side in new[] { -1f, 1f }) wood.Box(new(side * 1.05f, 1.2f, 0), new(0.16f, 2.4f, 0.16f));
-        wood.GableRoof(new(2.5f, 1.8f), 2.3f, 0.8f, 0.15f, Trim.Plank, null);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            wood.Box(new(side * 1.05f, (0.5f + edge + height) / 2, 0), new(0.18f, edge + height - 0.5f, 0.18f));
+            wood.Box(new(side * 1.05f, edge + 0.02f, 0), new(0.15f, 0.15f, 1.7f));
+        }
+        wood.Box(new(0, 1.75f, 0), new(2.3f, 0.2f, 0.2f));
+        wood.GableRoof(new(2.5f, 1.8f), edge, height, 0.15f, Trim.Plank, null);
+        Parts.Add(new("Well, water", water.Finish(), new(0.05f, 0.08f, 0.10f), position));
         Parts.Add(new("Well", stone.Finish(), Vector3.One, position));
         Parts.Add(new("Well, roof", wood.Finish(), Vector3.One, position));
         Obstacles.Add(new(p, 1.2f));

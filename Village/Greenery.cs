@@ -68,8 +68,12 @@ internal sealed class Greenery
             {
                 if (_random.NextSingle() < 0.35f) continue;
                 float x = (i / (float)bays - 0.5f) * side.Length, toMiddle = i == 0 ? 1 : i == bays ? -1 : isLong ? (_random.Next(2) * 2 - 1) : 0;
+                // nothing in front of the side entrance: on the other side of the buttress
+                float door = TimberHouse.SideDoorAt * side.Length;
+                bool isAtDoor = side.Normal.X < 0 && MathF.Abs(x - door) < 3;
+                if (isAtDoor) toMiddle = MathF.Sign(x - door);
                 Climb(church, side, x + toMiddle, toMiddle == 0 ? 2 : 1.1f, Random(3.5f, 8.2f), 0.18f);
-                if (_random.NextSingle() < 0.6f) Shrub(ToWorld(church, side.At(x + Random(-1, 1), 0, 1)));
+                if (_random.NextSingle() < 0.6f) Shrub(ToWorld(church, side.At(isAtDoor ? x + toMiddle * Random(0.8f, 1.2f) : x + Random(-1, 1), 0, 1)));
             }
         }
     }

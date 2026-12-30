@@ -50,9 +50,12 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
   decides by its position which windows are bright: inn and tavern are full, some houses are dark. The windows glow (emission) and are
   mirrored in the river, but they do not light up the ground in front of them.
 - **Lanterns, torches, fire baskets** (`Things.cs`, `FireLights.cs`): they burn in the evening and at night. Every one is a point light without
-  shadows; `VillageMoods.FireColors` sets their color. Lanterns hang next to the doors of houses where somebody is awake.
+  shadows that flickers a little; `VillageMoods.FireColors` sets their color. Lanterns hang next to the doors of houses where somebody is awake.
+- **Flames** (`fire.vert.glsl`, `fire.frag.glsl`): 90 particles per fire, one draw call. The place of a particle follows from the time and its random
+  numbers, so nothing has to be stored. They are opaque and lie in the G-buffer like everything else, so the brush paints them, too.
 - **Barrels, crates, firewood, benches, carts** (`Things.cs`): most of them are placed by the houses themselves, the others are in `Layout.Things`.
   Where something else stands, nothing is added. All together are one mesh.
+- **Side entrance of the church** (`TimberHouse.SideSteps`): two steps that one can climb, `Buildings.FloorAt` knows their height. The door is a dummy.
 - **Ivy and shrubs** (`Greenery.cs`): tendrils climb up the town wall, the church and some corners of low houses; leaves lie around them.
 - **Mill wheel** (`MillWheel.cs`): its edge moves almost as fast as the river, in the same direction. For the painted looks it is a
   `MovingObject`, so the brush strokes turn with it.
