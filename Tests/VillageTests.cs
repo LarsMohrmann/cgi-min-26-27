@@ -4,6 +4,7 @@ using OpenTK.Mathematics;
 using Village;
 using Buildings = Village.Buildings;
 using Part = Village.Part;
+using Room = Village.Room;
 using Terrain = Village.Terrain;
 using Walker = Village.Walker;
 
@@ -270,6 +271,76 @@ public class VillageTests
         Assert.InRange(Triangles(TimeOfDay.Evening), 1, Triangles(TimeOfDay.Day) / 3);
     }
 
+    // A closed door stops, an open one does not. Inside one can walk to the counter, but not through the walls
+    [Fact]
+    public void TheTavernCanBeEntered()
+    {
+        Room room = new Buildings(Village.Terrain).Rooms.Single();
+        Vector2 Plan(float x, float z) => Layout.ToPlan(Vector3.TransformPosition(new(x, 0, z), room.ToWorld).Xz);
+        float door = room.Openings.Single(o => o.IsDoor).X, front = room.Building.Size.Y / 2;
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [room.Door]);
+        walker.Place(Layout.ToWorld(Plan(door, front + 3)), -Vector3.UnitZ);
+        WalkTo(walker, Plan(door, 0), 4);
+        Assert.False(room.Contains(walker.Eye));
+
+        room.Door.Toggle(walker.Position);
+        for (int i = 0; i < 90; i++) room.Door.Update(Frame);
+        WalkTo(walker, Plan(door, 0), 8);
+        Assert.True(room.Contains(walker.Eye), $"stopped at {walker.Position}");
+        Assert.Equal(Buildings.GroundHeight + Room.Floor + Walker.EyeHeight, walker.Eye.Y, 0.02f);
+        foreach ((float x, float z) in new[] { (12f, 0f), (-12, 0), (0, -12) })
+        {
+            WalkTo(walker, Plan(x, z), 8);
+            Assert.True(room.Contains(walker.Eye), $"left the room at {walker.Position}");
+        }
+    }
+
+    [Fact]
+    public void NobodyIsCaughtInAClosingDoor()
+    {
+        Door door = new Buildings(Village.Terrain).Rooms.Single().Door;
+        door.OpenAtOnce();
+        door.Toggle(door.Middle);
+        Assert.True(door.IsOpen);
+        door.Toggle(door.Middle + new Vector2(2, 2));
+        Assert.False(door.IsOpen);
+        Assert.NotNull(door.Blocking);
+    }
+
+    // The glass has one side: from outside one sees it, from inside one looks through the wall
+    [Fact]
+    public void WindowsAreOnlyTransparentFromInside()
+    {
+        (MeshData house, MeshData glass, Room room) = TimberHouse.CreateWithRoom(Layout.Buildings.Single(b => b.HasRoom), out _);
+        var windows = room.Openings.Where(o => !o.IsDoor).ToArray();
+        Assert.Equal(13, windows.Length);
+        foreach (var window in windows)
+        {
+            // next to the beam in the middle
+            Vector3 inside = window.Side.At(window.X + 0.18f, 1.8f, -0.6f), outside = window.Side.At(window.X + 0.18f, 1.8f, 0.5f);
+            Assert.False(HitsFront(house, inside, outside));
+            Assert.False(HitsFront(glass, inside, outside));
+            Assert.True(HitsFront(glass, outside, inside));
+        }
+    }
+
+    // Does somebody at 'from' who looks to 'to' see the front of a triangle in between?
+    private static bool HitsFront(MeshData mesh, Vector3 from, Vector3 to)
+    {
+        Vector3 way = to - from;
+        for (int i = 0; i < mesh.Indices.Length; i += 3)
+        {
+            Vector3 a = mesh.Vertices[mesh.Indices[i]].Position, b = mesh.Vertices[mesh.Indices[i + 1]].Position, c = mesh.Vertices[mesh.Indices[i + 2]].Position;
+            Vector3 normal = Vector3.Cross(b - a, c - a);
+            float facing = Vector3.Dot(way, normal);
+            if (facing >= 0) continue;
+            float t = Vector3.Dot(a - from, normal) / facing;
+            Vector3 p = from + way * t;
+            if (t is > 0 and < 1 && Vector3.Dot(Vector3.Cross(b - a, p - a), normal) >= 0 && Vector3.Dot(Vector3.Cross(c - b, p - b), normal) >= 0 && Vector3.Dot(Vector3.Cross(a - c, p - c), normal) >= 0) return true;
+        }
+        return false;
+    }
+
     // A division by zero somewhere (e.g. in the middle of a lid) makes a surface invisible
     [Fact]
     public void NoSurfaceIsMissing()
@@ -295,7 +366,7 @@ public class VillageTests
     public void ThingsAndShrubsDoNotStandInTheWay()
     {
         var buildings = new Buildings(Village.Terrain);
-        Assert.True(buildings.Fires.Count(f => f.HasFlames) == 4, "two torches at the gate and two baskets");
+        Assert.True(buildings.Fires.Count(f => f.HasFlames && !f.IsInside) == 4, "two torches at the gate and two baskets");
         Assert.True(buildings.Greenery.Shrubs.Count > 30);
         // Every door can be reached; only the farm stands half a meter in front of its shed since the village was moved together
         foreach (Building house in Layout.Buildings.Where(b => b.Kind == BuildingKind.House && b.Name != "Farm shed"))

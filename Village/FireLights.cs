@@ -19,6 +19,9 @@ internal sealed class FireLights : IDisposable
     private readonly List<(Fire Fire, PointLight Light, SceneNode? Flames, FireMaterial Material)> _fires = new();
 
     public Vector3 Color { get; set; }      // of a lantern, linear HDR; black = nothing burns
+    public Vector3 RoomColor { get; set; }  // the same in a room; black = one cannot see the room
+
+    private Vector3 ColorOf(Fire fire) => fire.IsInside ? RoomColor : Color;
 
     public FireLights(Scene scene, IEnumerable<Fire> fires)
     {
@@ -39,14 +42,14 @@ internal sealed class FireLights : IDisposable
             (Fire fire, PointLight light, SceneNode? flames, FireMaterial material) = _fires[i];
             float t = time + i * 7.3f, flicker = Flicker(t);        // every one in its own time
             // Only the light around it flickers, not the glass of the lantern: a little for a candle, more for an open fire
-            light.DiffuseColor = Color * fire.Size * (fire.HasFlames ? 3.2f * (0.92f + 0.36f * flicker) : 1 + 0.26f * flicker);
+            light.DiffuseColor = ColorOf(fire) * fire.Size * (fire.HasFlames ? 3.2f * (0.92f + 0.36f * flicker) : 1 + 0.26f * flicker);
             // a flame also moves, so its light wanders over the wall
             var moved = new Vector3(Flicker(t * 0.8f + 20), Flicker(t * 0.7f + 40), Flicker(t * 0.8f + 60));
             light.Position = fire.Position + (fire.HasFlames ? new Vector3(0, 0.6f * fire.Size, 0) + 0.06f * fire.Size * moved : 0.015f * moved);
             if (flames is null) continue;
-            flames.Mesh = Color == Vector3.Zero ? null : _particles;
+            flames.Mesh = ColorOf(fire) == Vector3.Zero ? null : _particles;
             material.Time = t;
-            material.Glow = MathF.Sqrt(Color.X) * 0.95f;
+            material.Glow = MathF.Sqrt(ColorOf(fire).X) * 0.95f;
         }
     }
 
@@ -55,9 +58,8 @@ internal sealed class FireLights : IDisposable
 
     public void Draw(DeferredRendering deferred, Camera camera, Frustum frustum)
     {
-        if (Color == Vector3.Zero) return;
-        foreach ((_, PointLight light, _, _) in _fires)
-            if ((light.Position - camera.Position).Length < Far && frustum.SphereInFrustum(light.Position, light.Radius)) deferred.DrawPointLight(light, camera);
+        foreach ((Fire fire, PointLight light, _, _) in _fires)
+            if (ColorOf(fire) != Vector3.Zero && (light.Position - camera.Position).Length < Far && frustum.SphereInFrustum(light.Position, light.Radius)) deferred.DrawPointLight(light, camera);
     }
 
     public void Dispose() => _particles.Dispose();

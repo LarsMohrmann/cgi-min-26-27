@@ -8,6 +8,9 @@ namespace Village;
 internal sealed record Part(string Name, MeshData Mesh, Vector3 PlasterColor, Vector3 Position, float Angle = 0)
 {
     public int Goods { get; init; }         // see Paints
+    public Room? Room { get; init; }        // its light depends on this room
+    public bool IsInside { get; init; }     // only drawn when one can see it
+    public bool CastShadows { get; init; } = true;
 }
 
 // Everything that was built by people, and what of it stops somebody who walks. Houses: see TimberHouse. No OpenGL here.
@@ -23,6 +26,7 @@ internal sealed class Buildings
     public List<Obstacle> Obstacles { get; } = new();
     public Greenery Greenery { get; }
     public Graveyard Graveyard { get; }
+    public List<Room> Rooms { get; } = new();
     public List<Fire> Fires { get; } = new();       // lanterns, torches and fire baskets
 
     public Buildings(Terrain terrain)
@@ -52,6 +56,8 @@ internal sealed class Buildings
     {
         if (IsInside(Layout.Jetty, Vector2.Zero, Layout.Jetty.Size, p)) return Layout.JettyHeight;
         if (IsInside(Layout.Barn, Vector2.Zero, Layout.Barn.Size, p)) return GroundHeight + BarnFloor;
+        foreach (Building building in Layout.Buildings)
+            if (building.HasRoom && IsInside(building, Vector2.Zero, building.Size, p)) return GroundHeight + Room.Floor;
         // the highest step below the feet
         foreach ((Vector3 center, Vector3 size) in TimberHouse.SideSteps.Reverse())
             if (IsInside(TimberHouse.Church, center.Xz, size.Xz, p)) return GroundHeight + center.Y + size.Y / 2;
@@ -97,18 +103,60 @@ internal sealed class Buildings
                 AddPart(building, shapes.Finish());
                 break;
 
+            case BuildingKind.House when building.HasRoom:
+                AddRoom(building);
+                break;
+
             default:
                 AddObstacle(building, Vector2.Zero, size);
                 if (building.Kind == BuildingKind.Church)
                     foreach ((Vector3 center, Vector3 buttress) in TimberHouse.Buttresses(building)) AddObstacle(building, center.Xz, buttress.Xz);
                 AddPart(building, TimberHouse.Create(building, out List<Vector3> lanterns));
-                foreach (Vector3 lantern in lanterns)
-                {
-                    Vector2 p = building.WorldPosition + Obstacle.Turn(lantern.Xz, building.Radians);
-                    Fires.Add(new(new(p.X, GroundHeight + lantern.Y, p.Y), 1, false));
-                }
+                AddLanterns(building, lanterns);
                 break;
         }
+    }
+
+    private void AddLanterns(Building building, List<Vector3> lanterns)
+    {
+        foreach (Vector3 lantern in lanterns)
+        {
+            Vector2 p = building.WorldPosition + Obstacle.Turn(lantern.Xz, building.Radians);
+            Fires.Add(new(new(p.X, GroundHeight + lantern.Y, p.Y), 1, false));
+        }
+    }
+
+    // A house one can enter: only its walls stop somebody, and the door while it is closed
+    private void AddRoom(Building building)
+    {
+        (MeshData house, MeshData glass, Room room) = TimberHouse.CreateWithRoom(building, out List<Vector3> lanterns);
+        Rooms.Add(room);
+        AddPart(building, house);
+        Parts[^1] = Parts[^1] with { Room = room };
+        AddPart(building, glass);
+        Parts[^1] = Parts[^1] with { Name = building.Name + ", glass", CastShadows = false };
+        AddLanterns(building, lanterns);
+
+        const float thickness = Room.WallThickness;
+        Opening door = room.Openings.Single(o => o.IsDoor);
+        foreach (Side side in TimberHouse.Sides(building.Size))
+        {
+            void Wall(float left, float right)
+            {
+                Vector3 middle = side.At((left + right) / 2, 0, -thickness / 2), along = side.Right * (right - left) + side.Normal * thickness;
+                AddObstacle(building, middle.Xz, new(MathF.Abs(along.X), MathF.Abs(along.Z)));
+            }
+            float half = side.Length / 2;
+            if (side.Normal != door.Side.Normal) Wall(-half, half);
+            else
+            {
+                Wall(-half, door.X - door.Half);
+                Wall(door.X + door.Half, half);
+            }
+        }
+        var tavern = new Tavern(room, (center, size) => AddObstacle(building, center, size));
+        Parts.AddRange(tavern.Finish().Select(part => part with { Room = room, IsInside = true }));
+        Fires.AddRange(tavern.Fires);
     }
 
     private void AddPart(Building building, MeshData mesh)

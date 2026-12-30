@@ -18,10 +18,11 @@ namespace Village;
 
 // What the command line says about the start. Look = camera position and target, Drift = how far the camera
 // moves from one screenshot to the next, Frames = number of screenshots
-internal sealed record StartOptions(PaintingStyle Style, TimeOfDay Time, int Place, float[]? Look, float[] Drift, bool Vignette, int Frames, int Benchmark);
+internal sealed record StartOptions(PaintingStyle Style, TimeOfDay Time, int Place, float[]? Look, float[] Drift, bool Vignette, int Frames, int Benchmark, bool OpenDoors);
 
 // A village at a river, to walk around in. Mouse = look around, WASD = move, Shift = faster.
 // Keys: 1 to 6 = jump to a place, 7 = the village from above, C = walk / fly (right mouse button + mouse, WASD, Q/E = down/up).
+// E = open and close a door.
 // As in Landscape: V = painted looks, R = vignette, N = time of day, Tab = text, Escape = quit. F = fullscreen.
 internal sealed class VillageWindow : Application
 {
@@ -59,6 +60,7 @@ internal sealed class VillageWindow : Application
     private const float MouseSensitivity = 0.0022f;     // radians per pixel
     private bool _ignoreMouse;                          // when the mouse is caught, its position jumps once
     private float _time;
+    private float _inside;                              // 0 = outside, 1 = in a room; in between the eyes get used to it
 
     private const float ThoughtSeconds = 5;
     private readonly string[] _thoughts = Thoughts.Load();
@@ -108,6 +110,7 @@ internal sealed class VillageWindow : Application
         _spriteBatch = new SpriteBatch();
         _font = Font.FromFile(Asset("fonts/Roboto-Regular.ttf"));
 
+        if (_start.OpenDoors) foreach (Room room in _village.Rooms) room.Door.OpenAtOnce();
         if (_start.Place == 0) LookFromAbove();
         else JumpTo(Layout.Places[_start.Place - 1]);
         MoveCamera();
@@ -116,10 +119,9 @@ internal sealed class VillageWindow : Application
     private void ApplyMood()
     {
         LandscapeWindow.Mood mood = Moods[_mood];
-        _deferred!.Exposure = mood.Exposure;
         (_clouds.SunDirection, _clouds.LitColor, _clouds.ShadowColor) = (mood.SunDirection, mood.CloudLit, mood.CloudShadow);
         (_clouds.Cover, _clouds.Horizon) = (mood.CloudCover, mood.Horizon);
-        _deferred.BloomIntensity = VillageMoods.Airs[_mood]?.Bloom ?? 0.04f;
+        _deferred!.BloomIntensity = VillageMoods.Airs[_mood]?.Bloom ?? 0.04f;
         ApplyLight();
     }
 
@@ -139,10 +141,13 @@ internal sealed class VillageWindow : Application
         {
             foreach (TreeMaterial material in _village.TreeMaterials.Values)
                 (material.Sun, material.Time, material.Wind) = (_renderer.DirectionalLight, _time, VillageMoods.Winds[_mood]);
-            foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = VillageMoods.WindowLights[_mood];
+            Vector3 roomFire = VillageMoods.RoomFireColors[_mood];
+            foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = material.IsInside ? roomFire * new Vector3(0.22f, 0.15f, 0.07f) : VillageMoods.WindowLights[_mood];
+            _village.Fires.RoomColor = _village.Rooms.Any(room => _village.CanSee(room, _camera.Position)) ? roomFire : Vector3.Zero;
             _village.ShowGoods(VillageMoods.Goods[_mood]);
             _village.Fires.Color = VillageMoods.FireColors[_mood];
         }
+        _deferred!.Exposure = mood.Exposure * MathHelper.Lerp(1, VillageMoods.RoomExposures[_mood], _inside);
         _skies[_mood].Intensity = mood.SkyLight + 9 * _lightning.Strength;
     }
 
@@ -162,11 +167,15 @@ internal sealed class VillageWindow : Application
         ApplyLight();
         _thoughtTime -= UnscaledDeltaTime;
         if (!_isHidden) Keyboard();
+        foreach (Room room in _village.Rooms) room.Door.Update(deltaTime);
         MoveCamera();
+        _inside = MathHelper.Lerp(_inside, _village.RoomAt(_camera.Position) is null ? 0 : 1, 1 - MathF.Exp(-3 * deltaTime));
         _village.Update(_camera.Position, _time);
         // the brush strokes turn with the wheel
         _painting!.MovingObjects.Clear();
         _painting.MovingObjects.Add(new MovingObject(_village.MillWheel.LocalMatrix, Vector3.Zero, new Vector3(MillWheel.Radius, MillWheel.Radius, MillWheel.Width / 2 + 0.05f)));
+
+        foreach ((Matrix4 place, Vector2 size) in _village.MovingDoors()) _painting.MovingObjects.Add(new MovingObject(place, new Vector3(size / 2) { Z = 0.04f }, new Vector3(size / 2) { Z = 0.12f }));
 
         _scene.Update();
         _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);
@@ -190,6 +199,7 @@ internal sealed class VillageWindow : Application
         if (KeyboardState.IsKeyPressed(Keys.R)) _painting!.Vignette = _painting.Vignette > 0 ? 0 : Vignette;
         if (KeyboardState.IsKeyPressed(Keys.Tab)) _showText = !_showText;
         if (KeyboardState.IsKeyPressed(Keys.F)) ToggleFullscreen();
+        if (KeyboardState.IsKeyPressed(Keys.E) && DoorInReach is Door door) door.Toggle(_village!.Walker.Position);
         if (KeyboardState.IsKeyPressed(Keys.N))
         {
             _mood = (_mood + 1) % Moods.Length;
@@ -208,6 +218,8 @@ internal sealed class VillageWindow : Application
         if (_isFlying) _mouseCamera.Update(KeyboardState, MouseState, UnscaledDeltaTime);
         else MoveWalker(_village!.Walker);
     }
+
+    private Door? DoorInReach => _isFlying ? null : _village!.Rooms.Select(room => room.Door).FirstOrDefault(door => door.IsInReach(_camera.Position, _camera.Target - _camera.Position));
 
     // in the resolution of the desktop; the window comes back with its old size
     private void ToggleFullscreen()
@@ -352,6 +364,11 @@ internal sealed class VillageWindow : Application
             ];
             for (int i = 0; i < lines.Length; i++)
                 _spriteBatch.DrawText(_font!, lines[i], new Vector2(24, _canvas.Height - 114 + 32 * i), 26, Vector4.One, style);
+        }
+        if (!_isHidden && DoorInReach is Door door)
+        {
+            string text = door.IsOpen ? "E: close the door" : "E: open the door";
+            _spriteBatch.DrawText(_font!, text, new Vector2((_canvas.Width - _font!.MeasureText(text, 30).X) / 2, _canvas.Height * 0.62f), 30, new Vector4(1, 0.96f, 0.86f, 0.9f), style);
         }
         if (_thoughtTime > 0)
         {

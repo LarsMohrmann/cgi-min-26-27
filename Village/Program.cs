@@ -41,13 +41,13 @@ internal static class Program
             if (place < 0 || place > Layout.Places.Length) throw new ArgumentException($"--place needs a number from 0 to {Layout.Places.Length}.");
             TimeOfDay time = Enum.Parse<TimeOfDay>(TakeValue(rest, "--time-of-day") ?? "day", ignoreCase: true);
             start = new StartOptions(PaintingEffect.ParseStyle(TakeValue(rest, "--style")), time, place, look, drift, !rest.Remove("--no-vignette"),
-                Math.Max((int)Number("--frames", 1), 1), (int)Number("--benchmark", 0));
+                Math.Max((int)Number("--frames", 1), 1), (int)Number("--benchmark", 0), rest.Remove("--open-doors"));
             options = AgentOptions.Parse(rest.ToArray(), Views);
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
             Console.Error.WriteLine(exception.Message);
-            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --time-of-day NAME   day, afternoon, evening, night or storm\n  --place NUMBER       1 to 6, as the keys; 0 = from above\n  --spacing FACTOR     distances in the village, 1 = as in the plan\n  --flow SPEED         of the river in meters per second, negative = the other way\n  --no-vignette        the corners of a painting are not darker\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --drift X,Y,Z        moves the --look camera from one screenshot to the next, to see whether something flickers\n  --frames COUNT       consecutive screenshots\n  --benchmark FRAMES   measures the time per frame");
+            Console.Error.WriteLine("  --style NAME         oil, watercolor, brushstrokes or finebrushstrokes\n  --time-of-day NAME   day, afternoon, evening, night or storm\n  --place NUMBER       1 to 6, as the keys; 0 = from above\n  --spacing FACTOR     distances in the village, 1 = as in the plan\n  --flow SPEED         of the river in meters per second, negative = the other way\n  --no-vignette        the corners of a painting are not darker\n  --look X,Y,Z,X,Y,Z   camera position and target\n  --drift X,Y,Z        moves the --look camera from one screenshot to the next, to see whether something flickers\n  --frames COUNT       consecutive screenshots\n  --open-doors         all doors one can open are open\n  --benchmark FRAMES   measures the time per frame");
             Console.Error.WriteLine(AgentOptions.Usage(Views));
             return 2;
         }

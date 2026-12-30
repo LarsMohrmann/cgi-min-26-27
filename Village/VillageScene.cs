@@ -17,6 +17,10 @@ internal sealed class VillageScene : IDisposable
     private readonly Texture _color = Load("trimsheet_color"), _surface = Load("trimsheet_surface");
     private readonly Texture _pavingColor = Load("paving_color"), _pavingSurface = Load("paving_surface");
 
+    private readonly List<(SceneNode Node, Mesh Mesh, Room Room)> _inside = new();
+    private readonly List<(SceneNode Node, HouseMaterial Material)> _doorLeaves = new();
+
+    public Room[] Rooms { get; }
     public Terrain Terrain { get; }
     public Walker Walker { get; }
     public GroundMaterial GroundMaterial { get; }
@@ -35,7 +39,8 @@ internal sealed class VillageScene : IDisposable
         Terrain = new Terrain(river);
         var buildings = new Buildings(Terrain);
         var forest = new Forest(Terrain);
-        Walker = new Walker(Terrain, new ObstacleGrid(buildings.Obstacles.Concat(forest.Obstacles())));
+        Rooms = buildings.Rooms.ToArray();
+        Walker = new Walker(Terrain, new ObstacleGrid(buildings.Obstacles.Concat(forest.Obstacles())), Rooms.Select(room => room.Door).ToArray());
 
         for (int tile = 0; tile < Terrain.Tiles * Terrain.Tiles; tile++)
         {
@@ -43,6 +48,12 @@ internal sealed class VillageScene : IDisposable
             Add($"Tile {tile}", new Mesh(Terrain.CreateTile(tile)), GroundMaterial, new Vector3(center.X, 0, center.Y));
         }
         foreach (Part part in buildings.Parts) AddPart(part);
+        foreach (Room room in Rooms)
+        {
+            SceneNode leaf = AddPart(new Part("Door", TimberHouse.DoorLeaf(room.Door.Size), Vector3.One, room.Door.Hinge));
+            leaf.IsStatic = false;
+            _doorLeaves.Add((leaf, (HouseMaterial)leaf.Material!));
+        }
         AddPlants([.. forest.Plants, .. buildings.Greenery.Shrubs]);
         foreach ((Vector3 position, MeshData ivy) in buildings.Greenery.Ivy()) Add("Ivy", new Mesh(ivy, [new Vector4(0, 0, 0, 1)]), GetMaterial(Species.Ivy), position);
         MillWheel = AddPart(new Part("Mill wheel", Village.MillWheel.CreateWheel(), Vector3.One, Village.MillWheel.Position));
@@ -64,10 +75,12 @@ internal sealed class VillageScene : IDisposable
 
     private SceneNode AddPart(Part part)
     {
-        var material = new HouseMaterial(_color, _surface, part.PlasterColor);
+        var material = new HouseMaterial(_color, _surface, part.PlasterColor) { Room = part.Room, IsInside = part.IsInside };
         HouseMaterials.Add(material);
         SceneNode node = Add(part.Name, new Mesh(part.Mesh), material, part.Position);
         node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        node.CastShadows = part.CastShadows;
+        if (part.IsInside) _inside.Add((node, node.Mesh!, part.Room!));
         if (part.Goods > 0) _goods.Add((node, node.Mesh!, part.Goods));
         return node;
     }
@@ -127,9 +140,34 @@ internal sealed class VillageScene : IDisposable
         foreach ((SceneNode node, Mesh mesh, int goods) in _goods) node.Mesh = goods <= amount ? mesh : null;
     }
 
+    // The room the camera is in
+    public Room? RoomAt(Vector3 camera) => Rooms.FirstOrDefault(room => room.Contains(camera));
+
+    // The things in a room are only drawn when one can see them: from inside, or through the open door
+    public bool CanSee(Room room, Vector3 camera) => room.Contains(camera) || room.Door.Amount > 0 && (room.Door.Hinge - camera).Length < 60;
+
+    private void UpdateRooms(Vector3 camera)
+    {
+        foreach ((SceneNode node, Mesh mesh, Room room) in _inside) node.Mesh = CanSee(room, camera) ? mesh : null;
+        for (int i = 0; i < Rooms.Length; i++)
+        {
+            (SceneNode node, HouseMaterial material) = _doorLeaves[i];
+            node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, Rooms[i].Door.Angle);
+            // a closed door has daylight on its outside and the light of the room on its inside
+            material.Room = Rooms[i].Contains(camera) || Rooms[i].Door.Amount > 0.5f ? Rooms[i] : null;
+        }
+        foreach (HouseMaterial material in HouseMaterials)
+            if (material.Room is Room room) material.DoorLight = room.Contains(camera) ? room.Door.Amount : 1;
+    }
+
+    // Where the leaf of a door is now, for the brush strokes
+    public IEnumerable<(Matrix4 Place, Vector2 Size)> MovingDoors() =>
+        Rooms.Select((room, i) => (room.Door, i)).Where(d => d.Door.IsMoving).Select(d => (_doorLeaves[d.i].Node.LocalMatrix, d.Door.Size));
+
     public void Update(Vector3 camera, float time)
     {
         MillWheel.Rotation = Quaternion.FromAxisAngle(Vector3.UnitZ, Village.MillWheel.Angle(time));
+        UpdateRooms(camera);
         Fires.Update(time);
         foreach (PlantGroup group in _groups) group.Update(camera);
     }

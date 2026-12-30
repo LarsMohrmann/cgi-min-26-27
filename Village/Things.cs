@@ -4,7 +4,7 @@ using OpenTK.Mathematics;
 namespace Village;
 
 // A light outside of the houses: a lantern, or an open fire with flames
-internal readonly record struct Fire(Vector3 Position, float Size, bool HasFlames);
+internal readonly record struct Fire(Vector3 Position, float Size, bool HasFlames, bool IsInside = false);
 
 // Small things that people leave next to their houses: barrels, crates, firewood, benches, a cart; and what burns at night. They are a
 // little larger than in reality, as everything here. All of them are one mesh, so they cost a single draw call.
@@ -112,14 +112,16 @@ internal sealed class Things
         }
     }
 
-    private void Barrel(Vector3 at, float size)
+    private void Barrel(Vector3 at, float size) => Barrel(_shapes, Matrix4.CreateScale(size) * Matrix4.CreateRotationY(Random(0, 6)) * Matrix4.CreateTranslation(at) * _place);
+
+    public static void Barrel(Shapes shapes, Matrix4 place)
     {
-        _shapes.Place = Matrix4.CreateScale(size) * Matrix4.CreateRotationY(Random(0, 6)) * Matrix4.CreateTranslation(at) * _place;
-        _shapes.Material = Trim.Plank;
-        _shapes.Rings(Vector3.Zero, [(0, 0.94f), (0.27f, 0.94f), (0.27f, 1), (0.32f, 1), (0.40f, 0.66f), (0.40f, 0.34f), (0.31f, 0)], 10);
-        _shapes.Material = Trim.Beam;
-        _shapes.Rings(Vector3.Zero, [(0.35f, 0.87f), (0.375f, 0.87f), (0.40f, 0.76f), (0.36f, 0.76f)], 10);
-        _shapes.Rings(Vector3.Zero, [(0.35f, 0.25f), (0.40f, 0.25f), (0.375f, 0.13f), (0.33f, 0.13f)], 10);
+        shapes.Place = place;
+        shapes.Material = Trim.Plank;
+        shapes.Rings(Vector3.Zero, [(0, 0.94f), (0.27f, 0.94f), (0.27f, 1), (0.32f, 1), (0.40f, 0.66f), (0.40f, 0.34f), (0.31f, 0)], 10);
+        shapes.Material = Trim.Beam;
+        shapes.Rings(Vector3.Zero, [(0.35f, 0.87f), (0.375f, 0.87f), (0.40f, 0.76f), (0.36f, 0.76f)], 10);
+        shapes.Rings(Vector3.Zero, [(0.35f, 0.25f), (0.40f, 0.25f), (0.375f, 0.13f), (0.33f, 0.13f)], 10);
     }
 
     private void Crate(Vector3 at, float size, float angle)

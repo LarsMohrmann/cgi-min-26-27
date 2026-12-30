@@ -7,6 +7,12 @@ uniform vec3 uPlasterColor;             // every house is painted differently
 uniform float uReceiveShadows;
 uniform vec3 uWindowLight;              // black by day
 
+// The room this belongs to (uOpeningCount = 0: none). Openings = windows and door: middle and area, all in the coordinates of the house
+uniform int uOpeningCount;
+uniform vec4 uOpenings[16];
+uniform mat4 uToRoom;
+uniform vec3 uRoomSize;                 // half width, height, half depth
+
 in vec3 fragPosition;
 in mat3 fragTBN;
 in vec2 uv;
@@ -26,6 +32,27 @@ float noise(vec2 p)
     return mix(mix(random(i), random(i + vec2(1, 0)), f.x), mix(random(i + vec2(0, 1)), random(i + vec2(1, 1)), f.x), f.y);
 }
 
+// Which part of the light of the sky arrives here? Outside 1. In a room it comes through the openings: the larger they look from here,
+// the brighter it is (like the form factor of radiosity). A little light goes everywhere, because the walls reflect it.
+float skyLight(vec3 normal)
+{
+    if (uOpeningCount == 0) return 1.0;
+    vec3 p = (vec4(fragPosition, 1.0) * uToRoom).xyz;
+    if (abs(p.x) > uRoomSize.x || abs(p.z) > uRoomSize.z || p.y < 0.0 || p.y > uRoomSize.y) return 1.0;
+    vec3 n = normal * mat3(uToRoom);
+    float light = 0.07;
+    for (int i = 0; i < uOpeningCount; i++)
+    {
+        vec3 way = uOpenings[i].xyz - p;
+        float squared = dot(way, way);
+        vec3 l = way / sqrt(squared);
+        bool isSide = abs(uOpenings[i].x) / uRoomSize.x > abs(uOpenings[i].z) / uRoomSize.z;       // in which wall is it?
+        float seen = abs(isSide ? l.x : l.z);
+        light += 2.5 * uOpenings[i].w * seen / (3.14159 * squared + uOpenings[i].w) * (0.3 + 0.7 * max(dot(n, l), 0.0));
+    }
+    return min(light, 1.0);
+}
+
 void main()
 {
     vec3 color = texture(uColorTexture, uv).rgb;
@@ -42,7 +69,7 @@ void main()
     gColor = vec4(color, 1.0);
     gPosition = fragPosition;
     gNormal = vec4(normalize(normal), 1.0);
-    gMaterial = vec4(0.0, surface.b, 1.0, uReceiveShadows);
+    gMaterial = vec4(0.0, surface.b, skyLight(normalize(normal)), uReceiveShadows);
 
     // Light behind the window: the lowest stripe of the sheet is glass, and there TimberHouse gives every window a number, 0 = dark.
     // A candle here, a fire there: every number has its own brightness (9 = a lantern). The lead between the panes stays a little darker.

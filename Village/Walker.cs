@@ -32,7 +32,7 @@ internal sealed class ObstacleGrid
 
 // Somebody who walks through the village, like the Walker of Landscape. Buildings, walls, fences, trees and water stop him or
 // her, and so does the end of the map. No keyboard and no OpenGL here, so it can be tested.
-internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles)
+internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyList<Door>? doors = null)
 {
     public const float BodyRadius = 0.25f, EyeHeight = 1.7f;
     private const float Speed = 2.6f, FastSpeed = 6;        // meters per second
@@ -102,7 +102,7 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles)
             // An obstacle pushes the body away, so one slides along it. In a corner there are two: therefore repeat it.
             Vector2 next = Position + part;
             for (int i = 0; i < 4; i++)
-                foreach (Obstacle obstacle in obstacles.Near(next)) next += obstacle.Push(next, BodyRadius);
+                foreach (Obstacle obstacle in Near(next)) next += obstacle.Push(next, BodyRadius);
 
             if (!terrain.IsOnMap(next)) Exit ??= NearestExit(next);
             if (!IsFree(next) || MathF.Abs(Ground(next) - Ground(Position)) > HighestStep) continue;
@@ -119,7 +119,10 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles)
     }
 
     internal bool IsFree(Vector2 p) => terrain.IsOnMap(p) && Ground(p) > -MaxDepth
-        && !obstacles.Near(p).Any(obstacle => obstacle.Touches(p, BodyRadius));
+        && !Near(p).Any(obstacle => obstacle.Touches(p, BodyRadius));
+
+    // with the doors that are closed now
+    private IEnumerable<Obstacle> Near(Vector2 p) => obstacles.Near(p).Concat((doors ?? []).Select(door => door.Blocking).OfType<Obstacle>());
 
     private float Ground(Vector2 p) => MathF.Max(terrain.Height(p), Buildings.FloorAt(p) ?? float.MinValue);
 }

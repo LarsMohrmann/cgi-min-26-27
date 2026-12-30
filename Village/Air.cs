@@ -40,6 +40,11 @@ internal static class VillageMoods
     // and lanterns, torches and fires burn (color of the light one meter away from a lantern)
     public static readonly Vector3[] FireColors = [Vector3.Zero, Vector3.Zero, new(2.4f, 0.95f, 0.26f), new(1.5f, 0.56f, 0.14f), Vector3.Zero];
 
+    // In a room the hearth and the lanterns always burn. Outside it is much brighter by day, and as with a camera the eyes get used to
+    // the dark room (RoomExposure: factor)
+    public static readonly Vector3[] RoomFireColors = [new(5.5f, 2.6f, 0.95f), new(5.5f, 2.6f, 0.95f), new(5.5f, 2.5f, 0.85f), new(4.2f, 1.8f, 0.55f), new(4.2f, 1.8f, 0.55f)];
+    public static readonly float[] RoomExposures = [2.2f, 2.2f, 1.7f, 1.3f, 1.4f];
+
     // Trees only move at night and in the storm
     public static readonly float[] Winds = [0, 0, 0, 1, 2.2f];
 
