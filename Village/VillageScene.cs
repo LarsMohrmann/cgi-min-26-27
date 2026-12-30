@@ -164,7 +164,7 @@ internal sealed class VillageScene : IDisposable
     // Where the leaves of the doors are now, for the brush strokes: middle and half of the size
     public IEnumerable<(Matrix4 Place, Vector3 Middle, Vector3 Half)> MovingDoors() =>
         _doorLeaves.Where(leaf => leaf.Door.IsMoving).Select(leaf =>
-            (leaf.Node.LocalMatrix, new Vector3(leaf.Door.Size / 2) { X = (leaf.Leaf == 0 ? 0.5f : -0.5f) * leaf.Door.Size.X, Z = 0.04f }, new Vector3(leaf.Door.Size / 2) { Z = 0.12f }));
+            (leaf.Node.LocalMatrix, new Vector3(leaf.Door.Size / 2) { X = -0.5f * leaf.Door.Ends[leaf.Leaf] * leaf.Door.Size.X, Z = 0.04f }, new Vector3(leaf.Door.Size / 2) { Z = 0.12f }));
 
     public void Update(Vector3 camera, float time)
     {

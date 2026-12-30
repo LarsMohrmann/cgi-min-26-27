@@ -4,7 +4,7 @@ using OpenTK.Mathematics;
 namespace Village;
 
 // How a house looks inside; None = one cannot go in
-internal enum Inside { None, Tavern, Inn, Church }
+internal enum Inside { None, Tavern, Inn, Church, Bakery }
 
 // A hole in the wall of a house: a window or a door. X: along the wall, Half: half of its width, Arch: the height of its pointed part, below Top
 internal readonly record struct Opening(Side Side, float X, float Half, float Bottom, float Top, bool IsDoor, float Arch = 0)
@@ -55,7 +55,7 @@ internal sealed class OpenHouse
         Vector2 p = building.WorldPosition;
         ToWorld = Matrix4.CreateRotationY(building.Radians) * Matrix4.CreateTranslation(p.X, Buildings.GroundHeight, p.Y);
         ToHouse = ToWorld.Inverted();
-        Doors.Add(Entrance = new Door(building, Openings.Single(o => o.IsDoor), WallThickness, isDouble: building.Inside == Inside.Church));
+        Doors.Add(Entrance = new Door(building, Openings.Single(o => o.IsDoor), WallThickness, building.Inside == Inside.Church ? [-1, 1] : [-1]));
     }
 
     public static float ThicknessOf(Building building) => building.Kind == BuildingKind.Church ? StoneWall : TimberWall;
@@ -66,6 +66,7 @@ internal sealed class OpenHouse
         Inside.Tavern => Tavern.Rooms(building),
         Inside.Inn => Inn.Rooms(building),
         Inside.Church => Nave.Rooms(building),
+        Inside.Bakery => Bakery.Rooms(building),
         _ => []
     };
 

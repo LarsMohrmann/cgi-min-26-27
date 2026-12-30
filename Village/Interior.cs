@@ -89,8 +89,8 @@ internal abstract class Interior
     }
 
     // An inner wall in the middle of the chosen place. Its front looks to +z, there one sees the doors. opens: this one is a real door,
-    // the others are always locked
-    protected void Partition(float length, float ceiling, float[] doors, float? opens = null)
+    // the others are always locked. hinge: -1 = at its left side, 1 = at its right side
+    protected void Partition(float length, float ceiling, float[] doors, float? opens = null, float hinge = -1)
     {
         const float front = PartitionThickness / 2;
         void Piece(float left, float right, float bottom)
@@ -112,7 +112,7 @@ internal abstract class Interior
             Piece(door - DoorHalf, door + DoorHalf, Floor + DoorHeight);
             Vector2 middle = _middle + Obstacle.Turn(new Vector2(0, front), _angle), right = Obstacle.Turn(Vector2.UnitX, _angle), normal = Obstacle.Turn(Vector2.UnitY, _angle);
             var side = new Side(new(middle.X, 0, middle.Y), new(right.X, 0, right.Y), new(normal.X, 0, normal.Y), length);
-            House.Doors.Add(new Door(House.Building, new Opening(side, door, DoorHalf, Floor, Floor + DoorHeight, true), PartitionThickness));
+            House.Doors.Add(new Door(House.Building, new Opening(side, door, DoorHalf, Floor, Floor + DoorHeight, true), PartitionThickness, hinge));
         }
         else Piece(-half, half, Floor);
 
@@ -234,5 +234,41 @@ internal abstract class Interior
         Shapes.Material = Trim.Beam;
         Shapes.Rings(Vector3.Zero, [(0, 0.10f), (0.05f, 0.10f), (0.05f, 0.14f), (0.062f, 0.14f), (0.07f, 0)], 8);
         Shapes.Place = _place;
+    }
+
+    // Its head is at the wall (+z)
+    protected void Bed(Vector3 blanket)
+    {
+        Box(Trim.Beam, new(0, Floor + 0.28f, 0), new(1.25f, 0.2f, 2.15f));
+        foreach (float x in new[] { -0.6f, 0.6f })
+        {
+            Box(Trim.Beam, new(x, Floor + 0.6f, 1.05f), new(0.12f, 1.2f, 0.12f));
+            Box(Trim.Beam, new(x, Floor + 0.4f, -1.05f), new(0.12f, 0.8f, 0.12f));
+        }
+        Box(Trim.Plank, new(0, Floor + 0.75f, 1.05f), new(1.15f, 0.65f, 0.07f));
+        Box(Trim.Plank, new(0, Floor + 0.52f, -1.05f), new(1.15f, 0.4f, 0.07f));
+        Paint(Linen, Vector3.Zero).Box(new(0, Floor + 0.46f, 0), new(1.1f, 0.2f, 2.0f));
+        Paint(Linen, new(0, Floor + 0.62f, 0.72f)).Ball(Vector3.Zero, new(0.44f, 0.11f, 0.24f));
+        Paint(blanket, Vector3.Zero).Box(new(0, Floor + 0.49f, -0.3f), new(1.18f, 0.24f, 1.42f));
+        Paint(Linen, Vector3.Zero).Box(new(0, Floor + 0.50f, 0.36f), new(1.19f, 0.25f, 0.2f));       // the sheet, folded back
+        Block(0, 0, 1.3f, 2.2f);
+    }
+
+    protected void Chest()
+    {
+        Box(Trim.Plank, new(0, Floor + 0.24f, 0), new(1.05f, 0.48f, 0.55f));
+        Box(Trim.Plank, new(0, Floor + 0.53f, 0), new(1.09f, 0.1f, 0.6f));
+        foreach (float x in new[] { -0.38f, 0.38f }) Box(Trim.Beam, new(x, Floor + 0.3f, 0), new(0.08f, 0.58f, 0.62f));
+        Paint(Brass, Vector3.Zero).Box(new(0, Floor + 0.42f, -0.29f), new(0.12f, 0.14f, 0.05f));
+        Block(0, 0, 1.1f, 0.62f);
+    }
+
+    protected void Wardrobe()
+    {
+        Box(Trim.Plank, new(0, Floor + 1.0f, 0), new(1.4f, 1.9f, 0.55f));
+        foreach (float x in new[] { -0.7f, 0, 0.7f }) Box(Trim.Beam, new(x, Floor + 1.0f, 0.01f), new(x == 0 ? 0.05f : 0.1f, 1.94f, 0.6f));
+        foreach (float y in new[] { 0.06f, 1.98f }) Box(Trim.Beam, new(0, Floor + y, 0.01f), new(1.54f, 0.12f, 0.64f));
+        foreach (float x in new[] { -0.1f, 0.1f }) Paint(Brass, Vector3.Zero).Box(new(x, Floor + 1.0f, 0.3f), new(0.05f, 0.12f, 0.05f));
+        Block(0, 0, 1.5f, 0.6f);
     }
 }

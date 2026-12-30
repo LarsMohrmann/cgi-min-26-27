@@ -12,18 +12,20 @@ internal sealed class Door
     private readonly Obstacle _obstacle;
     private float _time;                        // 0 = closed, 1 = open
 
-    public Vector3[] Hinges { get; }            // the left one first
+    public Vector3[] Hinges { get; }            // one for every leaf
+    public float[] Ends { get; }                // where they are: -1 = at the left side, 1 = at the right side
     public Vector2 Middle { get; }
     public Vector2 Size { get; }                // of one leaf
     public float Arch { get; }                  // so much lower is the leaf at its hinge
     public bool IsOpen { get; private set; }    // or on its way there
 
     // thickness: of the wall the door is in. It swings to the back of the wall, away from the normal of its side
-    public Door(Building building, Opening opening, float thickness, bool isDouble = false)
+    public Door(Building building, Opening opening, float thickness, params float[] ends)
     {
         Side side = opening.Side;
+        Ends = ends;
         Vector2 World(Vector3 local) => building.WorldPosition + Obstacle.Turn(local.Xz, building.Radians);
-        Hinges = (isDouble ? new[] { -1f, 1f } : [-1f]).Select(end =>
+        Hinges = ends.Select(end =>
         {
             Vector2 hinge = World(side.At(opening.X + end * opening.Half, 0, -thickness));
             return new Vector3(hinge.X, Buildings.GroundHeight + opening.Bottom, hinge.Y);
@@ -38,7 +40,7 @@ internal sealed class Door
     // 0 = closed, 1 = open; it begins and ends slowly
     public float Amount => _time * _time * (3 - 2 * _time);
     public bool IsMoving => _time > 0 && _time < 1;
-    public float AngleOf(int leaf) => _angle + (leaf == 0 ? OpenAngle : -OpenAngle) * Amount;
+    public float AngleOf(int leaf) => _angle + -Ends[leaf] * OpenAngle * Amount;
 
     // Nobody walks through it before it is half open
     public Obstacle? Blocking => IsOpen && _time > 0.5f ? null : _obstacle;

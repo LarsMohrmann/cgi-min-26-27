@@ -159,10 +159,12 @@ internal sealed class Buildings
         {
             Inside.Inn => new Inn(house, Obstacles),
             Inside.Church => new Nave(house, Obstacles),
+            Inside.Bakery => new Bakery(house, Obstacles),
             _ => new Tavern(house, Obstacles)
         };
         Parts.AddRange(interior.Finish().Select(part => part with { House = house, IsInside = true }));
         Fires.AddRange(interior.Fires);
+        if (interior is Bakery bakery) Parts.AddRange(bakery.Front());
     }
 
     private void AddPart(Building building, MeshData mesh)

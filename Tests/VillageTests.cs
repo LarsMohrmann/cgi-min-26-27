@@ -123,9 +123,12 @@ public class VillageTests
         Walker walker = At(Layout.Places[0].Position);
         WalkTo(walker, new Vector2(58, 80), 5);
         Assert.True(Layout.ToPlan(walker.Position).Y < 50.5f, $"in the river at {walker.Position}");
+        List<OpenHouse> houses = new Buildings(Village.Terrain).Houses;
         foreach (Building building in Layout.Buildings.Where(b => b.Kind != BuildingKind.OpenBarn))
         {
-            walker = At(building.Position + new Vector2(20, 12));
+            // all doors are closed
+            walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), houses);
+            walker.Place(Layout.ToWorld(building.Position + new Vector2(20, 12)), -Vector3.UnitZ);
             WalkTo(walker, building.Position, 15);
             Vector2 local = Obstacle.Turn(walker.Position - building.WorldPosition, -building.Radians);
             Assert.True(MathF.Abs(local.X) > building.Size.X / 2 || MathF.Abs(local.Y) > building.Size.Y / 2, $"inside of {building.Name}");
@@ -366,6 +369,31 @@ public class VillageTests
         Assert.False(house.Contains(walker.Eye));
     }
 
+    // Past the counter to the left, along the corridor, and at its end is the room of the daughter
+    [Fact]
+    public void TheRoomOfTheDaughterCanBeReached()
+    {
+        OpenHouse house = HouseOf(Inside.Bakery);
+        var walker = new Walker(Village.Terrain, new ObstacleGrid(Village.Obstacles), [house]);
+        walker.Place(Vector3.TransformPosition(new(0, 0, 13), house.ToWorld).Xz, Vector3.UnitZ);
+        WalkIn(house, walker, (0, 7));
+        Assert.False(house.Contains(walker.Eye));
+        Open(house.Entrance, walker);
+        WalkIn(house, walker, (0, 7), (0.5f, 2));
+        Assert.True(Local(house, walker).Z > 5.6f, "walked through the counter");
+        WalkIn(house, walker, (-3.4f, 6.8f), (-4.95f, 4), (-4.95f, -3.3f), (-4.95f, -6));
+        Assert.True(Local(house, walker).Z > -4.1f, "walked through the closed door");
+
+        Open(house.Doors.Single(d => d != house.Entrance), walker);
+        foreach ((float, float) place in new[] { (-4.95f, -5f), (-3.4f, -6), (10, -6), (-3.4f, -6), (-3.4f, -20), (-20, -6) })
+        {
+            WalkIn(house, walker, place);
+            Assert.True(house.Rooms[^1].Contains(Local(house, walker)), $"not in her room but at {Local(house, walker)}");
+        }
+        WalkIn(house, walker, (-4.95f, -5), (-4.95f, 4), (-3.4f, 6.8f), (0, 7), (0, 12));
+        Assert.False(house.Contains(walker.Eye));
+    }
+
     [Fact]
     public void NobodyFallsIntoTheStairs()
     {
@@ -398,7 +426,7 @@ public class VillageTests
         foreach (Building building in Layout.Buildings.Where(b => b.Inside != Inside.None))
         {
             (MeshData house, MeshData glass, var openings) = TimberHouse.CreateOpen(building, out _);
-            Assert.True(openings.Length > 10);
+            Assert.True(openings.Length > 5);
             foreach (var window in openings.Where(o => !o.IsDoor))
             {
                 // next to the beam in the middle

@@ -17,7 +17,7 @@ dotnet run -c Release --project Village -- --spacing 0.8                (everyth
 | C | walk / fly: right mouse button + mouse, WASD, Q/E = down/up, Shift = faster |
 | V | normal / oil / watercolor / brushstrokes / finebrushstrokes (option `--style NAME`) |
 | R | vignette on/off (option `--no-vignette`) |
-| E | open and close a door (the tavern, the inn, its guest room and the side entrance of the church have one that opens) |
+| E | open and close a door (the tavern, the inn and its guest room, the bakery and the room of the daughter, and the side entrance of the church have one that opens) |
 | N | day / afternoon / evening / night / storm (option `--time-of-day NAME`) |
 | F | fullscreen on/off |
 | Tab | text on/off |
@@ -71,6 +71,8 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
   - `Nave.cs` is the church: pillars and a vault (the higher one of two crossing tunnels), altar, choir stalls, pulpit, pews. One comes in
     through the side entrance, which has two leaves; the main portal stays closed. The panes behind the altar are colored (`stainedGlass` in
     `house.frag.glsl`), all other windows are open to look out.
+  - `Bakery.cs`: shop with an oven, a corridor to the left and the room of the daughter at its end. Outside one sees what it is by a
+    pretzel out of wood and an open shutter with bread, which is sold until the evening (`VillageMoods.Goods`).
   - Windows: the walls have real holes, and the glass has only one side. From outside one sees the panes, from inside back-face culling removes
     them, and one looks at the village. Nothing is switched. The glass casts no shadow, so the sun shines on the floor.
   - Light: `house.frag.glsl` calculates for every point how much of the sky the windows and the door of its room let in. Rooms with the same

@@ -261,13 +261,13 @@ internal sealed class TimberHouse
         if (!isOpen) foreach (float y in new[] { 0.45f, 1.6f }) Timber(side, new(x - half, y), new(x + half, y), 0.12f, 0.11f);
     }
 
-    // The part of a door that turns around its hinge at (0, 0, 0). leaf: 0 = the hinge is at its left side, 1 = at its right side
+    // The part of a door that turns around its hinge at (0, 0, 0)
     public static MeshData DoorLeaf(Door door, int leaf)
     {
         const float thickness = 0.08f;
         var shapes = new Shapes { Material = Trim.Plank };
         Vector2 size = door.Size;
-        float end = leaf == 0 ? 1 : -1, near = end * 0.01f, far = end * (size.X - 0.01f), low = size.Y - door.Arch - 0.03f, high = size.Y - 0.03f;
+        float end = -door.Ends[leaf], near = end * 0.01f, far = end * (size.X - 0.01f), low = size.Y - door.Arch - 0.03f, high = size.Y - 0.03f;
         // the planks are upright
         foreach (float z in new[] { 0, thickness }) shapes.Quad(new(near, 0, z), new(near, low, z), new(far, high, z), new(far, 0, z), new(0, 0, z - thickness / 2));
         shapes.Quad(new(far, 0, 0), new(far, high, 0), new(far, high, thickness), new(far, 0, thickness), new(end, 0, 0));

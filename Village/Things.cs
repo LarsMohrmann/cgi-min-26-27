@@ -57,6 +57,7 @@ internal sealed class Things
             {
                 float door = TimberHouse.DoorAt(side);
                 if (building.HasSign) Put(Thing.Barrels, door - 3.4f);
+                if (building.Inside == Inside.Bakery) continue;         // there the baker sells bread
                 if (building.HasSign || chance < 0.5f) Put(Thing.Bench, door + 2.9f);
                 else if (chance < 0.85f) Put(Thing.Barrels, door + 2.6f);
             }

@@ -70,7 +70,7 @@ internal static class Layout
         new("Church", new(-15.2f, -13.7f), new(15.2f, 27.9f), -44, ChurchColor, 9, BuildingKind.Church) { Inside = Inside.Church },
         new("Tavern", new(25.1f, -32.9f), new(14.5f, 16.8f), -21, TavernColor, 5.4f) { HasSign = true, Inside = Inside.Tavern },
         new("Town hall", new(47.0f, -36.0f), new(16.0f, 16.3f), 0, TownHallColor, 7) { StoneGroundFloor = true, HasTurret = true },
-        new("Baker", new(4.3f, -27.0f), new(12.4f, 18.0f), -41, BakerColor, 5.2f),
+        new("Baker", new(4.3f, -27.0f), new(12.4f, 18.0f), -41, BakerColor, 5.2f) { Inside = Inside.Bakery },
         new("Farm", new(-10.1f, -44.1f), new(13.0f, 18.5f), -41, FarmColor, 4) { Roof = Trim.Thatch },
         new("Farm shed", new(-17.2f, -59.6f), new(6.6f, 11.5f), -41, FarmColor, 2.8f) { Roof = Trim.Thatch },
         new("Mill", new(8.2f, 41.5f), new(14.2f, 9.3f), 0, MillColor, 5.5f) { StoneGroundFloor = true },

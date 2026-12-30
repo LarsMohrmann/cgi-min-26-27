@@ -197,7 +197,7 @@ internal sealed class Inn : Interior
         const float t = PartitionThickness / 2;
         Turned(GuestWest - t, (GuestNorth + _upper.Y) / 2, MathF.PI / 2, () => Partition(_upper.Y - GuestNorth, UpperCeiling, []));
 
-        Turned(GuestWest + 0.72f, _upper.Y - 1.2f, 0, Bed);
+        Turned(GuestWest + 0.72f, _upper.Y - 1.2f, 0, () => Bed(Red));
         Turned(GuestWest + 0.72f, _upper.Y - 2.75f, 0, Chest);
         // the window to the market square is at z = 3
         Turned(_upper.X - 0.42f, 2.98f, -MathF.PI / 2, () =>
@@ -227,41 +227,5 @@ internal sealed class Inn : Interior
         Box(Trim.Beam, new(7.7f, Floor + 1.78f, GuestNorth + 0.08f), new(0.7f, 0.1f, 0.06f));
         Paint(Blue, new(7.62f, Floor + 1.7f, GuestNorth + 0.12f)).Slab([(0.26f, -0.95f), (0.24f, -0.4f), (0.17f, -0.06f), (0.05f, 0.04f)], 0.12f);
         Lamp(new(8.2f, UpperCeiling - 0.5f, 2.7f), 0.8f, 0.8f);
-    }
-
-    // Its head is at the wall (+z)
-    private void Bed()
-    {
-        Box(Trim.Beam, new(0, Floor + 0.28f, 0), new(1.25f, 0.2f, 2.15f));
-        foreach (float x in new[] { -0.6f, 0.6f })
-        {
-            Box(Trim.Beam, new(x, Floor + 0.6f, 1.05f), new(0.12f, 1.2f, 0.12f));
-            Box(Trim.Beam, new(x, Floor + 0.4f, -1.05f), new(0.12f, 0.8f, 0.12f));
-        }
-        Box(Trim.Plank, new(0, Floor + 0.75f, 1.05f), new(1.15f, 0.65f, 0.07f));
-        Box(Trim.Plank, new(0, Floor + 0.52f, -1.05f), new(1.15f, 0.4f, 0.07f));
-        Paint(Linen, Vector3.Zero).Box(new(0, Floor + 0.46f, 0), new(1.1f, 0.2f, 2.0f));
-        Paint(Linen, new(0, Floor + 0.62f, 0.72f)).Ball(Vector3.Zero, new(0.44f, 0.11f, 0.24f));
-        Paint(Red, Vector3.Zero).Box(new(0, Floor + 0.49f, -0.3f), new(1.18f, 0.24f, 1.42f));
-        Paint(Linen, Vector3.Zero).Box(new(0, Floor + 0.50f, 0.36f), new(1.19f, 0.25f, 0.2f));       // the sheet, folded back
-        Block(0, 0, 1.3f, 2.2f);
-    }
-
-    private void Chest()
-    {
-        Box(Trim.Plank, new(0, Floor + 0.24f, 0), new(1.05f, 0.48f, 0.55f));
-        Box(Trim.Plank, new(0, Floor + 0.53f, 0), new(1.09f, 0.1f, 0.6f));
-        foreach (float x in new[] { -0.38f, 0.38f }) Box(Trim.Beam, new(x, Floor + 0.3f, 0), new(0.08f, 0.58f, 0.62f));
-        Paint(Brass, Vector3.Zero).Box(new(0, Floor + 0.42f, -0.29f), new(0.12f, 0.14f, 0.05f));
-        Block(0, 0, 1.1f, 0.62f);
-    }
-
-    private void Wardrobe()
-    {
-        Box(Trim.Plank, new(0, Floor + 1.0f, 0), new(1.4f, 1.9f, 0.55f));
-        foreach (float x in new[] { -0.7f, 0, 0.7f }) Box(Trim.Beam, new(x, Floor + 1.0f, 0.01f), new(x == 0 ? 0.05f : 0.1f, 1.94f, 0.6f));
-        foreach (float y in new[] { 0.06f, 1.98f }) Box(Trim.Beam, new(0, Floor + y, 0.01f), new(1.54f, 0.12f, 0.64f));
-        foreach (float x in new[] { -0.1f, 0.1f }) Paint(Brass, Vector3.Zero).Box(new(x, Floor + 1.0f, 0.3f), new(0.05f, 0.12f, 0.05f));
-        Block(0, 0, 1.5f, 0.6f);
     }
 }
