@@ -195,6 +195,26 @@ public class VillageTests
 
     // Beams and doors stand out a little, but nobody who walks along a wall may see them from inside
     [Fact]
+    public void OnlySomeWindowsHaveLight()
+    {
+        // glass is the lowest stripe of the trim sheet; a window with light has its texture moved by whole widths
+        static bool[] Lights(Building building)
+        {
+            MeshData mesh = TimberHouse.Create(building);
+            return mesh.Vertices.Where(v => v.TexCoord.Y is > 0 and < 0.0625f).Select(v => v.TexCoord.X > 0.75f).ToArray();
+        }
+        Building inn = Layout.Buildings.Single(b => b.Name == "Inn"), church = Layout.Buildings.Single(b => b.Name == "Church");
+        Assert.Contains(true, Lights(inn));
+        Assert.Contains(false, Lights(inn));
+        Assert.Equal(Lights(inn), Lights(inn));             // the same at every start
+        Assert.DoesNotContain(true, Lights(church));
+        // in the whole village there are dark houses and houses with light
+        bool[] houses = Layout.Buildings.Where(b => b.Kind == BuildingKind.House).Select(b => Lights(b).Contains(true)).ToArray();
+        Assert.Contains(true, houses);
+        Assert.Contains(false, houses);
+    }
+
+    [Fact]
     public void NothingAtTheHeightOfTheEyesStandsFarOutOfAHouse()
     {
         foreach (Building building in Layout.Buildings.Where(b => b.Kind == BuildingKind.House))

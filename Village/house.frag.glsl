@@ -5,6 +5,7 @@ uniform sampler2D uColorTexture;
 uniform sampler2D uSurfaceTexture;      // red, green = normal, blue = roughness
 uniform vec3 uPlasterColor;             // every house is painted differently
 uniform float uReceiveShadows;
+uniform vec3 uWindowLight;              // black by day
 
 in vec3 fragPosition;
 in mat3 fragTBN;
@@ -42,5 +43,10 @@ void main()
     gPosition = fragPosition;
     gNormal = vec4(normalize(normal), 1.0);
     gMaterial = vec4(0.0, surface.b, 1.0, uReceiveShadows);
-    gEmission = vec4(0.0, 0.0, 0.0, 1.0);
+
+    // Light behind the window: the lowest stripe of the sheet is glass, and there TimberHouse gives every window a number, 0 = dark.
+    // A candle here, a fire there: every number has its own brightness. The lead between the panes stays a little darker.
+    float window = uv.y < 0.0625 ? floor(uv.x + 0.25) : 0.0;
+    float pane = smoothstep(0.02, 0.05, texture(uColorTexture, uv).b);
+    gEmission = vec4(window > 0.0 ? uWindowLight * (0.55 + 0.75 * random(vec2(window, 3.0))) * mix(0.5, 1.0, pane) : vec3(0.0), 1.0);
 }

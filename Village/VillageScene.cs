@@ -21,6 +21,7 @@ internal sealed class VillageScene : IDisposable
     public GroundMaterial GroundMaterial { get; }
     public RiverMaterial RiverMaterial { get; } = new();
     public Dictionary<Species, TreeMaterial> TreeMaterials { get; } = new();
+    public List<HouseMaterial> HouseMaterials { get; } = new();
     public SceneNode RiverSurface { get; }
 
     public VillageScene(Scene scene)
@@ -39,7 +40,11 @@ internal sealed class VillageScene : IDisposable
             Add($"Tile {tile}", new Mesh(Terrain.CreateTile(tile)), GroundMaterial, new Vector3(center.X, 0, center.Y));
         }
         foreach (Part part in buildings.Parts)
-            Add(part.Name, new Mesh(part.Mesh), new HouseMaterial(_color, _surface, part.PlasterColor), part.Position).Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        {
+            var material = new HouseMaterial(_color, _surface, part.PlasterColor);
+            HouseMaterials.Add(material);
+            Add(part.Name, new Mesh(part.Mesh), material, part.Position).Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        }
         AddPlants(forest);
         AddTrees();
         RiverSurface = Add("River", new Mesh(river.CreateSurface()), RiverMaterial, Vector3.Zero);

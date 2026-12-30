@@ -14,6 +14,10 @@ internal sealed class Shapes
     public Trim? Material { get; set; }
     public Matrix4 Place { get; set; } = Matrix4.Identity;
 
+    // Only for glass: 0 = dark, 1, 2, 3 ... = there is light behind this window. The texture is moved by so many whole widths: it looks
+    // the same, but the shader can see it (house.frag.glsl).
+    public int WindowLight { get; set; }
+
     public MeshData Finish() => new(_vertices.ToArray(), _indices.ToArray());
 
     // angle: around the y axis, as in Matrix4.CreateRotationY
@@ -128,7 +132,7 @@ internal sealed class Shapes
             float from = row * rowHeight / height, to = MathF.Min((row + 1) * rowHeight / height, 1);
             float start = trim.Shuffle ? _random.NextSingle() * 4 : 0, end = (to - from) * height / rowHeight;
             Vector3 p = Vector3.Lerp(a, d, from), q = Vector3.Lerp(b, c, from), r = Vector3.Lerp(b, c, to), s = Vector3.Lerp(a, d, to);
-            Vector2 Uv(Vector3 at, float part) => new(Trim.U(start + Vector3.Dot(at - a, along)), trim.V(part));
+            Vector2 Uv(Vector3 at, float part) => new(Trim.U(start + Vector3.Dot(at - a, along)) + (trim == Trim.Glass ? WindowLight : 0), trim.V(part));
             Triangle(p, q, r, normal, Uv(p, 0), Uv(q, 0), Uv(r, end));
             Triangle(p, r, s, normal, Uv(p, 0), Uv(r, end), Uv(s, end));
         }

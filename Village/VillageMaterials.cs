@@ -31,11 +31,14 @@ internal sealed class HouseMaterial(Texture color, Texture surface, Vector3 plas
 
     protected override ShaderSource ShaderSource => Source;
 
+    public Vector3 WindowLight { get; set; }        // linear HDR color, only for windows with light
+
     protected override void ApplyUniforms(ShaderProgram shader)
     {
         shader.SetTexture("uColorTexture", color, 0);
         shader.SetTexture("uSurfaceTexture", surface, 1);
         shader.SetVector3("uPlasterColor", plasterColor);
+        shader.SetVector3("uWindowLight", WindowLight);
     }
 }
 

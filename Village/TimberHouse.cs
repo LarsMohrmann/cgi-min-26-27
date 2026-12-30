@@ -25,7 +25,17 @@ internal sealed class TimberHouse
     private readonly Building _building;
     private readonly Shapes _shapes = new();
 
-    private TimberHouse(Building building) => _building = building;
+    // Who is still awake? Inn and tavern are full, every fourth house is dark, and nobody lives in church, barns and sheds.
+    private readonly Random _random;        // the same windows at every start
+    private readonly float _awake;          // part of the windows with light
+
+    private TimberHouse(Building building)
+    {
+        _building = building;
+        _random = new Random((int)(building.Position.X * 10) * 1000 + (int)(building.Position.Y * 10));
+        bool isDark = building.Kind != BuildingKind.House || building.WallHeight < 3 || _random.NextSingle() < 0.25f;
+        _awake = building.HasSign ? 0.75f : isDark ? 0 : 0.45f;
+    }
 
     public static MeshData Create(Building building)
     {
@@ -122,6 +132,7 @@ internal sealed class TimberHouse
     {
         const float half = WindowWidth / 2, frame = 0.1f;
         _shapes.Material = Trim.Glass;
+        _shapes.WindowLight = _random.NextSingle() < _awake ? _random.Next(1, 9) : 0;
         _shapes.Quad(side.At(x - half, bottom, 0.02f), side.At(x + half, bottom, 0.02f), side.At(x + half, top, 0.02f), side.At(x - half, top, 0.02f), side.Normal);
         foreach (float at in new[] { x - half, x, x + half }) Timber(side, new(at, bottom), new(at, top), frame, 0.09f);
         foreach (float at in new[] { bottom, top }) Timber(side, new(x - half - 0.05f, at), new(x + half + 0.05f, at), frame, 0.1f);

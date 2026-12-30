@@ -46,6 +46,9 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
   distance to the camera. Few large groups are faster than many small ones: the draw calls cost more than the triangles.
 - **Light and air** (`Air.cs`, `air.frag.glsl`): day, afternoon and evening are warmer than in `Landscape`. The haze has the color of the
   sun when one looks towards it, and is cool on the other side; low above the river it is denser. Night and storm are those of `Landscape`.
+- **Windows with light** (`TimberHouse`, `house.frag.glsl`): in the evening and at night, `VillageMoods.WindowLights` sets the color. Every house
+  decides by its position which windows are bright: inn and tavern are full, some houses are dark. The windows glow (emission) and are
+  mirrored in the river, but they do not light up the ground in front of them.
 - **Grass in the paving** (`Layout.Beds`, `ground.frag.glsl`): every stone has a random number in the alpha channel of its texture; the
   closer to the tree, the more stones are missing.
 - **River** (`River.cs`, `river.frag.glsl`): only the northern bank is given. Cross sections of 55 meters make the southern bank and
@@ -63,5 +66,5 @@ GeForce RTX 4060, 1920x1080, on the jetty: fine brush strokes 16.3 ms (61 fps).
 
 ## Still missing
 
-Doors that open, rooms, people, lights at night, a boat, and everything at the other bank. There is no grass: blades are
+Doors that open, rooms, people, a boat, and everything at the other bank. There is no grass: blades are
 smaller than a brush stroke.

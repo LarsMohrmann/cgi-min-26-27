@@ -39,6 +39,7 @@ internal sealed class VillageWindow : Application
     private int _mood;
     private readonly CloudMaterial _clouds = new(volumetric: false);
     private readonly AirMaterial _air = new();
+    private readonly WindowLightMaterial _windowLight = new();
     private readonly LightningMaterial _lightningMaterial = new();
     private Lightning _lightning;
 
@@ -135,7 +136,10 @@ internal sealed class VillageWindow : Application
             DiffuseColor = isFlash ? new Vector3(0.75f, 0.85f, 1.15f) * _lightning.Strength : mood.SunColor
         };
         if (_village is not null)
+        {
             foreach (TreeMaterial material in _village.TreeMaterials.Values) material.Sun = _renderer.DirectionalLight;
+            foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = VillageMoods.WindowLights[_mood];
+        }
         _skies[_mood].Intensity = mood.SkyLight + 9 * _lightning.Strength;
     }
 
@@ -272,6 +276,8 @@ internal sealed class VillageWindow : Application
         village.GroundMaterial.OnlyAboveWater = true;
         DrawScene(_mirror!, _mirrorCamera, _mirrorList.Opaque.Where(node => node != village.RiverSurface));
         village.GroundMaterial.OnlyAboveWater = false;
+        _windowLight.EmissionTexture = _mirror!.GBuffer.EmissionTexture;
+        _mirror.DrawFullscreen(_windowLight, _mirrorCamera, additive: true);
         village.RiverMaterial.MirrorImage = _mirror!.LightBuffer.HdrTexture;
         village.RiverMaterial.MirrorViewProjection = _mirrorCamera.ViewMatrix * _mirrorCamera.GetProjectionMatrix(_renderer!.AspectRatio);
 
