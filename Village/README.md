@@ -63,8 +63,8 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Goods on the market** (`Goods.cs`): many by day, few in the evening, none at night and in the storm (`VillageMoods.Goods`).
 - **Graveyard** (`Graveyard.cs`): rows of random stones and crosses with a path from the gate to a large cross.
 - **Barn of the mill**: a wooden floor (`Buildings.BarnFloor`), because the bank goes down to the river there, and a heap of flour sacks.
-- **Meadow of the farm**: a haystack, and an open gate at its back (`Layout.MeadowGate`). The stone behind the town gate is in `Layout.Things`, with a
-  second place in front of the wall as a comment.
+- **Meadow of the farm**: a haystack, and an open gate at its back (`Layout.MeadowGate`). The stone in front of the town wall is in `Layout.Things`, with a
+  second place behind the gate as a comment.
 - **Ivy and shrubs** (`Greenery.cs`): tendrils climb up the town wall, the church and some corners of low houses; leaves lie around them.
 - **Mill wheel** (`MillWheel.cs`): its edge moves almost as fast as the river, in the same direction. For the painted looks it is a
   `MovingObject`, so the brush strokes turn with it.

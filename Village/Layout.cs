@@ -202,9 +202,9 @@ internal static class Layout
         (Thing.Cart, new(63, 6.5f), 35), (Thing.Cart, new(-25.5f, -76.5f), 120), (Thing.Barrels, new(61.8f, 41.5f), 20), (Thing.Crates, new(54.3f, 41.6f), -15),
         (Thing.Barrels, new(-10.2f, 46.6f), 180), (Thing.Crates, new(-8.0f, 46.6f), 180), (Thing.FlourSacks, new(-2.3f, 47.4f), 180),
         (Thing.Haystack, new(-20.5f, -81.5f), 0),
-        // where the blind man will sit: behind the gate, or in front of the wall
-        (Thing.Rock, new(62.0f, 20.6f), 160)
-        // (Thing.Rock, new(63.0f, 26.0f), -20)
+        // a stone to sit on: in front of the town wall, or behind the gate
+        (Thing.Rock, new(63.0f, 28.1f), -20)
+        // (Thing.Rock, new(62.0f, 20.6f), 160)
     ];
 
     // Single trees in the village. Height in meters; every tree has its own shape
