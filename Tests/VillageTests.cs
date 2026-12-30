@@ -193,7 +193,6 @@ public class VillageTests
         }
     }
 
-    // Beams and doors stand out a little, but nobody who walks along a wall may see them from inside
     [Fact]
     public void OnlySomeWindowsHaveLight()
     {
@@ -214,6 +213,33 @@ public class VillageTests
         Assert.Contains(false, houses);
     }
 
+    // The river pushes the lowest boards of the wheel, so they move as it flows: from east to west
+    [Fact]
+    public void TheMillWheelTurnsWithTheRiver()
+    {
+        Vector3 lowest = new(0, -MillWheel.Radius, 0), later = Vector3.Transform(lowest, Quaternion.FromAxisAngle(Vector3.UnitZ, MillWheel.Angle(0.1f)));
+        Assert.True(later.X * Layout.FlowSpeed < 0);
+        Vector3 position = MillWheel.Position;
+        Assert.InRange(position.Y - MillWheel.Radius, -1, -0.3f);       // in the water, but only a little
+        Assert.True(Village.Terrain.Height(position.Xz) < 0.3f);
+    }
+
+    [Fact]
+    public void ThingsAndShrubsDoNotStandInTheWay()
+    {
+        var buildings = new Buildings(Village.Terrain);
+        Assert.True(buildings.Fires.Count(f => f.HasFlames) == 4, "two torches at the gate and two baskets");
+        Assert.True(buildings.Greenery.Shrubs.Count > 30);
+        // Every door can be reached; only the farm stands half a meter in front of its shed since the village was moved together
+        foreach (Building house in Layout.Buildings.Where(b => b.Kind == BuildingKind.House && b.Name != "Farm shed"))
+        {
+            Side front = TimberHouse.Sides(house.Size).First(side => TimberHouse.IsFront(house, side));
+            Vector2 door = house.WorldPosition + Obstacle.Turn(front.At(TimberHouse.DoorAt(front), 0, 0.6f).Xz, house.Radians);
+            Assert.True(At(Layout.ToPlan(door)).IsFree(door), $"{house.Name} at {house.Position}");
+        }
+    }
+
+    // Beams and doors stand out a little, but nobody who walks along a wall may see them from inside
     [Fact]
     public void NothingAtTheHeightOfTheEyesStandsFarOutOfAHouse()
     {

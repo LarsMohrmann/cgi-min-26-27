@@ -17,6 +17,7 @@ internal sealed class Shapes
     // Only for glass: 0 = dark, 1, 2, 3 ... = there is light behind this window. The texture is moved by so many whole widths: it looks
     // the same, but the shader can see it (house.frag.glsl).
     public int WindowLight { get; set; }
+    public const int LanternLight = 9;      // brighter than all windows
 
     public MeshData Finish() => new(_vertices.ToArray(), _indices.ToArray());
 

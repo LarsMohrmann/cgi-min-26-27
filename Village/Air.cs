@@ -37,6 +37,9 @@ internal static class VillageMoods
     // Behind some windows there is light, in the evening and at night
     public static readonly Vector3[] WindowLights = [Vector3.Zero, Vector3.Zero, new(1.7f, 0.52f, 0.08f), new(0.85f, 0.25f, 0.035f), Vector3.Zero];
 
+    // and lanterns, torches and fires burn (color of the light one meter away from a lantern)
+    public static readonly Vector3[] FireColors = [Vector3.Zero, Vector3.Zero, new(2.4f, 0.95f, 0.26f), new(1.5f, 0.56f, 0.14f), Vector3.Zero];
+
     public static readonly Air?[] Airs =
     [
         new(DaySun, new(0.30f, 0.52f, 0.85f, 0.55f), new(0.62f, 0.68f, 0.80f), new(1.45f, 1.02f, 0.58f), 0.0008f, 0.07f, SunInDayImage),

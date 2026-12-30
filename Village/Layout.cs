@@ -16,6 +16,9 @@ internal sealed record Building(string Name, Vector2 Position, Vector2 Size, flo
     public float Radians => -MathHelper.DegreesToRadians(Angle);        // as in Matrix4.CreateRotationY
 }
 
+// What stands around, see Things.cs
+internal enum Thing { Barrels, Crates, Firewood, Bench, Cart, FireBasket }
+
 internal sealed record Tree(Species Species, Vector2 Position, float Height);
 
 // A place to jump to with a number key: where one stands and where one looks
@@ -184,6 +187,14 @@ internal static class Layout
 
     // Grass in the market square, around the oak and the linden. Their number is also in ground.frag.glsl
     public static readonly (Vector2 Center, float Radius)[] Beds = [(new(22.1f, 15.8f), 3.9f), (new(49.5f, -3.2f), 2.8f)];
+
+    // Things that do not stand at a house (there they are placed by themselves, see Things.cs). Angle in degrees
+    public static readonly (Thing Thing, Vector2 Position, float Angle)[] Things =
+    [
+        (Thing.FireBasket, new(27, -6), 0), (Thing.FireBasket, new(53, 9), 0),
+        (Thing.Cart, new(63, 6.5f), 35), (Thing.Cart, new(-27.5f, -37.5f), 120), (Thing.Barrels, new(61.8f, 41.5f), 20), (Thing.Crates, new(54.3f, 41.6f), -15),
+        (Thing.Barrels, new(-4.5f, 46.4f), 180), (Thing.Crates, new(-8.0f, 46.6f), 180)
+    ];
 
     // Single trees in the village. Height in meters; every tree has its own shape
     public static readonly Tree[] Trees =

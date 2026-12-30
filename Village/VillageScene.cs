@@ -23,6 +23,8 @@ internal sealed class VillageScene : IDisposable
     public Dictionary<Species, TreeMaterial> TreeMaterials { get; } = new();
     public List<HouseMaterial> HouseMaterials { get; } = new();
     public SceneNode RiverSurface { get; }
+    public SceneNode MillWheel { get; }
+    public FireLights Fires { get; }
 
     public VillageScene(Scene scene)
     {
@@ -39,13 +41,12 @@ internal sealed class VillageScene : IDisposable
             Vector2 center = Terrain.TileCenter(tile);
             Add($"Tile {tile}", new Mesh(Terrain.CreateTile(tile)), GroundMaterial, new Vector3(center.X, 0, center.Y));
         }
-        foreach (Part part in buildings.Parts)
-        {
-            var material = new HouseMaterial(_color, _surface, part.PlasterColor);
-            HouseMaterials.Add(material);
-            Add(part.Name, new Mesh(part.Mesh), material, part.Position).Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
-        }
-        AddPlants(forest);
+        foreach (Part part in buildings.Parts) AddPart(part);
+        AddPlants([.. forest.Plants, .. buildings.Greenery.Shrubs]);
+        foreach ((Vector3 position, MeshData ivy) in buildings.Greenery.Ivy()) Add("Ivy", new Mesh(ivy, [new Vector4(0, 0, 0, 1)]), GetMaterial(Species.Ivy), position);
+        MillWheel = AddPart(new Part("Mill wheel", Village.MillWheel.CreateWheel(), Vector3.One, Village.MillWheel.Position));
+        MillWheel.IsStatic = false;
+        Fires = new FireLights(scene, buildings.Fires);
         AddTrees();
         RiverSurface = Add("River", new Mesh(river.CreateSurface()), RiverMaterial, Vector3.Zero);
         RiverSurface.CastShadows = false;
@@ -58,6 +59,15 @@ internal sealed class VillageScene : IDisposable
         mesh.Name = name;
         _meshes.Add(mesh);
         return _scene.Add(new SceneNode(name, mesh, material) { Position = position, IsStatic = true });
+    }
+
+    private SceneNode AddPart(Part part)
+    {
+        var material = new HouseMaterial(_color, _surface, part.PlasterColor);
+        HouseMaterials.Add(material);
+        SceneNode node = Add(part.Name, new Mesh(part.Mesh), material, part.Position);
+        node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, part.Angle);
+        return node;
     }
 
     // Trees in the village: every one is different
@@ -80,7 +90,7 @@ internal sealed class VillageScene : IDisposable
 
     // The forest: the same trees again and again (instancing), in groups that are drawn with more or less detail. Where nobody can
     // walk the groups are larger and always simple.
-    private void AddPlants(Forest forest)
+    private void AddPlants(List<Plant> plants)
     {
         const float small = 32, large = 128, near = 192;
         var shapes = new Mesh[Forest.Shapes.Length, 3];
@@ -91,7 +101,7 @@ internal sealed class VillageScene : IDisposable
                 _meshes.Add(shapes[shape, detail] = new Mesh(TreeShape.Create(species, seed, (Detail)detail)));
             }
 
-        foreach (var group in forest.Plants.GroupBy(plant =>
+        foreach (var group in plants.GroupBy(plant =>
         {
             bool isNear = MathF.Max(MathF.Abs(plant.Foot.X), MathF.Abs(plant.Foot.Z)) < near;
             float size = isNear ? small : large;
@@ -109,8 +119,10 @@ internal sealed class VillageScene : IDisposable
         }
     }
 
-    public void Update(Vector3 camera)
+    public void Update(Vector3 camera, float time)
     {
+        MillWheel.Rotation = Quaternion.FromAxisAngle(Vector3.UnitZ, Village.MillWheel.Angle(time));
+        Fires.Update(time);
         foreach (PlantGroup group in _groups) group.Update(camera);
     }
 
@@ -118,6 +130,7 @@ internal sealed class VillageScene : IDisposable
     {
         // the groups of trees before the trees whose triangles they use
         foreach (Mesh mesh in Enumerable.Reverse(_meshes)) mesh.Dispose();
+        Fires.Dispose();
         _color.Dispose();
         _surface.Dispose();
         _pavingColor.Dispose();

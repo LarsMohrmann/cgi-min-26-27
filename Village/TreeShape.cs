@@ -61,6 +61,7 @@ internal sealed record Species(Vector3 LeafColor, Vector3 BarkColor)
         TrunkRadius = 0.018f, TrunkHeight = 0.60f, TopHeight = 0.92f, Branches = 8, BranchLength = 0.19f, BranchAngle = 68, Crooked = 0.35f, Rising = 0.2f, LowestBranch = 0.5f, TuftSize = 0.07f, TuftHeight = 0.55f, LeavesPerTuft = 34, Colorful = 0.6f
     };
     public static readonly Species Spruce = new(new(0.15f, 0.28f, 0.16f), new(0.30f, 0.23f, 0.17f)) { TrunkRadius = 0.016f, Whorls = 20, BranchLength = 0.21f, Colorful = 0.6f };
+    public static readonly Species Ivy = new(new(0.22f, 0.33f, 0.14f), new(0.30f, 0.25f, 0.20f));      // only its colors, see Greenery
     public static readonly Species Bush = new(new(0.25f, 0.35f, 0.16f), new(0.30f, 0.25f, 0.20f))
     {
         TrunkRadius = 0.03f, TrunkHeight = 0.05f, TopHeight = 0.5f, Branches = 8, BranchLength = 0.52f, BranchAngle = 66, LowestBranch = 0.15f, TuftSize = 0.17f, LeavesPerTuft = 24, Colorful = 1

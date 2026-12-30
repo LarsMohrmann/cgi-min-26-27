@@ -15,7 +15,8 @@ internal sealed class Forest
     [
         (Species.Spruce, 1), (Species.Spruce, 2), (Species.Pine, 3), (Species.Beech, 4), (Species.Beech, 5), (Species.ForestOak, 6), (Species.ForestBirch, 7), (Species.Bush, 8), (Species.Bush, 9)
     ];
-    private const int Spruce = 0, Pine = 2, Beech = 3, Oak = 5, Birch = 6, Bush = 7;
+    public const int Bush = 7;              // here and at the next place
+    private const int Spruce = 0, Pine = 2, Beech = 3, Oak = 5, Birch = 6;
 
     private const float TreeDistance = 5;       // meters between two trees
     private const float BushDistance = 1.7f;

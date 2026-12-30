@@ -45,8 +45,8 @@ void main()
     gMaterial = vec4(0.0, surface.b, 1.0, uReceiveShadows);
 
     // Light behind the window: the lowest stripe of the sheet is glass, and there TimberHouse gives every window a number, 0 = dark.
-    // A candle here, a fire there: every number has its own brightness. The lead between the panes stays a little darker.
+    // A candle here, a fire there: every number has its own brightness (9 = a lantern). The lead between the panes stays a little darker.
     float window = uv.y < 0.0625 ? floor(uv.x + 0.25) : 0.0;
     float pane = smoothstep(0.02, 0.05, texture(uColorTexture, uv).b);
-    gEmission = vec4(window > 0.0 ? uWindowLight * (0.55 + 0.75 * random(vec2(window, 3.0))) * mix(0.5, 1.0, pane) : vec3(0.0), 1.0);
+    gEmission = vec4(window > 0.0 ? uWindowLight * (window > 8.5 ? 1.7 : 0.55 + 0.75 * random(vec2(window, 3.0))) * mix(0.5, 1.0, pane) : vec3(0.0), 1.0);
 }

@@ -49,6 +49,13 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Windows with light** (`TimberHouse`, `house.frag.glsl`): in the evening and at night, `VillageMoods.WindowLights` sets the color. Every house
   decides by its position which windows are bright: inn and tavern are full, some houses are dark. The windows glow (emission) and are
   mirrored in the river, but they do not light up the ground in front of them.
+- **Lanterns, torches, fire baskets** (`Things.cs`, `FireLights.cs`): they burn in the evening and at night. Every one is a point light without
+  shadows; `VillageMoods.FireColors` sets their color. Lanterns hang next to the doors of houses where somebody is awake.
+- **Barrels, crates, firewood, benches, carts** (`Things.cs`): most of them are placed by the houses themselves, the others are in `Layout.Things`.
+  Where something else stands, nothing is added. All together are one mesh.
+- **Ivy and shrubs** (`Greenery.cs`): tendrils climb up the town wall, the church and some corners of low houses; leaves lie around them.
+- **Mill wheel** (`MillWheel.cs`): its edge moves almost as fast as the river, in the same direction. For the painted looks it is a
+  `MovingObject`, so the brush strokes turn with it.
 - **Grass in the paving** (`Layout.Beds`, `ground.frag.glsl`): every stone has a random number in the alpha channel of its texture; the
   closer to the tree, the more stones are missing.
 - **River** (`River.cs`, `river.frag.glsl`): only the northern bank is given. Cross sections of 55 meters make the southern bank and

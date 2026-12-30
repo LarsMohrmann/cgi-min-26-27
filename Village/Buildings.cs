@@ -11,12 +11,14 @@ internal sealed record Part(string Name, MeshData Mesh, Vector3 PlasterColor, Ve
 internal sealed class Buildings
 {
     public const float BelowGround = 3;            // walls reach into the ground, because it is not flat everywhere
-    private const float GroundHeight = 2;
+    public const float GroundHeight = 2;
 
     private readonly Terrain _terrain;
 
     public List<Part> Parts { get; } = new();
     public List<Obstacle> Obstacles { get; } = new();
+    public Greenery Greenery { get; }
+    public List<Fire> Fires { get; } = new();       // lanterns, torches and fire baskets
 
     public Buildings(Terrain terrain)
     {
@@ -28,6 +30,12 @@ internal sealed class Buildings
         Fences();
         Well();
         Jetty();
+        var things = new Things(terrain, Obstacles);
+        Parts.Add(things.Finish());
+        Fires.AddRange(things.Fires);
+        Obstacles.Add(MillWheel.Obstacle);
+        Parts.Add(new("Frame of the mill wheel", MillWheel.CreateFrame(), Vector3.One, MillWheel.Position));
+        Greenery = new Greenery(terrain, Obstacles);
     }
 
     // Height of a floor one can stand on, if there is one
@@ -74,7 +82,12 @@ internal sealed class Buildings
                 AddObstacle(building, Vector2.Zero, size);
                 if (building.Kind == BuildingKind.Church)
                     foreach ((Vector3 center, Vector3 buttress) in TimberHouse.Buttresses(building)) AddObstacle(building, center.Xz, buttress.Xz);
-                AddPart(building, TimberHouse.Create(building));
+                AddPart(building, TimberHouse.Create(building, out List<Vector3> lanterns));
+                foreach (Vector3 lantern in lanterns)
+                {
+                    Vector2 p = building.WorldPosition + Obstacle.Turn(lantern.Xz, building.Radians);
+                    Fires.Add(new(new(p.X, GroundHeight + lantern.Y, p.Y), 1, false));
+                }
                 break;
         }
     }

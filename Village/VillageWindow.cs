@@ -139,6 +139,7 @@ internal sealed class VillageWindow : Application
         {
             foreach (TreeMaterial material in _village.TreeMaterials.Values) material.Sun = _renderer.DirectionalLight;
             foreach (HouseMaterial material in _village.HouseMaterials) material.WindowLight = VillageMoods.WindowLights[_mood];
+            _village.Fires.Color = VillageMoods.FireColors[_mood];
         }
         _skies[_mood].Intensity = mood.SkyLight + 9 * _lightning.Strength;
     }
@@ -160,7 +161,10 @@ internal sealed class VillageWindow : Application
         _thoughtTime -= UnscaledDeltaTime;
         if (!_isHidden) Keyboard();
         MoveCamera();
-        _village.Update(_camera.Position);
+        _village.Update(_camera.Position, _time);
+        // the brush strokes turn with the wheel
+        _painting!.MovingObjects.Clear();
+        _painting.MovingObjects.Add(new MovingObject(_village.MillWheel.LocalMatrix, Vector3.Zero, new Vector3(MillWheel.Radius, MillWheel.Radius, MillWheel.Width / 2 + 0.05f)));
 
         _scene.Update();
         _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);
@@ -296,6 +300,7 @@ internal sealed class VillageWindow : Application
         foreach (SceneNode node in nodes) _renderer!.Draw(node, camera);
         deferred.DrawEnvironmentLight(_skies[_mood], camera);
         deferred.DrawDirectionalLight(camera, _shadows);
+        _village!.Fires.Draw(deferred, camera, _renderer!.GetFrustum(camera));
 
         _clouds.ColorTexture = deferred.GBuffer.ColorTexture;
         _clouds.PositionTexture = deferred.GBuffer.PositionTexture;
