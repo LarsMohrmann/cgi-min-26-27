@@ -23,7 +23,8 @@ PEOPLE = {
     "agnes": (dict(gender=0.0, age=0.54, muscle=0.48, weight=0.56, height=0.48, proportions=0.6, cupsize=0.64, firmness=0.65),
               ["clothes/shoes03", "eyebrows/eyebrow001", "eyelashes/eyelashes01", "eyes/low-poly"]),
     "baxmann": (dict(gender=1.0, age=0.82, muscle=0.60, weight=0.76, height=0.54, proportions=0.45),
-                ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow009", "eyes/low-poly"])
+                ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow009", "eyes/low-poly"]),
+    "blindman": (dict(gender=1.0, age=0.96, muscle=0.36, weight=0.36, height=0.50, proportions=0.5), ["eyebrows/eyebrow009", "eyes/low-poly"])
 }
 # Changes of the face: folder/target of MPFB, from 0 to 1. "l-" also changes the right side
 FACES = {
@@ -37,9 +38,12 @@ FACES = {
                 "cheek/l-cheek-bones-incr": 0.30, "cheek/l-cheek-trans-down": 0.20, "nose/nose-scale-horiz-incr": 0.35, "nose/nose-hump-incr": 0.45, "nose/nose-point-width-incr": 0.40,
                 "nose/nose-scale-vert-incr": 0.20, "eyebrows/eyebrows-angle-down": 0.55, "eyebrows/eyebrows-trans-down": 0.50, "eyebrows/eyebrows-trans-forward": 0.30,
                 "eyes/l-eye-height2-decr": 0.40, "eyes/l-eye-bag-incr": 0.50, "mouth/mouth-angles-down": 0.55, "mouth/mouth-upperlip-volume-decr": 0.30, "mouth/mouth-laugh-lines-in": 0.40,
-                "neck/neck-double-incr": 0.25, "neck/neck-scale-horiz-incr": 0.35, "stomach/stomach-pregnant-incr": 0.55, "stomach/stomach-tone-decr": 0.40}
+                "neck/neck-double-incr": 0.25, "neck/neck-scale-horiz-incr": 0.35, "stomach/stomach-pregnant-incr": 0.55, "stomach/stomach-tone-decr": 0.40},
+    "blindman": {"head/head-oval": 0.30, "head/head-fat-decr": 0.45, "head/head-scale-vert-incr": 0.20, "cheek/l-cheek-volume-decr": 0.35, "cheek/l-cheek-bones-incr": 0.45,
+                 "nose/nose-hump-incr": 0.35, "nose/nose-scale-vert-incr": 0.25, "nose/nose-point-down": 0.25, "chin/chin-prominent-incr": 0.20, "chin/chin-width-decr": 0.15,
+                 "mouth/mouth-upperlip-volume-decr": 0.45, "mouth/mouth-lowerlip-volume-decr": 0.35, "mouth/mouth-angles-down": 0.20, "mouth/mouth-laugh-lines-in": 0.20, "neck/neck-scale-horiz-decr": 0.20}
 }
-SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female", "baxmann": "old_caucasian_male"}
+SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female", "baxmann": "old_caucasian_male", "blindman": "old_caucasian_male"}
 KINDS = {"clothes": "Clothes", "hair": "Hair", "eyebrows": "Eyebrows", "eyelashes": "Eyelashes", "eyes": "Eyes"}
 
 
@@ -63,7 +67,7 @@ def create(name, assets, folder):
         kind, asset = thing.split("/")
         parts[asset] = HumanService.add_mhclo_asset(glob.glob(os.path.join(assets, kind, asset, "*.mhclo"))[0], human, asset_type=KINDS[kind], subdiv_levels=0)
         parts[asset].name = asset
-    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py, baxmann.py
+    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py, baxmann.py, blindman.py
     person = bpy.data.collections.new("Person")
     bpy.context.scene.collection.children.link(person)
     for thing in [t for t in bpy.data.objects if t.type == "MESH"]:

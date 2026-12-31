@@ -5,7 +5,7 @@ import os, sys
 import numpy as np
 from PIL import Image, ImageFilter
 from people import ANIMATIONS, FINGERS, RELAXED, Model, Pack, Writer, lowest_foot, mix, tuck_in
-from sitting import drape, lie_on, smooth_normals
+from sitting import drape, hang, lie_on, smooth_normals
 
 
 def unit(v):
@@ -170,8 +170,8 @@ def swing(skirt, bones, names):
     return {**skirt, "weights": old * (1 - is_below) + weights * is_below}
 
 
-def sit_down(parts, bones, tracks):
-    """The skirt falls over the legs, and the end of the belt lies on it"""
+def sit_down(parts, bones, tracks, seat_front):
+    """The skirt falls over the legs, and the end of the belt lies on it. A cloak hangs from the shoulders"""
     standing, sitting = pose(bones), pose(bones, tracks)
     order = np.argsort(bones.order)         # from the bones of the skeleton to those of the weights
     def moved(points, weights, places):
@@ -186,7 +186,7 @@ def sit_down(parts, bones, tracks):
     hips = np.zeros_like(skirt["weights"])
     hips[:, order[bones.names.index("pelvis")]] = 1
     high = skirt["positions"][:, 1] > skirt["positions"][:, 1].max() - 0.05
-    draped = drape(skirt["positions"], skirt["triangles"], high, body)
+    draped = drape(skirt["positions"], skirt["triangles"], high, body, seat_front)
     normals = smooth_normals(draped, skirt["triangles"], skirt["positions"])
     # everything is stored as if she stood: back with the movement of the hips
     back = np.linalg.inv(sitting[bones.names.index("pelvis")]) @ standing[bones.names.index("pelvis")]
@@ -194,6 +194,29 @@ def sit_down(parts, bones, tracks):
     on_skirt = lie_on(end["positions"], skirt["positions"], draped)
     parts["belt_end"] = {**end, "positions": on_skirt @ back[:3, :3] + back[3, :3],
                          "normals": smooth_normals(on_skirt, end["triangles"], end["positions"]) @ back[:3, :3], "weights": np.repeat(hips[:1], len(on_skirt), axis=0)}
+    if "cloak" in parts:
+        cloak, robe = parts["cloak"], parts["robe"]
+        below = moved(robe["positions"], robe["weights"], sitting)
+        body, outside = np.concatenate([below, draped]), np.concatenate([smooth_normals(below, robe["triangles"], robe["positions"]), normals])
+        start = moved(cloak["positions"], cloak["weights"], sitting)
+        neck = cloak["positions"][:, 1] > cloak["positions"][:, 1].max() - 0.03
+        few = np.unique(np.round(body / 0.012), axis=0, return_index=True)[1]          # one point per 12 mm is enough
+        hung = hang(cloak["positions"], cloak["triangles"], start, neck, body[few], outside[few], seat_front)
+        out = smooth_normals(hung, cloak["triangles"], cloak["positions"])
+        # it moves like the cloth below it; what hangs freely moves like the back
+        near = np.concatenate([((part[:, None] - below[None]) ** 2).sum(axis=2).argmin(axis=1) for part in np.array_split(hung, 24)])
+        close = np.clip(1.5 - np.linalg.norm(hung - below[near], axis=1) / 0.06, 0, 1)[:, None]
+        spine = np.zeros((1, cloak["weights"].shape[1]))
+        spine[0, order[bones.names.index("spine_02")]] = 1
+        weights = robe["weights"][near] * close + spine * (1 - close)
+        change = np.einsum("vb,bjk->vjk", weights / weights.sum(axis=1, keepdims=True), (np.linalg.inv(standing) @ sitting)[bones.order])
+        undo = np.linalg.inv(change)
+        def stood(points): return np.einsum("vj,vjk->vk", np.c_[points, np.ones(len(points))], undo)[:, :3]
+        def lining(value, inner): return np.concatenate([value, inner])
+        flat = unit(np.einsum("vj,vjk->vk", out, undo[:, :3, :3]))
+        # two sides: the engine only draws the front of a face
+        parts["cloak"] = {"positions": lining(stood(hung), stood(hung - out * 0.004)), "normals": lining(flat, -flat), "uvs": lining(cloak["uvs"], cloak["uvs"]),
+                          "weights": lining(weights, weights), "triangles": lining(cloak["triangles"], cloak["triangles"][:, ::-1] + len(hung))}
     parts["skirt"] = {**skirt, "positions": draped @ back[:3, :3] + back[3, :3], "normals": normals @ back[:3, :3], "weights": hips}
 
 
@@ -469,7 +492,7 @@ def pose(bones, tracks=None):
     return np.array(places)
 
 
-def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None, hands=None):
+def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None, hands=None, seat_front=0.20):
     """surfaces: for every part the picture and the roughness; extras: further parts, made out of the meshes of the person.
     Who only sits gets a skirt that lies over the legs; own_pose: made with pose.py; hands: where they are, see lay_hand"""
     bones = Bones(person, clothes)
@@ -482,7 +505,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
     amount = np.where(np.abs(skin["positions"][:, :1]) < 0.28, 1, 0.4)      # wrists are thin
     extras(parts, dict(zip(person["bones"], person["heads"])))
     parts["skin"] = {**parts["skin"], "positions": skin["positions"] + (tuck_in(skin["positions"], unit(skin["normals"]), covers) - skin["positions"]) * amount}
-    if animations == ["Sitting_Idle_Loop"]: sit_down(parts, bones, movements[animations[0]])
+    if animations == ["Sitting_Idle_Loop"]: sit_down(parts, bones, movements[animations[0]], seat_front)
     out = Writer()
     out.json["asset"].update(generator="humans.py", copyright="CC0, people by MakeHuman, animations by Quaternius")
     primitives = []
@@ -526,7 +549,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
 
 if __name__ == "__main__":
     pack, people, assets = Pack(sys.argv[1]), sys.argv[2], sys.argv[3]
-    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann"]
+    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman"]
     here = os.path.dirname(os.path.abspath(__file__))
     library, clothes = Model(pack.files["UAL1_Standard.glb"]), Model(pack.files["Male_Peasant.gltf"])
     brows = Image.open(f"{assets}/eyebrows/eyebrow001/eyebrow001.png")
@@ -607,6 +630,21 @@ if __name__ == "__main__":
         "hair": dark_hair, "hair_below": dark_hair, "hair_grey": grey_hair, "beard": grey_hair, "moustache": (strands((74, 64, 57)), 0.85), "eyebrows": (cloth((46, 37, 32)), 0.85),
         "eyes": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.25), "doublet": ochre, "doublet_skirt": ochre, "vest": dark_wool, "vest_skirt": dark_wool,
         "shirt": linen, "collar": linen, "cuff_l": linen, "cuff_r": linen, "belt": strap, "clasps": strap, "pouch_cord": strap, "pouch": (cloth((98, 56, 36), 0.25), 0.55), "buckle": brass, "shoes": leather}, baxmann, hands="hips")
+
+    def blindman(parts, bones):
+        parts["eyebrows"] = without_holes(finer(finer(finer(parts["eyebrows"]))), Image.open(f"{assets}/eyebrows/eyebrow009/eyebrow009.png"), 70)
+        del parts["eyes"]           # below the blindfold
+        places = parts["skin"]["positions"]
+        is_hand = np.abs(places[:, 0]) > np.abs(bones["hand_l"][0]) - 0.07
+        is_top = (places[:, 1] > bones["neck_01"][1] - 0.08) & (np.abs(places[:, 0]) < 0.12)
+        is_visible = is_hand | is_top | (places[:, 1] < bones["calf_l"][1] - 0.30)
+        parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][is_visible[parts["skin"]["triangles"]].all(axis=1)]}
+    orange, sand, bandage = (cloth((166, 90, 42), 0.09), 0.95), (cloth((118, 102, 80), 0.06), 0.95), (cloth((186, 174, 146), 0.07), 0.95)
+    if "blindman" in names: create(os.path.join(here, "blindman_sitting.glb"), np.load(f"{people}/blindman.npz"), library, clothes, {
+        "skin": (bald(picture(f"{assets}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", (0.84, 0.72, 0.64))), 0.55),
+        "eyebrows": (cloth((150, 145, 136)), 0.85), "robe": sand, "skirt": sand, "cloak": orange, "hood": orange, "blindfold": bandage, "blindfold_knot": bandage,
+        "belt": strap, "belt_end": strap, "cloak_cord": strap, "sole_l": leather, "sole_r": leather, "straps_l": strap, "straps_r": strap, "ankle_strap_l": strap, "ankle_strap_r": strap,
+        "hair_ring": (strands((150, 144, 134)), 0.85)}, blindman, ["Sitting_Idle_Loop"], seat_front=0.30)
 
     def maid(parts, bones):
         eyebrows(parts)

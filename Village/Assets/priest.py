@@ -65,12 +65,15 @@ def sleeve(side, below, bones, color):
     return turn_outside(new_thing("sleeve_" + side, vertices, grid(rows, columns, True), uvs, color), elbow)
 
 
-def cape(below, middle, color):
-    """A round piece of cloth with a hole for the head, which lies on the shoulders and hangs down from there"""
-    rows, columns, step = 22, 88, 0.0143
+def cape(below, middle, color, name="cape", rows=22, half_open=0, thickness=0.006):
+    """A round piece of cloth with a hole for the head, which lies on the shoulders and hangs down from there.
+    half_open: angle at both sides of the open front, 0 = closed"""
+    columns, step, closed = 88, 0.0143, half_open == 0
+    angles = [2 * math.pi * c / columns if closed else half_open + 2 * (math.pi - half_open) * c / (columns - 1) for c in range(columns)]
+    left, right = [np.arange(columns) + k for k in (-1, 1)]
+    left, right = (left % columns, right % columns) if closed else (left.clip(0), right.clip(max=columns - 1))
     places = np.zeros((rows, columns, 3))
-    for c in range(columns):
-        angle = 2 * math.pi * c / columns
+    for c, angle in enumerate(angles):
         out = Vector((math.sin(angle), -math.cos(angle), 0))
         far = 1 / math.sqrt((out.x / 0.085) ** 2 + (out.y / 0.080) ** 2)
         height = middle.z
@@ -82,19 +85,18 @@ def cape(below, middle, color):
             far += math.sqrt(step * step - fall * fall)
             height -= fall
     for _ in range(6):          # stiff cloth, no small dents
-        around = (np.roll(places, 1, axis=1) + np.roll(places, -1, axis=1)) / 2
+        around = (places[:, left] + places[:, right]) / 2
         places[1:, :, :] = places[1:, :, :] * 0.4 + around[1:] * 0.6
         places[1:-1] = places[1:-1] * 0.5 + (places[:-2] + places[2:]) * 0.25
     vertices, uvs = [], []
     for r in range(rows):
         t = r / (rows - 1)
-        for c in range(columns):
-            angle = 2 * math.pi * c / columns
+        for c, angle in enumerate(angles):
             out = Vector((math.sin(angle), -math.cos(angle), 0))
             fold = 0.010 + 0.012 * t ** 1.5 * (1 + math.sin(angle * 9 + 3 * noise.noise((out.x * 1.5, out.y * 1.5, 0)))) + 0.006 * noise.noise((out.x * 4, out.y * 4, t * 3))
             vertices.append(Vector(places[r, c]) + out * fold + Vector((0, 0, 0.008)))
             uvs.append((c / columns * 4, t * 0.6))
-    return turn_outside(new_thing("cape", vertices, grid(rows, columns, True), uvs, color, thickness=0.006), middle - Vector((0, 0, 0.3)))
+    return turn_outside(new_thing(name, vertices, grid(rows, columns, closed), uvs, color, thickness=thickness), middle - Vector((0, 0, 0.3)))
 
 
 def hood(neck, color):

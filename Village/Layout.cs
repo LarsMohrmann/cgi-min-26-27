@@ -123,6 +123,8 @@ internal static class Layout
         // on the bench in front of the inn, and at a table in the tavern
         new("Agnes", "agnes_sitting.glb", "Sitting_Idle_Loop", new(-13.71f, 19.44f), 85) { LooksAtHero = true },
         new("Agnes in the tavern", "agnes_sitting.glb", "Sitting_Idle_Loop", new(21.87f, -26.64f), 159) { LooksAtHero = true },
+        // blind: he never turns his head to the hero
+        new("Man with the blindfold", "blindman_sitting.glb", "Sitting_Idle_Loop", new(62.99f, 28.38f), 188),
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square

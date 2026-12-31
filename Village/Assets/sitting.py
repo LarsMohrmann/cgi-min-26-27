@@ -25,7 +25,7 @@ def push_out(points, a, b, radius_a, radius_b):
     return points + outside / distance * np.maximum(radius_a + (radius_b - radius_a) * t - distance, 0)
 
 
-def drape(rest, triangles, fixed, body):
+def drape(rest, triangles, fixed, body, seat_front=SEAT_FRONT):
     """rest: the skirt while she stands. fixed: which points hang at the belt. body(t): where these points are, and all bones by their names;
     t = 0: stands, 1: sits. Returns the skirt while she sits"""
     first, number = weld(rest)
@@ -47,7 +47,7 @@ def drape(rest, triangles, fixed, body):
         places, bones = body(t)
         target = places[first]
         now, before = now + (now - before) * 0.94 + np.array([0, -0.0011, 0]), now
-        front = SEAT_FRONT - 1.0 * (1 - t)      # the bench comes from behind
+        front = seat_front - 1.0 * (1 - t)      # the bench comes from behind
         for _ in range(ROUNDS):
             way = now[b] - now[a]
             size = np.linalg.norm(way, axis=1)
@@ -104,3 +104,45 @@ def lie_on(ribbon, skirt, draped):
     row = np.round(ribbon[:, 1] / 0.02)
     back = np.array([ribbon[row == r, 2].min() for r in row])
     return at(sitting) + np.array([1.0, 0, 0]) * (ribbon[:, :1] - middle) + at(outside) * (ribbon[:, 2:] - back[:, None] + 0.006)
+
+
+def bend_edges(faces):
+    """Pairs of points on both sides of an edge: they keep the cloth from being folded too sharply"""
+    sides = np.concatenate([faces[:, [0, 1, 2]], faces[:, [1, 2, 0]], faces[:, [2, 0, 1]]])
+    sides[:, :2].sort(axis=1)
+    sides = sides[np.lexsort((sides[:, 1], sides[:, 0]))]
+    same = (sides[1:, :2] == sides[:-1, :2]).all(axis=1)
+    return np.stack([sides[1:][same, 2], sides[:-1][same, 2]], axis=1)
+
+
+def hang(rest, triangles, start, fixed, body, normals, seat_front, steps=170):
+    """A cloak falls over somebody who sits already. rest: its shape without any force, start: where the simulation begins, fixed: at the neck.
+    body, normals: the points of everything below it"""
+    first, number = weld(rest)
+    faces = number[triangles]
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])]
+    threads = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
+    bends = bend_edges(faces)
+    a, b = np.concatenate([threads, bends]).T
+    stiff = np.r_[np.ones(len(threads)), np.full(len(bends), 0.12)]
+    flat, now = rest[first], start[first].copy()
+    length = np.linalg.norm(flat[a] - flat[b], axis=1)
+    share = np.bincount(np.r_[a, b], minlength=len(flat))[:, None]
+    hold, target, before = fixed[first], now.copy(), now.copy()
+    for step in range(steps):
+        now, before = now + (now - before) * 0.92 + np.array([0, -0.0010, 0]), now
+        if step % 3 == 0: nearest = np.concatenate([((part[:, None] - body[None]) ** 2).sum(axis=2).argmin(axis=1) for part in np.array_split(now, 24)])
+        for _ in range(14):
+            way = now[b] - now[a]
+            size = np.linalg.norm(way, axis=1)
+            move = way * ((size - length) / (size + 1e-9) * 0.5 * stiff)[:, None]
+            move[size < length] *= 0.35
+            now = now + np.stack([np.bincount(a, move[:, k], len(now)) - np.bincount(b, move[:, k], len(now)) for k in range(3)], axis=1) / share * 1.6
+            above = ((now - body[nearest]) * normals[nearest]).sum(axis=1)
+            now = now + normals[nearest] * np.clip(0.014 - above, 0, 0.03)[:, None]
+            on_seat = (now[:, 2] < seat_front) & (now[:, 1] > SEAT - 0.12)
+            now[on_seat, 1] = np.maximum(now[on_seat, 1], SEAT + 0.012)
+            now[:, 1] = np.maximum(now[:, 1], GROUND)
+            now[hold] = target[hold]
+        before = before + (now - before) * 0.2
+    return now[number]
