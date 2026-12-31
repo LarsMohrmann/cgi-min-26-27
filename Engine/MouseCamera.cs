@@ -43,6 +43,14 @@ public sealed class MouseCamera
     // to the right of the view direction, always horizontal
     public Vector3 Right => new(MathF.Cos(_yaw), 0.0f, MathF.Sin(_yaw));
 
+    // Moves the camera to another place, the view direction stays the same: e.g. after Update, when a collision test
+    // has found out that the camera is inside a wall, or to start again at another point.
+    public void MoveTo(Vector3 position)
+    {
+        Position = position;
+        Camera.LookAt(Position, Position + Forward);
+    }
+
     public void Update(KeyboardState keyboard, MouseState mouse, float deltaTime)
     {
         ArgumentNullException.ThrowIfNull(keyboard);
