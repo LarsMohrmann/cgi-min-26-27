@@ -7,6 +7,17 @@ namespace Engine.OpenGL;
 // there is no color space conversion (sRGB/gamma) for now.
 public sealed class Texture : IDisposable
 {
+    private static float _maxAnisotropy = 4.0f;
+
+    // What the graphics card can do; 1 = no anisotropic filtering. It is an extension in OpenGL 3.3, but almost every card has it.
+    private static readonly Lazy<float> SupportedAnisotropy = new(() =>
+    {
+        for (int i = 0; i < GL.GetInteger(GetPName.NumExtensions); i++)
+            if (GL.GetString(StringNameIndexed.Extensions, i) is "GL_EXT_texture_filter_anisotropic" or "GL_ARB_texture_filter_anisotropic")
+                return GL.GetFloat((GetPName)All.MaxTextureMaxAnisotropy);
+        return 1.0f;
+    });
+
     private int _handle;
 
     public int Width { get; }
@@ -24,6 +35,16 @@ public sealed class Texture : IDisposable
         }
     }
 
+    // Anisotropic filtering: on a floor that is seen at a flat angle, a pixel covers a long, narrow strip of the texture.
+    // A mipmap level that fits the length of the strip is blurred in the other direction as well. Instead, the graphics
+    // card takes a finer level and up to this many samples along the strip. 1 = off (faster on integrated graphics),
+    // 16 = the most a card can do. Only for textures that are loaded afterwards, so set it before loading.
+    public static float MaxAnisotropy
+    {
+        get => _maxAnisotropy;
+        set => _maxAnisotropy = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
     private Texture(int width, int height, byte[] rgbaPixels)
     {
         Width = width;
@@ -37,6 +58,8 @@ public sealed class Texture : IDisposable
         GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
         GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
         GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+        float anisotropy = MathF.Min(MaxAnisotropy, SupportedAnisotropy.Value);
+        if (anisotropy > 1) GL.TexParameter(TextureTarget.Texture2D, (TextureParameterName)All.TextureMaxAnisotropy, anisotropy);
         GL.BindTexture(TextureTarget.Texture2D, 0);
     }
 
