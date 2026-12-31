@@ -117,4 +117,33 @@ public class VillagerTests
         Assert.True(stroll.IsWaiting);
         Assert.True((stroll.Position - inFront).Length > 0.7f);
     }
+
+    [Fact]
+    public void AgnesLooksAtTheHeroButNotTooFar()
+    {
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "agnes_sitting.glb"));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Sitting_Idle_Loop"]);
+        var gaze = new Gaze(animator, model.Skeleton!);
+        float Yaw() => MathHelper.RadiansToDegrees(MathF.Atan2(gaze.Direction.X, gaze.Direction.Z));
+        // from one place to another one: she never turns faster than a person
+        float LookAt(Vector3 hero)
+        {
+            for (int i = 0; i < 240; i++)
+            {
+                float before = Yaw();
+                animator.Update(1 / 60f);
+                gaze.Update(1 / 60f, hero);
+                if (i > 1) Assert.True(MathF.Abs(Yaw() - before) < 2.5f);
+            }
+            return Yaw();
+        }
+        float alone = LookAt(new(0, 1.7f, 20));
+        Assert.False(gaze.IsLooking);
+        Assert.Equal(0, LookAt(new(0, 1.7f, 3)), 2.0f);
+        Assert.True(gaze.Direction.Y > 0);                                  // the hero stands, she sits
+        Assert.Equal(30, LookAt(new(1.5f, 1.7f, 2.6f)), 2.0f);
+        Assert.Equal(46, LookAt(new(3, 1.7f, 0.8f)), 2.0f);                 // not further
+        Assert.Equal(alone, LookAt(new(0.5f, 1.7f, -3)), 2.0f);             // behind her
+    }
 }

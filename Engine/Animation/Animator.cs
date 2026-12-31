@@ -15,6 +15,10 @@ public sealed class Animator
     // One matrix for every bone, for SceneNode.Bones
     public Matrix4[] Matrices { get; }
 
+    // Bones that turn in addition to the animation, e.g. the head to somebody. The number of the bone, and the rotation in the
+    // coordinates of the figure. All bones that hang on it turn too.
+    public Dictionary<int, Quaternion> Turns { get; } = new();
+
     // Where in the animation we are, in seconds. People who stand next to each other should begin at different times.
     public float Time { get; set; }
 
@@ -49,6 +53,6 @@ public sealed class Animator
             float t = _sinceChange / _fadeSeconds, amount = t * t * (3 - 2 * t);       // begins and ends softly
             for (int i = 0; i < _pose.Length; i++) _pose[i] = BonePose.Mix(_from[i], _pose[i], amount);
         }
-        _skeleton.Calculate(_pose, Matrices);
+        _skeleton.Calculate(_pose, Matrices, Turns);
     }
 }

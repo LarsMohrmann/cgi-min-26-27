@@ -12,6 +12,7 @@ namespace Village;
 // the plan, 0 = north, clockwise. Who sits: the position is the middle of the seat
 internal sealed record Villager(string Name, string Model, string Animation, Vector2 Position, float Angle)
 {
+    public bool LooksAtHero { get; init; }  // turns the head, see Gaze
     public bool Sits => Animation.StartsWith("Sitting");
     public Vector2[]? Way { get; init; }    // places on the plan where they walk again and again, in a circle
 }
@@ -72,13 +73,66 @@ internal sealed class Stroll
     public float Length => _points.Zip(_points.Skip(1), (a, b) => (b - a).Length).Sum();
 }
 
+// Turns the head of somebody softly to the hero who comes close, but not further than a neck can do it. Angles in radians, in the
+// coordinates of the figure (looks along +z). No OpenGL here.
+internal sealed class Gaze
+{
+    private const float Near = 5, Far = 6;                      // meters: begins to look, stops
+    private const float MaxYaw = 0.8f, MaxUp = 0.35f, MaxDown = 0.25f;
+    private const float Patience = 1.5f;                        // whoever is further aside is not followed any more
+    private const float Quickness = 3.5f;
+
+    private readonly Animator _animator;
+    private readonly int _neck, _head;
+    private readonly Vector3 _joint;                            // of the head, where the mesh was modelled
+    private Vector2 _turn, _speed;                              // x = to the side, y = up, in addition to the animation
+    private Quaternion _rotation = Quaternion.Identity;
+
+    public bool IsLooking { get; private set; }
+
+    public Gaze(Animator animator, Skeleton skeleton)
+    {
+        _animator = animator;
+        _neck = Array.FindIndex(skeleton.Bones, bone => bone.Name == "neck_01");
+        _head = Array.FindIndex(skeleton.Bones, bone => bone.Name == "Head");
+        _joint = skeleton.Bones[_head].ToBone.Inverted().Row3.Xyz;
+    }
+
+    // Where the face looks to
+    public Vector3 Direction => Vector3.TransformVector(Vector3.UnitZ, _animator.Matrices[_head]).Normalized();
+
+    // hero: the eyes, in the coordinates of the figure. After Animator.Update, the head turns in the next frame.
+    public void Update(float deltaTime, Vector3 hero)
+    {
+        Vector3 eyes = Vector3.TransformPosition(_joint + new Vector3(0, 0.08f, 0), _animator.Matrices[_head]);
+        Vector2 way = Angles(hero - eyes), animated = Angles(Vector3.Transform(Direction, _rotation.Inverted()));
+        IsLooking = (hero - eyes).Length < (IsLooking ? Far : Near) && MathF.Abs(way.X) < (IsLooking ? Patience + 0.15f : Patience);
+        Vector2 goal = IsLooking ? new Vector2(Math.Clamp(way.X, -MaxYaw, MaxYaw), Math.Clamp(way.Y, -MaxDown, MaxUp)) - animated : Vector2.Zero;
+
+        // like a spring that does not swing: begins and ends softly
+        for (float rest = MathF.Min(deltaTime, 0.1f); rest > 0; rest -= 0.01f)
+        {
+            float step = MathF.Min(rest, 0.01f);
+            _speed += (Quickness * Quickness * (goal - _turn) - 2 * Quickness * _speed) * step;
+            _turn += _speed * step;
+        }
+        // first up or down, then to the side: so the head does not tilt
+        Vector3 side = new(MathF.Cos(animated.X), 0, -MathF.Sin(animated.X));
+        _rotation = Quaternion.FromAxisAngle(Vector3.UnitY, _turn.X) * Quaternion.FromAxisAngle(side, -_turn.Y);
+        _animator.Turns[_neck] = Quaternion.Slerp(Quaternion.Identity, _rotation, 0.4f);
+        _animator.Turns[_head] = Quaternion.Slerp(Quaternion.Identity, _rotation, 0.6f);
+    }
+
+    private static Vector2 Angles(Vector3 way) => new(MathF.Atan2(way.X, way.Z), MathF.Atan2(way.Y, way.Xz.Length));
+}
+
 // All people of the village: loads their figures and moves them.
 internal sealed class Villagers : IDisposable
 {
     private const float BodyRadius = 0.3f;
     private const float StandingPace = 0.5f;    // the animations are made for a game with fights, here nobody is in a hurry
 
-    private sealed record Person(GltfResources Model, string Animation, Animator Animator, SceneNode Node, Stroll? Stroll);
+    private sealed record Person(GltfResources Model, string Animation, Animator Animator, SceneNode Node, Stroll? Stroll, Gaze? Gaze);
 
     // In a room most of the light of the sky is missing: occlusion in the green channel, see GBufferMaterial.MaskMap
     private readonly Texture _roomLight = Texture.FromColor(0, 40, 0, 40);
@@ -109,7 +163,8 @@ internal sealed class Villagers : IDisposable
             SceneNode node = scene.Add(model.CreateNode(villager.Name, animator));
             float angle = MathHelper.DegreesToRadians(villager.Angle);
             Stand(node, place, new Vector2(MathF.Sin(angle), -MathF.Cos(angle)));
-            _people.Add(new Person(model, villager.Animation, animator, node, villager.Way is null ? null : new Stroll(Layout.ToWorld(villager.Way))));
+            _people.Add(new Person(model, villager.Animation, animator, node, villager.Way is null ? null : new Stroll(Layout.ToWorld(villager.Way)),
+                villager.LooksAtHero ? new Gaze(animator, model.Skeleton!) : null));
         }
     }
 
@@ -119,18 +174,20 @@ internal sealed class Villagers : IDisposable
         node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, MathF.Atan2(direction.X, direction.Y));     // figures look along +z
     }
 
-    public void Update(float deltaTime, Vector2 hero)
+    // hero: where the eyes of the hero are
+    public void Update(float deltaTime, Vector3 hero)
     {
         foreach (Person person in _people)
         {
             if (person.Stroll is Stroll stroll)
             {
-                stroll.Update(deltaTime, hero);
+                stroll.Update(deltaTime, hero.Xz);
                 Stand(person.Node, stroll.Position, stroll.Direction);
             }
             bool isWalking = person.Stroll is { IsWaiting: false };
             person.Animator.Play(person.Model.Animations[isWalking ? "Walk_Loop" : person.Animation]);
             person.Animator.Update(deltaTime * (isWalking ? Stroll.Pace : StandingPace));
+            person.Gaze?.Update(deltaTime, Vector3.TransformPosition(hero, person.Node.LocalMatrix.Inverted()));
         }
     }
 

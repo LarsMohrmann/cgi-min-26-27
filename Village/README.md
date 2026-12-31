@@ -102,6 +102,7 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 
   `Villager.Way` is a closed way with round corners (`Stroll`). The speed belongs to the animation, otherwise the feet slide. Who walks waits
   for somebody who stands in the way, and nobody can walk through them (`Walker.Moving`).
+  With `Villager.LooksAtHero` somebody turns the head to the hero who comes closer than 5 meters, but not more than 46 degrees (`Gaze`).
 - **Walking** (`Walker.cs`): as in `Landscape`, a circle against rectangles with round corners. One cannot leave the plan: thick bushes
   close the forest, and on the three ways out the hero has a thought.
 - **Thoughts** (`Thoughts.cs`): the sentences belong to the story and are not in this repository. They are read from

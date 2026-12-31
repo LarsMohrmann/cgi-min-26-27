@@ -39,11 +39,17 @@ public sealed class Skeleton
 
     public BonePose[] RestPose() => Bones.Select(bone => bone.Rest).ToArray();
 
-    // For every bone the matrix that moves the vertices: first into the coordinates of the bone, then to where the bone is now
-    public void Calculate(BonePose[] pose, Matrix4[] result)
+    // For every bone the matrix that moves the vertices: first into the coordinates of the bone, then to where the bone is now.
+    // turns: see Animator.Turns
+    public void Calculate(BonePose[] pose, Matrix4[] result, IReadOnlyDictionary<int, Quaternion>? turns = null)
     {
         foreach (int i in _order)
+        {
             result[i] = Bones[i].Parent < 0 ? pose[i].Matrix : pose[i].Matrix * result[Bones[i].Parent];
+            if (turns is null || !turns.TryGetValue(i, out Quaternion turn)) continue;
+            Vector3 joint = result[i].Row3.Xyz;
+            result[i] *= Matrix4.CreateTranslation(-joint) * Matrix4.CreateFromQuaternion(turn) * Matrix4.CreateTranslation(joint);
+        }
         for (int i = 0; i < Bones.Length; i++) result[i] = Bones[i].ToBone * result[i];
     }
 }

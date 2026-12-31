@@ -118,8 +118,8 @@ internal static class Layout
         new("Baker", "baker.glb", "Idle_Loop", new(39.7f, 4.4f), 120),
         new("Priest", "priest.glb", "Idle_Loop", new(40.4f, 3.2f), 120),
         // on the bench in front of the inn, and at a table in the tavern
-        new("Agnes", "agnes_sitting.glb", "Sitting_Idle_Loop", new(-13.71f, 19.44f), 85),
-        new("Agnes in the tavern", "agnes_sitting.glb", "Sitting_Idle_Loop", new(21.87f, -26.64f), 159),
+        new("Agnes", "agnes_sitting.glb", "Sitting_Idle_Loop", new(-13.71f, 19.44f), 85) { LooksAtHero = true },
+        new("Agnes in the tavern", "agnes_sitting.glb", "Sitting_Idle_Loop", new(21.87f, -26.64f), 159) { LooksAtHero = true },
         // once around the middle of the market square
         new("Maid", "maid2.glb", "Idle_Loop", new(43, 12), 0) { Way = [new(43, 12), new(33, 14.5f), new(24, 9), new(25, -2), new(34, -7), new(45, -3), new(48, 5)] }
     ];
