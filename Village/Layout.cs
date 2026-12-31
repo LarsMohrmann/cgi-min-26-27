@@ -110,6 +110,20 @@ internal static class Layout
 
     public static readonly Vector2 Well = MarketCenter;
 
+    public static readonly Villager[] Villagers =
+    [
+        new("Farmer", "farmer.glb", "Idle_Loop", new(37.6f, 8.0f), 120),
+        new("Maid 1", "maid.glb", "Idle_Loop", new(38.3f, 6.8f), 120),
+        new("Farmer 2", "farmer2.glb", "Idle_Loop", new(39.0f, 5.6f), 120),
+        new("Baker", "baker.glb", "Idle_Loop", new(39.7f, 4.4f), 120),
+        new("Priest", "priest.glb", "Idle_Loop", new(40.4f, 3.2f), 120),
+        // on the bench in front of the inn, and at a table in the tavern
+        new("Agnes", "agnes_sitting.glb", "Sitting_Idle_Loop", new(-13.71f, 19.44f), 85),
+        new("Agnes in the tavern", "agnes_sitting.glb", "Sitting_Idle_Loop", new(21.87f, -26.64f), 159),
+        // once around the middle of the market square
+        new("Maid", "maid2.glb", "Idle_Loop", new(43, 12), 0) { Way = [new(43, 12), new(33, 14.5f), new(24, 9), new(25, -2), new(34, -7), new(45, -3), new(48, 5)] }
+    ];
+
     // from the mill to the gate, and from the gate into the forest
     public static readonly Vector2[][] Walls =
     [

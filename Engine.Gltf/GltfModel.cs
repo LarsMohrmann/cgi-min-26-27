@@ -1,3 +1,4 @@
+using Engine.Animation;
 using Engine.Geometry;
 using OpenTK.Mathematics;
 using SharpGLTF.Schema2;
@@ -24,20 +25,24 @@ public sealed class GltfMaterial
     public GltfImage? EmissionMap { get; init; }
 }
 
-public sealed record GltfPart(string Name, Geometry.MeshData Mesh, GltfMaterial Material);
+// Bones: only if a skeleton moves this part, then for every vertex of the mesh
+public sealed record GltfPart(string Name, Geometry.MeshData Mesh, GltfMaterial Material, BoneWeights[]? Bones = null);
 
 // A 3D model from a .glb or .gltf file, the common exchange format of Blender, of asset shops and of AI model
 // generators. Unlike .obj it contains the materials (PBR) and images. The file is read with the library
 // SharpGLTF; here its content is translated for the engine. No OpenGL is needed until Upload().
 // All meshes with the same material are joined into one part, so a model needs as few draw calls as possible.
-// Not supported: animations, skeletons and transparency; Warnings says what was left out.
+// A figure can have a skeleton with animations, see GltfResources.CreateNode.
+// Not supported: a second skeleton, animated nodes without a skeleton, and transparency; Warnings says what was left out.
 public sealed class GltfModel
 {
     private readonly List<string> _warnings = new();
 
     public IReadOnlyList<GltfPart> Parts { get; }
     public IReadOnlyList<string> Warnings => _warnings;
-    public Box3 Bounds { get; }
+    public Box3 Bounds { get; }                         // of a figure: in the pose in which it was modelled
+    public Skeleton? Skeleton { get; }
+    public IReadOnlyDictionary<string, AnimationClip> Animations { get; } = new Dictionary<string, AnimationClip>();
 
     // Upload once, then create as many nodes from it as you like.
     public GltfResources Upload() => new(this);
@@ -47,25 +52,38 @@ public sealed class GltfModel
     private GltfModel(string path)
     {
         ModelRoot root = Read(path);
-        if (root.LogicalAnimations.Count > 0) _warnings.Add("Animations are not supported.");
-        if (root.LogicalSkins.Count > 0) _warnings.Add("Skeletons are not supported, the model stays in its basic pose.");
+        Skin? skin = root.LogicalSkins.FirstOrDefault();
+        if (skin?.JointsCount > Skeleton.MaxBones)
+        {
+            _warnings.Add($"Skeletons with more than {Skeleton.MaxBones} bones are not supported, the model stays in its basic pose.");
+            skin = null;
+        }
+        if (root.LogicalSkins.Count > 1) _warnings.Add("Only the first skeleton is supported.");
+        if (skin is not null)
+        {
+            Skeleton = GltfAnimations.ReadSkeleton(skin);
+            Animations = root.LogicalAnimations.Select(a => GltfAnimations.ReadClip(a, skin, _warnings)).OfType<AnimationClip>().DistinctBy(clip => clip.Name).ToDictionary(clip => clip.Name);
+        }
+        else if (root.LogicalAnimations.Count > 0) _warnings.Add("Animations without a skeleton are not supported.");
 
         // collect the triangles of all nodes by material, in the coordinates of the whole model
-        var geometry = new Dictionary<int, (List<Vertex> Vertices, List<uint> Indices, Material? Material)>();
+        var geometry = new Dictionary<(int, bool), (List<Vertex> Vertices, List<uint> Indices, List<BoneWeights> Bones, Material? Material)>();
         foreach (Node node in root.LogicalNodes.Where(n => n.Mesh is not null && IsInScene(root, n)))
             foreach (MeshPrimitive primitive in node.Mesh.Primitives)
             {
-                int key = primitive.Material?.LogicalIndex ?? -1;
+                // The skeleton alone says where a figure is, the place of its node does not count (rule of glTF)
+                bool hasBones = skin is not null && node.Skin == skin && primitive.GetVertexAccessor("JOINTS_0") is not null;
+                (int, bool) key = (primitive.Material?.LogicalIndex ?? -1, hasBones);
                 if (!geometry.TryGetValue(key, out var target))
-                    geometry[key] = target = (new(), new(), primitive.Material);
-                AddTriangles(primitive, node.WorldMatrix, target.Vertices, target.Indices);
+                    geometry[key] = target = (new(), new(), new(), primitive.Material);
+                AddTriangles(primitive, hasBones ? N.Matrix4x4.Identity : node.WorldMatrix, target.Vertices, target.Indices, hasBones ? target.Bones : null);
             }
 
         var parts = new List<GltfPart>();
-        foreach (var (vertices, indices, material) in geometry.Values.Where(g => g.Indices.Count > 0))
+        foreach (var (vertices, indices, bones, material) in geometry.Values.Where(g => g.Indices.Count > 0))
         {
             string name = string.IsNullOrWhiteSpace(material?.Name) ? $"part {parts.Count + 1}" : material.Name;
-            parts.Add(new GltfPart(name, new Geometry.MeshData(vertices.ToArray(), indices.ToArray()), Translate(material, name)));
+            parts.Add(new GltfPart(name, new Geometry.MeshData(vertices.ToArray(), indices.ToArray()), Translate(material, name), bones.Count > 0 ? bones.ToArray() : null));
         }
         if (parts.Count == 0) throw new InvalidDataException("The model contains no triangles.");
         Parts = parts;
@@ -109,12 +127,14 @@ public sealed class GltfModel
 
     // ----- geometry -----------------------------------------------------------------------------------
 
-    private static void AddTriangles(MeshPrimitive primitive, N.Matrix4x4 world, List<Vertex> vertices, List<uint> indices)
+    private static void AddTriangles(MeshPrimitive primitive, N.Matrix4x4 world, List<Vertex> vertices, List<uint> indices, List<BoneWeights>? bones)
     {
         IList<N.Vector3>? positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
         if (positions is null) return;
         IList<N.Vector3>? normals = primitive.GetVertexAccessor("NORMAL")?.AsVector3Array();
         IList<N.Vector2>? texCoords = primitive.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
+
+        IList<N.Vector4>? joints = primitive.GetVertexAccessor("JOINTS_0")?.AsVector4Array(), weights = primitive.GetVertexAccessor("WEIGHTS_0")?.AsVector4Array();
 
         // normals need the inverse transposed matrix, otherwise they are wrong after uneven scaling
         N.Matrix4x4.Invert(world, out N.Matrix4x4 inverse);
@@ -122,11 +142,15 @@ public sealed class GltfModel
         bool mirrored = world.GetDeterminant() < 0;
         bool doubleSided = primitive.Material?.DoubleSided ?? false;
 
-        Vertex Corner(int i, N.Vector3 normal)
+        void Add(int i, N.Vector3 normal)
         {
             // the first row of an image is at v = 0 in glTF, but at v = 1 in the engine
             N.Vector2 uv = texCoords is null ? N.Vector2.Zero : texCoords[i];
-            return new Vertex(ToOpenTk(N.Vector3.Transform(positions[i], world)), ToOpenTk(normal), new Vector2(uv.X, 1 - uv.Y));
+            vertices.Add(new Vertex(ToOpenTk(N.Vector3.Transform(positions[i], world)), ToOpenTk(normal), new Vector2(uv.X, 1 - uv.Y)));
+            if (bones is null) return;
+            N.Vector4 joint = joints![i], weight = weights![i];
+            weight /= weight.X + weight.Y + weight.Z + weight.W;        // rounded in the file
+            bones.Add(new BoneWeights(new Vector4i((int)joint.X, (int)joint.Y, (int)joint.Z, (int)joint.W), new Vector4(weight.X, weight.Y, weight.Z, weight.W)));
         }
 
         N.Vector3 Normal(int i)
@@ -141,7 +165,7 @@ public sealed class GltfModel
             uint first = (uint)vertices.Count;
             float side = back ? -1 : 1;
             if (normals is not null)
-                for (int i = 0; i < positions.Count; i++) vertices.Add(Corner(i, side * Normal(i)));
+                for (int i = 0; i < positions.Count; i++) Add(i, side * Normal(i));
 
             foreach ((int a, int second, int third) in primitive.GetTriangleIndices())
             {
@@ -158,7 +182,7 @@ public sealed class GltfModel
                 foreach (int corner in new[] { a, b, c })
                 {
                     indices.Add((uint)vertices.Count);
-                    vertices.Add(Corner(corner, N.Vector3.Normalize(flat)));
+                    Add(corner, N.Vector3.Normalize(flat));
                 }
             }
         }

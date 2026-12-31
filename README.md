@@ -239,7 +239,7 @@ _lantern.Dispose();                                            // Shutdown
 
 In a scene file: `{ "name": "Lantern", "mesh": "lantern.glb" }`, without material. Supported are
 color, normal map, metalness, roughness, ambient occlusion and emission with PNG and JPEG images.
-Not supported are animations, skeletons, transparency and compressed geometry (Draco);
+A skeleton and its animations are read too, see `Animator`. Not supported are transparency and compressed geometry (Draco);
 `GltfModel.Warnings` says what was left out.
 
 ## Physics

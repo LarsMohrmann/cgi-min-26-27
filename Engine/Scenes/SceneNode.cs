@@ -25,6 +25,9 @@ public class SceneNode
     public Mesh? Mesh { get; set; }
     public Material? Material { get; set; }
 
+    // For a mesh with a skeleton: where its bones are, see Animator.Matrices. Works with GBufferMaterial and with shadows.
+    public Matrix4[]? Bones { get; set; }
+
     // Transformation relative to the parent
     public Vector3 Position { get; set; } = Vector3.Zero;
     public Quaternion Rotation { get; set; } = Quaternion.Identity;

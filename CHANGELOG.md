@@ -26,6 +26,8 @@ Changes that can break your own code are marked with **Breaking**.
   with `additive: true` for an own kind of light.
 - New: `new Mesh(data, instances)` draws the same geometry at many places with one draw call, with shadows. Existing
   meshes and own shaders are not affected. `new Mesh(shape, instances)` takes the geometry of an existing mesh, without a copy.
+- New: skeletons and animations (`Engine/Animation`): `Skeleton`, `AnimationClip`, `Animator`; `Engine.Gltf` reads them from `.glb` files, and
+  `GltfResources.CreateNode(name, animator)` gives a figure that moves, with shadows. Existing meshes and own shaders are not affected.
 - New: `PointLight.Box` (optional): the light only shines inside of a box, e.g. a room, and not through its walls.
 - New: `Racing`, a small racing game; track, landscape and cars are made by Blender scripts.
 - New: `SpotLight` and `DeferredRendering.DrawSpotLight`: a light with a direction and a soft edge, drawn on a

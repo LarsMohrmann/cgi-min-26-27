@@ -1,0 +1,120 @@
+using Engine.Animation;
+using Engine.Gltf;
+using OpenTK.Mathematics;
+using Village;
+
+namespace Tests;
+
+public class VillagerTests
+{
+    private static readonly GltfModel Farmer = Load("farmer.glb"), Maid = Load("maid.glb");
+
+    private static GltfModel Load(string name) => GltfModel.Load(Path.Combine(Repository.Root, "Village", "Assets", name));
+
+    // Where the vertices are, calculated as in gbuffer.vert.glsl
+    private static IEnumerable<Vector3> Bend(GltfModel model, Animator animator)
+    {
+        foreach (GltfPart part in model.Parts)
+            for (int i = 0; i < part.Mesh.Vertices.Length; i++)
+            {
+                BoneWeights bones = part.Bones![i];
+                Vector4 position = Vector4.Zero;
+                for (int k = 0; k < 4; k++) position += new Vector4(part.Mesh.Vertices[i].Position, 1) * animator.Matrices[bones.Bones[k]] * bones.Weights[k];
+                yield return position.Xyz;
+            }
+    }
+
+    [Fact]
+    public void FigureHasSkeletonAndAnimations()
+    {
+        foreach (GltfModel model in new[] { Farmer, Maid })
+        {
+            Assert.Empty(model.Warnings);
+            Assert.Equal(65, model.Skeleton!.Bones.Length);
+            Assert.Equal(["Idle_Loop", "Idle_Talking_Loop", "Walk_Loop"], model.Animations.Keys.Order());
+            Assert.InRange(model.Bounds.Max.Y, 1.6f, 1.95f);
+        }
+    }
+
+    [Fact]
+    public void RestPoseChangesNothing()
+    {
+        Vector3[] modelled = Farmer.Parts.SelectMany(p => p.Mesh.Vertices).Select(v => v.Position).ToArray();
+        Assert.All(Bend(Farmer, new Animator(Farmer.Skeleton!)).Zip(modelled), pair => Assert.True((pair.First - pair.Second).Length < 0.002f));
+    }
+
+    [Theory]
+    [InlineData("Idle_Loop")]
+    [InlineData("Idle_Talking_Loop")]
+    [InlineData("Walk_Loop")]
+    public void FeetStayOnTheGround(string animation)
+    {
+        foreach (GltfModel model in new[] { Farmer, Maid })
+        {
+            var animator = new Animator(model.Skeleton!);
+            animator.Play(model.Animations[animation]);
+            for (int step = 0; step < 12; step++)
+            {
+                animator.Update(0.21f);
+                Assert.InRange(Bend(model, animator).Min(p => p.Y), -0.05f, 0.05f);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnimationsChangeSoftlyAndRepeat()
+    {
+        var animator = new Animator(Farmer.Skeleton!);
+        AnimationClip idle = Farmer.Animations["Idle_Loop"], walk = Farmer.Animations["Walk_Loop"];
+        int foot = Array.FindIndex(Farmer.Skeleton!.Bones, bone => bone.Name == "foot_l");
+        Vector3 Foot() => animator.Matrices[foot].Row3.Xyz;
+
+        animator.Play(idle);
+        animator.Update(0.5f);
+        Vector3 before = Foot();
+        animator.Update(idle.Duration);
+        Assert.True((Foot() - before).Length < 0.001f);
+
+        animator.Play(walk);
+        for (int i = 0; i < 60; i++)
+        {
+            before = Foot();
+            animator.Update(1 / 60f);
+            Assert.True((Foot() - before).Length < 0.15f);
+        }
+    }
+
+    [Fact]
+    public void NobodyStandsInAWall()
+    {
+        var terrain = new Terrain(new River());
+        var buildings = new Buildings(terrain);
+        foreach (Villager villager in Layout.Villagers)
+        {
+            bool isFree = !buildings.Obstacles.Any(obstacle => obstacle.Touches(Layout.ToWorld(villager.Position), villager.Sits ? 0.05f : 0.3f));
+            Assert.Equal(!villager.Sits, isFree);       // who sits needs a bench
+            if (villager.Way is null) continue;
+            var stroll = new Stroll(Layout.ToWorld(villager.Way));
+            for (float walked = 0; walked < stroll.Length; walked += 0.1f * Stroll.Speed)
+            {
+                Vector2 before = stroll.Position;
+                stroll.Update(0.1f, new Vector2(1000));
+                Assert.True((stroll.Position - before).Length < 0.11f);
+                Assert.DoesNotContain(buildings.Obstacles, obstacle => obstacle.Touches(stroll.Position, 0.3f));
+            }
+        }
+    }
+
+    [Fact]
+    public void WhoWalksWaitsForTheHero()
+    {
+        var stroll = new Stroll([new(0, 0), new(20, 0), new(20, 20), new(0, 20)]);
+        for (int i = 0; i < 120; i++) stroll.Update(1 / 60f, new Vector2(1000));
+        Vector2 inFront = stroll.Position + stroll.Direction * 1.2f, behind = stroll.Position - stroll.Direction * 0.8f;
+        stroll.Update(1 / 60f, behind);
+        Assert.False(stroll.IsWaiting);
+        for (int i = 0; i < 300; i++) stroll.Update(1 / 60f, inFront);
+        Assert.True(stroll.IsWaiting);
+        Assert.True((stroll.Position - inFront).Length > 0.7f);
+    }
+}

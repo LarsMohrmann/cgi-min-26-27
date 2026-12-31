@@ -10,6 +10,7 @@
     <PackageReference Include="OpenTK" Version="4.9.4" />
     <ProjectReference Include="..\Engine\Engine.csproj" />
     <ProjectReference Include="..\Engine.AI\Engine.AI.csproj" />
+    <ProjectReference Include="..\Engine.Gltf\Engine.Gltf.csproj" />
     <ProjectReference Include="..\Painting\Painting.csproj" />
     <!-- trees, sky, times of day and lightning come from there -->
     <ProjectReference Include="..\Landscape\Landscape.csproj" />
@@ -24,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\*.png;Assets\*.glb" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Racing\Assets\sky_day.hdr;..\Racing\Assets\sky_dusk.hdr;..\Racing\Assets\sky_night.hdr" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Example\Assets\fonts\**" LinkBase="Assets\fonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Engine.Animation;
 using Engine.Geometry;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -7,13 +8,14 @@ namespace Engine.OpenGL;
 
 // GPU copy of a MeshData: vertex buffer, index buffer and the matching vertex array object.
 // Attribute locations: 0 = position, 1 = normal, 2 = texture coordinate, 3 = tangent, 4 = bitangent,
-// 5 = place of the instance (only with instances).
+// 5 = place of the instance (only with instances), 6 and 7 = bones and their weights (only with a skeleton).
 public sealed class Mesh : IDisposable
 {
     private int _vertexArray;
     private int _vertexBuffer;
     private int _indexBuffer;
     private int _instanceBuffer;        // 0 = no instances
+    private int _boneBuffer;            // 0 = no skeleton
     private readonly bool _isShared;    // vertices and indices belong to another mesh
 
     internal int VertexArray => _vertexArray;
@@ -47,6 +49,25 @@ public sealed class Mesh : IDisposable
         GL.BufferData(BufferTarget.ArrayBuffer, data.Vertices.Length * Marshal.SizeOf<Vertex>(), data.Vertices, BufferUsageHint.StaticDraw);
         GL.BufferData(BufferTarget.ElementArrayBuffer, data.Indices.Length * sizeof(uint), data.Indices, BufferUsageHint.StaticDraw);
         // The index buffer is stored in the VAO and therefore must not be unbound before the VAO.
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+    }
+
+    // A mesh that is bent by a skeleton ("skinning"): for every vertex the bones it follows. SceneNode.Bones says where they are.
+    public Mesh(MeshData data, BoneWeights[] bones) : this(data)
+    {
+        ArgumentNullException.ThrowIfNull(bones);
+        if (bones.Length != data.Vertices.Length) throw new ArgumentException("Every vertex needs its bones.", nameof(bones));
+
+        int stride = Marshal.SizeOf<BoneWeights>();
+        _boneBuffer = GL.GenBuffer();
+        GL.BindVertexArray(_vertexArray);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _boneBuffer);
+        GL.BufferData(BufferTarget.ArrayBuffer, bones.Length * stride, bones, BufferUsageHint.StaticDraw);
+        GL.VertexAttribIPointer(6, 4, VertexAttribIntegerType.Int, stride, 0);     // integers stay integers
+        GL.EnableVertexAttribArray(6);
+        GL.VertexAttribPointer(7, 4, VertexAttribPointerType.Float, false, stride, Vector4i.SizeInBytes);
+        GL.EnableVertexAttribArray(7);
         GL.BindVertexArray(0);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
@@ -161,10 +182,12 @@ public sealed class Mesh : IDisposable
         if (_indexBuffer != 0 && !_isShared) GL.DeleteBuffer(_indexBuffer);
         if (_vertexBuffer != 0 && !_isShared) GL.DeleteBuffer(_vertexBuffer);
         if (_instanceBuffer != 0) GL.DeleteBuffer(_instanceBuffer);
+        if (_boneBuffer != 0) GL.DeleteBuffer(_boneBuffer);
         if (_vertexArray != 0) GL.DeleteVertexArray(_vertexArray);
         _indexBuffer = 0;
         _vertexBuffer = 0;
         _instanceBuffer = 0;
+        _boneBuffer = 0;
         _vertexArray = 0;
     }
 }

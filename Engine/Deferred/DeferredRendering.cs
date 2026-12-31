@@ -173,7 +173,7 @@ public sealed class DeferredRendering : IDisposable
         foreach (SceneNode node in casters)
         {
             if (!node.CastShadows || node.Mesh is null || node.Material is null || node.Material.IsTransparent) continue;
-            _renderer.Draw(node.Mesh, _shadowCasterMaterial, node.WorldMatrix, ScreenCamera);
+            _renderer.Draw(node.Mesh, _shadowCasterMaterial, node.WorldMatrix, ScreenCamera, bones: node.Bones);
         }
 
         GL.Disable(EnableCap.PolygonOffsetFill);

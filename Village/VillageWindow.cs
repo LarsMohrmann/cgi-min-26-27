@@ -172,11 +172,12 @@ internal sealed class VillageWindow : Application
         MoveCamera();
         _inside = MathHelper.Lerp(_inside, _village.IsInside(_camera.Position) ? 1 : 0, 1 - MathF.Exp(-3 * deltaTime));
         _village.Update(_camera.Position, _time);
+        _village.Villagers.Update(deltaTime, _camera.Position.Xz);
         // the brush strokes turn with the wheel
         _painting!.MovingObjects.Clear();
         _painting.MovingObjects.Add(new MovingObject(_village.MillWheel.LocalMatrix, Vector3.Zero, new Vector3(MillWheel.Radius, MillWheel.Radius, MillWheel.Width / 2 + 0.05f)));
 
-        foreach ((Matrix4 place, Vector3 middle, Vector3 half) in _village.MovingDoors()) _painting.MovingObjects.Add(new MovingObject(place, middle, half));
+        foreach ((Matrix4 place, Vector3 middle, Vector3 half) in _village.MovingDoors().Concat(_village.Villagers.Walking())) _painting.MovingObjects.Add(new MovingObject(place, middle, half));
 
         _scene.Update();
         _scene.CollectVisible(_renderer!.GetFrustum(_camera), _camera.Position, _renderList);

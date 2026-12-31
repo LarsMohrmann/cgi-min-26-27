@@ -60,6 +60,17 @@ public sealed class ShaderProgram : IDisposable
         GL.UniformMatrix4(GetUniformLocation(name), true, ref value);
     }
 
+    // The matrices of a skeleton: uniform mat3x4 uBones[]. The fourth column is always (0, 0, 0, 1), so it is left out.
+    internal void SetBones(string name, Matrix4[] bones)
+    {
+        var values = new float[bones.Length * 12];
+        for (int i = 0; i < bones.Length; i++)
+            for (int column = 0; column < 3; column++)
+                for (int row = 0; row < 4; row++)
+                    values[i * 12 + column * 4 + row] = bones[i][row, column];
+        GL.UniformMatrix3x4(GetUniformLocation(name), bones.Length, false, values);
+    }
+
     public void SetVector2(string name, Vector2 value) =>
         GL.Uniform2(GetUniformLocation(name), value.X, value.Y);
 

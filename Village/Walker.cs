@@ -47,6 +47,9 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
     private float _floor;                                   // below the feet
     private readonly IReadOnlyList<OpenHouse> _houses = houses ?? [];
 
+    // What moves by itself: the people
+    public Func<IEnumerable<Obstacle>> Moving { get; set; } = () => [];
+
     public Vector2 Position { get; private set; }           // x and z
     public float Yaw { get; private set; }                  // 0 = looking to the north (-z), as in MouseCamera
     public float Pitch { get; private set; }
@@ -130,7 +133,7 @@ internal sealed class Walker(Terrain terrain, ObstacleGrid obstacles, IReadOnlyL
     private IEnumerable<Obstacle> Near(Vector2 p)
     {
         IEnumerable<Obstacle> near = _houses.FirstOrDefault(house => house.IsUpstairs(p, _floor))?.UpstairsObstacles ?? obstacles.Near(p);
-        return near.Concat(_houses.SelectMany(house => house.Doors).Where(door => MathF.Abs(door.Hinges[0].Y - _floor) < 1.5f).Select(door => door.Blocking).OfType<Obstacle>());
+        return near.Concat(Moving()).Concat(_houses.SelectMany(house => house.Doors).Where(door => MathF.Abs(door.Hinges[0].Y - _floor) < 1.5f).Select(door => door.Blocking).OfType<Obstacle>());
     }
 
     private float Ground(Vector2 p)

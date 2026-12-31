@@ -31,6 +31,7 @@ internal sealed class VillageScene : IDisposable
     public SceneNode RiverSurface { get; }
     public SceneNode MillWheel { get; }
     public FireLights Fires { get; }
+    public Villagers Villagers { get; }
 
     public VillageScene(Scene scene)
     {
@@ -62,6 +63,8 @@ internal sealed class VillageScene : IDisposable
         MillWheel = AddPart(new Part("Mill wheel", Village.MillWheel.CreateWheel(), Vector3.One, Village.MillWheel.Position));
         MillWheel.IsStatic = false;
         Fires = new FireLights(scene, buildings.Fires);
+        Villagers = new Villagers(scene, Terrain);
+        Walker.Moving = () => Villagers.Obstacles;
         AddTrees();
         RiverSurface = Add("River", new Mesh(river.CreateSurface()), RiverMaterial, Vector3.Zero);
         RiverSurface.CastShadows = false;
@@ -179,6 +182,7 @@ internal sealed class VillageScene : IDisposable
         // the groups of trees before the trees whose triangles they use
         foreach (Mesh mesh in Enumerable.Reverse(_meshes)) mesh.Dispose();
         Fires.Dispose();
+        Villagers.Dispose();
         _color.Dispose();
         _surface.Dispose();
         _pavingColor.Dispose();

@@ -1,3 +1,4 @@
+using Engine.Animation;
 using Engine.Materials.Deferred;
 using Engine.OpenGL;
 using Engine.Scenes;
@@ -7,17 +8,26 @@ namespace Engine.Gltf;
 // The meshes, textures and materials of a model on the GPU. Dispose it when no node uses it any more.
 //   GltfResources lamp = GltfModel.Load("lamp.glb").Upload();
 //   _scene.Add(lamp.CreateNode("Lamp"));
+// A figure with a skeleton gets an animator, which has to be updated in every frame:
+//   var animator = new Animator(figure.Skeleton!);
+//   animator.Play(figure.Animations["Walk"]);
+//   _scene.Add(figure.CreateNode("Figure", animator));
 public sealed class GltfResources : IDisposable
 {
     private readonly List<IDisposable> _resources = new();
     private readonly Dictionary<GltfImage, Texture> _textures = new(ReferenceEqualityComparer.Instance);
     private readonly List<(string Name, Mesh Mesh, GBufferMaterial Material)> _parts = new();
 
+    public Skeleton? Skeleton { get; }
+    public IReadOnlyDictionary<string, AnimationClip> Animations { get; }
+
     internal GltfResources(GltfModel model)
     {
+        (Skeleton, Animations) = (model.Skeleton, model.Animations);
         foreach (GltfPart part in model.Parts)
         {
-            var mesh = new Mesh(part.Mesh) { Name = part.Name };
+            Mesh mesh = part.Bones is null ? new Mesh(part.Mesh) : new Mesh(part.Mesh, part.Bones);
+            mesh.Name = part.Name;
             _resources.Add(mesh);
             _parts.Add((part.Name, mesh, CreateMaterial(part.Material)));
         }
@@ -37,6 +47,15 @@ public sealed class GltfResources : IDisposable
             return node;
         }
         foreach (var part in _parts) node.AddChild(new SceneNode($"{name} / {part.Name}", part.Mesh, material ?? part.Material));
+        return node;
+    }
+
+    // A figure whose bones are moved by the animator
+    public SceneNode CreateNode(string name, Animator animator)
+    {
+        ArgumentNullException.ThrowIfNull(animator);
+        SceneNode node = CreateNode(name);
+        foreach (SceneNode part in node.Children.Append(node)) part.Bones = animator.Matrices;
         return node;
     }
 

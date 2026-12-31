@@ -56,7 +56,8 @@ public sealed class OpenGlRenderer : IDisposable
 
     // instances > 1: the mesh is drawn several times with one call. In the vertex shader, gl_InstanceID (0, 1, 2 ...)
     // tells the copies apart. A mesh with its own list of instances (see Mesh) does not need this.
-    public void Draw(Mesh mesh, Material material, Matrix4 modelMatrix, Camera camera, int instances = 1)
+    // bones: the matrices of a skeleton, only for a mesh with bones.
+    public void Draw(Mesh mesh, Material material, Matrix4 modelMatrix, Camera camera, int instances = 1, Matrix4[]? bones = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(material);
@@ -71,6 +72,11 @@ public sealed class OpenGlRenderer : IDisposable
         if (shader.HasUniform("uProjection")) shader.SetMatrix4("uProjection", camera.GetProjectionMatrix(_aspectRatio));
         if (shader.HasUniform("uCameraPosition")) shader.SetVector3("uCameraPosition", camera.Position);
         if (shader.HasUniform("uReceiveShadows")) shader.SetFloat("uReceiveShadows", _receiveShadows ? 1.0f : 0.0f);
+        if (shader.HasUniform("uBoneCount"))
+        {
+            shader.SetInt("uBoneCount", bones?.Length ?? 0);
+            if (bones is not null) shader.SetBones("uBones", bones);
+        }
         SetLightUniforms(shader);
 
         // Transparent materials: blending on and no depth writes, so that objects behind them
@@ -111,7 +117,7 @@ public sealed class OpenGlRenderer : IDisposable
         _receiveShadows = node.ReceiveShadows;
         try
         {
-            Draw(node.Mesh, node.Material, node.WorldMatrix, camera);
+            Draw(node.Mesh, node.Material, node.WorldMatrix, camera, bones: node.Bones);
         }
         finally
         {
