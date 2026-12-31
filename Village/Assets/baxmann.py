@@ -169,10 +169,10 @@ def pouch(place, on_belt, leather, dark):
     joined("pouch_cord", cords, dark, bone="pelvis")
 
 
-def clasps(on_dress, top, bottom, color):
+def clasps(on_dress, top, bottom, color, count=6):
     """The doublet is closed with leather clasps, on a seam in the middle"""
     pieces = []
-    for z in np.linspace(top, bottom, 6):
+    for z in np.linspace(top, bottom, count):
         places = [on_dress(x, z + 0.0015 * math.sin(x * 90)) for x in np.linspace(-0.026, 0.026, 9)]
         points = [p + n * 0.005 for p, n in places]
         shape = [0.0062, 0.0062, 0.0036, 0.0036, 0.0052, 0.0036, 0.0036, 0.0062, 0.0062]
@@ -186,8 +186,8 @@ def clasps(on_dress, top, bottom, color):
     joined("clasps", pieces, color)
 
 
-def wavy_hair(head, below, neck, dark, grey):
-    """Locks that are combed back from the forehead, go behind the ears and end above the collar"""
+def wavy_hair(head, below, neck, dark, grey, highest=9.0):
+    """Locks that are combed back from the forehead, go behind the ears and end above the collar. highest: above it is a hat"""
     random = np.random.default_rng(8)
     scalp = np.array([p for i, p in zip(head.scalp, head.place(head.scalp)) if i not in head.ears])
     front = scalp[:, 1].min()
@@ -197,7 +197,7 @@ def wavy_hair(head, below, neck, dark, grey):
         if all(np.linalg.norm(p - q) > 0.0115 for q in starts): starts.append(p)
     for start in starts:
         p = Vector(start)
-        if p.z < head.ear_bottom + 0.01: continue
+        if p.z < head.ear_bottom + 0.01 or p.z > highest: continue
         sign = 1 if p.x > 0 else -1
         high = (p.z - head.ear_middle) / (head.top - head.ear_middle)
         lift = random.uniform(0.006, 0.013) + 0.005 * max(0, high)

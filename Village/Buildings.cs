@@ -213,6 +213,7 @@ internal sealed class Buildings
 
         // the gate: a pillar on both sides and two open wings
         var wood = new Shapes { Material = Trim.Plank };
+        var iron = new Shapes { Material = Trim.Plaster };
         foreach ((Vector2 pillar, Vector2[] wing) in new[] { (left[^1], Layout.GateWings[0]), (right[0], Layout.GateWings[1]) })
         {
             Vector2 hinge = Layout.GateToWorld(wing[0]), end = Layout.GateToWorld(wing[1]);
@@ -221,9 +222,24 @@ internal sealed class Buildings
             Obstacles.Add(new(pillar, 0, new(0.65f)));
             wood.Wall(hinge, end, ground + 0.05f, ground + 2.9f, 0.18f);
             LineObstacles([hinge, end], 0.18f);
+            // the wing turns around a round post next to the pillar, which is held by three iron hinges
+            var foot = new Vector3(hinge.X, ground, hinge.Y);
+            wood.Rings(foot, [(0, 3.0f), (0.12f, 3.0f), (0.12f, -0.1f)], 12);
+            Vector2 along = (end - hinge).Normalized(), inPillar = Vector2.Clamp(hinge, pillar - new Vector2(0.6f), pillar + new Vector2(0.6f));
+            foreach (float middle in new[] { 0.45f, 1.5f, 2.55f })
+            {
+                iron.Rings(foot, [(0.12f, middle + 0.11f), (0.15f, middle + 0.11f), (0.15f, middle - 0.11f), (0.12f, middle - 0.11f)], 12);
+                iron.Wall(inPillar, hinge, ground + middle - 0.05f, ground + middle + 0.05f, 0.10f);
+                // bands on both sides of the wing, narrower at the end, with nails
+                iron.Wall(hinge + along * 0.1f, hinge + along * 1.1f, ground + middle - 0.06f, ground + middle + 0.06f, 0.21f);
+                iron.Wall(hinge + along * 1.1f, hinge + along * 1.6f, ground + middle - 0.03f, ground + middle + 0.03f, 0.21f);
+                foreach (float nail in new[] { 0.35f, 0.65f, 0.95f, 1.35f })
+                    iron.Wall(hinge + along * (nail - 0.02f), hinge + along * (nail + 0.02f), ground + middle - 0.02f, ground + middle + 0.02f, 0.24f);
+            }
         }
         Parts.Add(new("Town wall", stone.Finish(), Vector3.One, Vector3.Zero));
         Parts.Add(new("Gate", wood.Finish(), Vector3.One, Vector3.Zero));
+        Parts.Add(new("Gate, iron", iron.Finish(), new(0.09f, 0.085f, 0.08f), Vector3.Zero));
     }
 
     private void Fences()

@@ -1,12 +1,12 @@
 # Runs in Blender: a sitting person as a file in which one can set the pose by hand, and the way back.
-#   blender -b --python pose.py -- create FIGURE.glb POSE.blend
-#   blender -b --python pose.py -- export POSE.blend POSE.npz          humans.py uses it if it is called PEOPLE/agnes_pose.npz
+#   blender -b --python pose.py -- create FIGURE.glb POSE.blend [stone]          stone = not on a bench at a table
+#   blender -b --python pose.py -- export POSE.blend POSE.npz          humans.py uses it if it is called PEOPLE/agnes_pose.npz or PEOPLE/blindman_pose.npz
 # Rotate the bones in pose mode. The skirt does not follow the legs here, humans.py lets it fall over them again.
 import sys
 import bpy
 import numpy as np
 
-command, source, target = sys.argv[sys.argv.index("--") + 1:]
+command, source, target, *seat = sys.argv[sys.argv.index("--") + 1:]
 
 
 def box(name, middle, size, display):
@@ -29,9 +29,24 @@ if command == "create":
         bone.matrix_basis = pose[bone.name]
         bone.custom_shape = None
     skeleton.name, skeleton.show_in_front, skeleton.data.display_type = "Skeleton", True, "STICK"
-    # the bench in the middle, and the table of the tavern as a wire frame. She looks along -y
-    box("Bench", (0, 0, 0.45), (1.8, 0.42, 0.1), "TEXTURED")
-    box("Table of the tavern", (0, -0.85, 0.78), (2.3, 0.95, 0.09), "WIRE")
+    # every material becomes an object with its name: so one can hide the cloak while working on the hands
+    figure = next(o for o in bpy.data.objects if o.type == "MESH" and o.parent is not None)
+    bpy.ops.object.select_all(action="DESELECT")
+    figure.select_set(True)
+    bpy.context.view_layer.objects.active = figure
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="MATERIAL")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for part in skeleton.children:
+        if part.type == "MESH": part.name = part.active_material.name
+    if "cloak" in bpy.data.objects: bpy.data.objects["cloak"].hide_set(True)          # the eye in the outliner shows it again
+    if "Icosphere" in bpy.data.objects: bpy.data.objects.remove(bpy.data.objects["Icosphere"])       # the importer made it for the bones
+    # what the figure sits on. It looks along -y
+    if seat: box("Stone", (0, 0.10, 0.24), (1.4, 0.80, 0.48), "TEXTURED")
+    else:
+        box("Bench", (0, 0, 0.45), (1.8, 0.42, 0.1), "TEXTURED")
+        box("Table of the tavern", (0, -0.85, 0.78), (2.3, 0.95, 0.09), "WIRE")
     for o in bpy.data.objects:
         if o.type == "MESH" and o.parent is not None: o.hide_select = True
     for action in list(bpy.data.actions): bpy.data.actions.remove(action)

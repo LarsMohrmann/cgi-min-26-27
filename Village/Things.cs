@@ -178,7 +178,7 @@ internal sealed class Things
             _paints.Get(linen, Matrix4.CreateRotationX(-0.12f) * Matrix4.CreateRotationY(Random(-0.4f, 0.4f)) * Matrix4.CreateTranslation(x, 0, 0.95f + Random(-0.05f, 0.05f)) * _place).Sack(Random(0.9f, 1.05f));
     }
 
-    // High enough to sit on it, with a smaller one next to it
+    // High enough to sit on it, with a smaller one next to it. The walking stick of the man with the blindfold leans on it
     private void Rock()
     {
         void Boulder(Vector3 at, Vector3 size, float angle, float lean)
@@ -190,6 +190,19 @@ internal sealed class Things
         Boulder(Vector3.Zero, new(0.88f, 0.60f, 0.62f), 0.3f, 0.06f);
         Boulder(new(-0.85f, 0, 0.25f), new(0.42f, 0.32f, 0.36f), 1.2f, -0.15f);
         Boulder(new(0.50f, 0, -0.42f), new(0.66f, 0.80f, 0.50f), -0.35f, 0.24f);
+        Vector3 foot = new(0.66f, 0.02f, 0.42f), top = new(0.60f, 1.02f, -0.36f);
+        Vector3[] stick = [foot, Vector3.Lerp(foot, top, 0.35f) + new Vector3(0.012f, 0, 0), Vector3.Lerp(foot, top, 0.7f) - new Vector3(0.010f, 0, 0), top,
+            top + new Vector3(0.00f, 0.055f, -0.020f), top + new Vector3(0.035f, 0.090f, -0.030f), top + new Vector3(0.085f, 0.085f, -0.030f), top + new Vector3(0.115f, 0.045f, -0.020f)];
+        for (int i = 0; i + 1 < stick.Length; i++) Rod(stick[i], stick[i + 1], 0.019f, new(0.30f, 0.19f, 0.11f));
+    }
+
+    // A round piece of wood with round ends, so that several of them fit together
+    private void Rod(Vector3 from, Vector3 to, float radius, Vector3 color)
+    {
+        Vector3 way = to - from, axis = Vector3.Cross(Vector3.UnitY, way);
+        Matrix4 turn = axis.Length < 0.0001f ? Matrix4.Identity : Matrix4.CreateFromAxisAngle(axis.Normalized(), Vector3.CalculateAngle(Vector3.UnitY, way));
+        _paints.Get(color, turn * Matrix4.CreateTranslation(from) * _place).Rings(Vector3.Zero,
+            [(0, way.Length + radius), (radius * 0.7f, way.Length + radius * 0.7f), (radius, way.Length), (radius, 0), (radius * 0.7f, -radius * 0.7f), (0, -radius)], 8);
     }
 
     // Around a pole, and a fork leans on it

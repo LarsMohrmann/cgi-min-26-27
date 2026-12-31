@@ -115,9 +115,20 @@ def bend_edges(faces):
     return np.stack([sides[1:][same, 2], sides[:-1][same, 2]], axis=1)
 
 
-def hang(rest, triangles, start, fixed, body, normals, seat_front, steps=170):
+def behind_the_arms(points, arms):
+    """The cloak is open in front: from the elbow to the hand it stays at the outer side of the arm. arms: side (1 or -1), elbow, wrist, outer x of the hand"""
+    points = points.copy()
+    for side, elbow, wrist, outer in arms:
+        ahead = np.clip((points[:, 2] - elbow[2]) / (wrist[2] - elbow[2]), 0, 1)
+        low = np.clip((elbow[1] + 0.25 - points[:, 1]) / 0.20, 0, 1)
+        mine = points[:, 0] * side > 0
+        points[mine, 0] = side * np.maximum(points[mine, 0] * side, (outer * ahead * low)[mine])
+    return points
+
+
+def hang(rest, triangles, start, fixed, body, normals, seat_front, arms, steps=170):
     """A cloak falls over somebody who sits already. rest: its shape without any force, start: where the simulation begins, fixed: at the neck.
-    body, normals: the points of everything below it"""
+    body, normals: the points of everything below it, arms: see behind_the_arms"""
     first, number = weld(rest)
     faces = number[triangles]
     faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])]
@@ -131,6 +142,7 @@ def hang(rest, triangles, start, fixed, body, normals, seat_front, steps=170):
     hold, target, before = fixed[first], now.copy(), now.copy()
     for step in range(steps):
         now, before = now + (now - before) * 0.92 + np.array([0, -0.0010, 0]), now
+        now = behind_the_arms(now, arms)
         if step % 3 == 0: nearest = np.concatenate([((part[:, None] - body[None]) ** 2).sum(axis=2).argmin(axis=1) for part in np.array_split(now, 24)])
         for _ in range(14):
             way = now[b] - now[a]

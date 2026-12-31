@@ -84,13 +84,15 @@ public class VillagerTests
         }
     }
 
-    // The hands of Baxmann lie on his hips, also while he breathes
-    [Fact]
-    public void HandsStayAtTheHips()
+    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, also while they breathe and sway
+    [Theory]
+    [InlineData("baxmann.glb", "Idle_Loop")]
+    [InlineData("blindman_sitting.glb", "Sitting_Idle_Loop")]
+    public void HandsStayWhereTheyLie(string figure, string animation)
     {
-        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "baxmann.glb"));
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
         var animator = new Animator(model.Skeleton!);
-        animator.Play(model.Animations["Idle_Loop"]);
+        animator.Play(model.Animations[animation]);
         int Bone(string name) => Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == name);
         foreach (string name in new[] { "hand_l", "hand_r", "index_03_l", "index_03_r" })
         {
@@ -104,6 +106,24 @@ public class VillagerTests
             }
             Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"{name} moves {(place - places[0]).Length * 100:F2} cm"));
         }
+    }
+
+    // The spear of the guard stands on the ground, and his right hand is around it
+    [Fact]
+    public void GuardHoldsHisSpear()
+    {
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "guard.glb"));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Idle_Loop"]);
+        int hand = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "hand_r"), root = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "root");
+        Vector3 rest = model.Skeleton!.Bones[hand].ToBone.Inverted().Row3.Xyz;
+        var places = new List<Vector3>();
+        for (int i = 0; i < 200; i++)
+        {
+            animator.Update(1 / 30f);
+            places.Add((new Vector4(rest, 1) * animator.Matrices[hand] * animator.Matrices[root].Inverted()).Xyz);
+        }
+        Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"the hand moves {(place - places[0]).Length * 100:F2} cm"));
     }
 
     [Fact]

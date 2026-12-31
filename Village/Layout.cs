@@ -124,7 +124,9 @@ internal static class Layout
         new("Agnes", "agnes_sitting.glb", "Sitting_Idle_Loop", new(-13.71f, 19.44f), 85) { LooksAtHero = true },
         new("Agnes in the tavern", "agnes_sitting.glb", "Sitting_Idle_Loop", new(21.87f, -26.64f), 159) { LooksAtHero = true },
         // blind: he never turns his head to the hero
-        new("Man with the blindfold", "blindman_sitting.glb", "Sitting_Idle_Loop", new(62.99f, 28.38f), 188),
+        new("Man with the blindfold", "blindman_sitting.glb", "Sitting_Idle_Loop", new(62.99f, 30.88f), 188),
+        // the first one whom the hero meets, between the jetty and the crates
+        new("Guard", "guard.glb", "Idle_Loop", new(56.1f, 42.2f), 160) { LooksAtHero = true },
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square
@@ -139,7 +141,7 @@ internal static class Layout
     ];
 
     // the two open wings: hinge and end
-    public static readonly Vector2[][] GateWings = [[new(50.9f, 27.2f), new(55.9f, 29.4f)], [new(59.4f, 25.0f), new(58.4f, 29.6f)]];
+    public static readonly Vector2[][] GateWings = [[new(51.08f, 27.3f), new(55.9f, 29.4f)], [new(59.4f, 24.88f), new(58.4f, 29.6f)]];
 
     // Like a building, the gate keeps its size when the village is moved together
     public static Vector2 GateToWorld(Vector2 plan)
@@ -225,7 +227,7 @@ internal static class Layout
         (Thing.Barrels, new(-10.2f, 46.6f), 180), (Thing.Crates, new(-8.0f, 46.6f), 180), (Thing.FlourSacks, new(-2.3f, 47.4f), 180),
         (Thing.Haystack, new(-20.5f, -81.5f), 0),
         // a stone to sit on: in front of the town wall, or behind the gate
-        (Thing.Rock, new(63.0f, 28.1f), -20)
+        (Thing.Rock, new(63.0f, 30.6f), -20)
         // (Thing.Rock, new(62.0f, 20.6f), 160)
     ];
 
