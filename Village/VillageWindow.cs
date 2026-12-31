@@ -146,6 +146,7 @@ internal sealed class VillageWindow : Application
                 (material.GlassLight, material.WindowLight) = (VillageMoods.GlassLights[_mood], material.IsInside ? roomFire * new Vector3(0.22f, 0.15f, 0.07f) : VillageMoods.WindowLights[_mood]);
             _village.Fires.RoomColor = roomFire;
             _village.ShowGoods(VillageMoods.Goods[_mood]);
+            _village.Villagers.Show((TimeOfDay)_mood);
             _village.Fires.Color = VillageMoods.FireColors[_mood];
         }
         _deferred!.Exposure = mood.Exposure * MathHelper.Lerp(1, VillageMoods.RoomExposures[_mood], _inside);

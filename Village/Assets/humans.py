@@ -236,6 +236,16 @@ def cloth(color, roughness=0.12, size=512):
     return Image.fromarray(np.uint8(np.clip(np.array(color) * (1 + threads * roughness * 0.35 + stains * roughness * 2)[..., None], 0, 255)))
 
 
+def floury(color, size=512):
+    """The cloth of somebody who works in a mill: here and there is flour on it"""
+    random = np.random.default_rng(4)
+    def spots(count):           # the picture repeats without an edge
+        around = Image.fromarray(np.uint8(np.tile(random.uniform(0, 255, (count, count)), (3, 3)))).resize((3 * size, 3 * size), Image.BICUBIC)
+        return np.asarray(around)[size:2 * size, size:2 * size] / 255.0
+    amount = np.clip((spots(7) - 0.72) * 3, 0, 1) * np.clip((spots(60) - 0.35) * 1.6, 0, 1) * 0.45
+    return Image.fromarray(np.uint8(np.asarray(cloth(color, size=size)) * (1 - amount[..., None]) + np.array((205, 196, 180)) * amount[..., None]))
+
+
 def bald(image):
     """The skins of MakeHuman have stubble on the head: paint over it with the color of the skin"""
     pixels = np.asarray(image).astype(float)
@@ -307,12 +317,15 @@ def strands(color, size=512):
 UPRIGHT = {"upperarm_l": 10, "upperarm_r": 10}
 # The benches of the village are high: the knees are lower than the hips
 SITTING = {"thigh_l": 15, "thigh_r": 15, "calf_l": -15, "calf_r": -15}
+LONG_LEGS = {"thigh_l": 6, "thigh_r": 6, "calf_l": -6, "calf_r": -6}          # a man does not need that so much
 # Where the wrists are: along the leg, above it, to the middle
 LAP = {"l": (0.150, 0.135, 0.035), "r": (0.125, 0.105, 0.035)}
+# to the side from the middle, forward and up from the hip joint
+HIPS = (0.235, 0.020, 0.120)
 RELAXED = {**RELAXED, "Sitting_Idle_Loop": {"spine": 0.5, **FINGERS}}
 
 
-def movement(animation, bones, library, clothes, own_pose=None):
+def movement(animation, bones, library, clothes, own_pose=None, hands=None):
     """The rotations of all bones and the places of the hips: (bone, kind): (times, values)"""
     their_rest = {b["name"]: (np.array(b.get("rotation", [0, 0, 0, 1])), np.array(b.get("translation", [0, 0, 0]))) for b in clothes.bones}
     library_rest = np.array(library.bones[library.names.index("pelvis")]["translation"])
@@ -332,7 +345,7 @@ def movement(animation, bones, library, clothes, own_pose=None):
     for start, amount in RELAXED.get(animation["name"], {}).items():
         for name, kind in [key for key in tracks if key[0].startswith(start) and key[1] == "rotation"]:
             tracks[name, kind] = (tracks[name, kind][0], mix(their_rest[name][0], tracks[name, kind][1], amount))
-    for name, degrees in (SITTING if animation["name"].startswith("Sitting") else UPRIGHT).items():
+    for name, degrees in ((LONG_LEGS if hands == "table" else SITTING) if animation["name"].startswith("Sitting") else UPRIGHT).items():
         if (name, "rotation") in tracks: tracks[name, "rotation"] = (tracks[name, "rotation"][0], multiply(bend(bones, name, degrees), tracks[name, "rotation"][1]))
     # the feet are as high above the ground as in the animation
     hips = (hips - library_rest) * scale + offsets["pelvis"]
@@ -343,8 +356,9 @@ def movement(animation, bones, library, clothes, own_pose=None):
         tracks["pelvis", "translation"][1][:, 1] = 0        # the origin is the middle of the seat
         if own_pose is not None: take_pose(bones, tracks, own_pose)
         else:
-            for side in "lr": lay_hand(bones, tracks, side)
-
+            for side in "lr": lay_hand(bones, tracks, side, "table" if hands == "table" else "lap")
+    elif hands == "hips" and animation["name"] == "Idle_Loop":
+        hold_hips(bones, tracks)
     return tracks
 
 
@@ -355,8 +369,35 @@ def twist(turn, axis):
     return matrix(unit(np.array([*(axis * around), w])))
 
 
-def lay_hand(bones, tracks, side):
-    """The hands lie in the lap, the left one on the right one"""
+def hold_hips(bones, tracks):
+    """The body breathes and sways, but the hands stay at the same place of the hips: so the arms are calculated for every moment"""
+    keys = max((keys for keys, _ in tracks.values()), key=lambda k: len(bones.library.read(k)))
+    times = bones.library.read(keys)[:, 0]
+    def at(track, i):
+        own = bones.library.read(track[0])[:, 0]
+        k = min(max(np.searchsorted(own, times[i], "right") - 1, 0), len(own) - 1)
+        after = min(k + 1, len(own) - 1)
+        t = np.clip((times[i] - own[k]) / max(own[after] - own[k], 1e-6), 0, 1)
+        return mix(track[1][k], track[1][after:after + 1], t) if track[1].shape[1] == 4 else track[1][k:k + 1] * (1 - t) + track[1][after:after + 1] * t
+    start = pose(bones, tracks)
+    moments = []
+    for i in range(len(times)):
+        moment = {key: (keys, at(track, i)) for key, track in tracks.items()}
+        for name, kind in tracks:           # the fingers hold still
+            if name.startswith(HAND): moment[name, kind] = (keys, tracks[name, kind][1][:1])
+        for side in "lr": lay_hand(bones, moment, side, "hips", start)
+        moments.append(moment)
+    for key in tracks:
+        if not key[0].startswith(HAND + ("upperarm", "lowerarm")): continue
+        values = np.concatenate([moment[key][1] for moment in moments])
+        for i in range(1, len(values)):
+            if values[i] @ values[i - 1] < 0: values[i] *= -1       # q and -q are the same rotation
+        tracks[key] = (keys, values)
+
+
+def lay_hand(bones, tracks, side, where, start=None):
+    """lap: the left hand lies on the right one. table: its edge is 0.38 m in front of the seat. hips: who stands puts the hands on the belt;
+    start: the pose at the beginning"""
     inward = -1 if side == "l" else 1
     chain = [bones.names.index(name + side) for name in ("upperarm_", "lowerarm_", "hand_")]
     places = pose(bones, tracks)
@@ -365,19 +406,30 @@ def lay_hand(bones, tracks, side):
     up = unit(np.array([0, 1, 0]) - leg * leg[1])
     ahead, height, middle = LAP[side]
     wrist = at("thigh_") + leg * ahead + up * height + (inward * middle, 0, 0)
+    aside, flat = np.array([-inward * 0.6, 0, -0.8]), leg + (inward * 0.9, 0, 0)
+    if where == "table":
+        wrist, up = np.array([-inward * 0.13, 0.87, 0.47]), np.array([0, 1.0, 0])
+        aside, flat = np.array([-inward * 0.6, -0.8, 0]), np.array([inward * 0.7, 0, 1.0])
+    if where == "hips":
+        out, ahead, height = HIPS
+        hips = bones.names.index("pelvis")
+        moved = np.linalg.inv(start[hips]) @ places[hips]          # of the hips since the beginning
+        turned = moved[:3, :3]
+        wrist, up = start[bones.names.index("thigh_" + side), 3, :3] * (0, 1, 1) + (-inward * out, height, ahead), np.array([-inward * 1.0, 0.25, 0])
+        aside, flat = np.array([-inward * 1.0, 0, -0.45]), np.array([inward * 0.35, -0.45, 1.0])
+        wrist, up, aside, flat = wrist @ turned + moved[3, :3], up @ turned, aside @ turned, flat @ turned
     # the elbow: from the lengths of both parts of the arm; it points back and to the side
     shoulder, elbow, hand = places[chain, 3, :3]
     upper, lower, way = np.linalg.norm(elbow - shoulder), np.linalg.norm(hand - elbow), wrist - shoulder
     distance = np.linalg.norm(way)
     along = (upper ** 2 - lower ** 2 + distance ** 2) / (2 * distance)
-    aside = np.array([-inward * 0.6, 0, -0.8])
     aside = unit(aside - unit(way) * (aside @ unit(way)))
     new_elbow = shoulder + unit(way) * along + aside * np.sqrt(max(upper ** 2 - along ** 2, 0))
     fingers = at("middle_01_") - hand
     def frame(a, b): return np.array([unit(a), unit(np.cross(a, b)), np.cross(unit(a), unit(np.cross(a, b)))])
     old_hand = frame(fingers, inward * np.cross(fingers, at("index_01_") - at("pinky_01_")))
     turns = [rotation_between(elbow - shoulder, new_elbow - shoulder), rotation_between(hand - elbow, wrist - new_elbow),
-             old_hand.T @ frame(leg + (inward * 0.9, 0, 0), up)]
+             old_hand.T @ frame(flat, up)]
     goals = [places[i, :3, :3] @ turn for i, turn in zip(chain, turns)]
     # who turns the hand turns the whole forearm, and a part of the upper arm: otherwise the wrist is wrung out like a cloth
     for k, share in ((1, 1), (0, 0.5)):
@@ -417,14 +469,15 @@ def pose(bones, tracks=None):
     return np.array(places)
 
 
-def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None):
+def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None, hands=None):
     """surfaces: for every part the picture and the roughness; extras: further parts, made out of the meshes of the person.
-    Who only sits gets a skirt that lies over the legs; own_pose: made with pose.py"""
+    Who only sits gets a skirt that lies over the legs; own_pose: made with pose.py; hands: where they are, see lay_hand"""
     bones = Bones(person, clothes)
-    movements = {a["name"]: movement(a, bones, library, clothes, own_pose) for a in library.json["animations"] if a["name"] in animations}
+    bones.library = library
+    movements = {a["name"]: movement(a, bones, library, clothes, own_pose, hands) for a in library.json["animations"] if a["name"] in animations}
     parts = {name: {key: person[f"{name}/{key}"] for key in ("positions", "normals", "uvs", "weights", "triangles")} for name in person["parts"]}
     skin = parts["skin"]
-    covers = np.concatenate([np.full((1, 3), 99.0)] + [parts[name]["positions"] for name in parts if name.startswith(("toigo", "wdg", "shirt", "trousers", "robe"))])
+    covers = np.concatenate([np.full((1, 3), 99.0)] + [parts[name]["positions"] for name in parts if name.startswith(("toigo", "wdg", "shirt", "trousers", "robe", "doublet"))])
     for name in person["swing"]: parts[name] = swing(parts[name], dict(zip(person["bones"], person["heads"])), list(person["bones"]))
     amount = np.where(np.abs(skin["positions"][:, :1]) < 0.28, 1, 0.4)      # wrists are thin
     extras(parts, dict(zip(person["bones"], person["heads"])))
@@ -473,7 +526,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
 
 if __name__ == "__main__":
     pack, people, assets = Pack(sys.argv[1]), sys.argv[2], sys.argv[3]
-    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes"]
+    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann"]
     here = os.path.dirname(os.path.abspath(__file__))
     library, clothes = Model(pack.files["UAL1_Standard.glb"]), Model(pack.files["Male_Peasant.gltf"])
     brows = Image.open(f"{assets}/eyebrows/eyebrow001/eyebrow001.png")
@@ -520,6 +573,15 @@ if __name__ == "__main__":
         is_top = (places[:, 1] > parts["chemise"]["positions"][:, 1].min()) & ~is_covered(places, unit(parts["skin"]["normals"]), parts["bodice"]["positions"])
         is_visible = is_hand | (is_top & (np.abs(places[:, 0]) < 0.17)) | (places[:, 1] < bones["calf_l"][1] - 0.25)
         parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][is_visible[parts["skin"]["triangles"]].any(axis=1)]}
+    def baxmann(parts, bones):
+        parts["eyebrows"] = without_holes(finer(finer(finer(parts["eyebrows"]))), Image.open(f"{assets}/eyebrows/eyebrow009/eyebrow009.png"), 70)
+        # the skin only at the head, in the opening of the shirt and at the hands
+        places = parts["skin"]["positions"]
+        is_hand = np.abs(places[:, 0]) > np.abs(bones["hand_l"][0]) - 0.05
+        is_top = (places[:, 1] > parts["shirt"]["positions"][:, 1].min()) & (np.abs(places[:, 0]) < 0.10)
+        parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][(is_hand | is_top)[parts["skin"]["triangles"]].all(axis=1)]}
+        parts["trousers"] = cut(parts["trousers"], (0, -1, 0), -0.75)
+        parts["shoes"] = cut(parts["shoes"], (0, -1, 0), -0.14)        # the rest is below the trousers
     brown, belt, brass = (strands((50, 37, 29)), 0.7), (cloth((64, 44, 31), 0.12), 0.6), (cloth((150, 116, 62), 0.05), 0.4)
     dress = {
         "skin": (picture(f"{assets}/skins/young_caucasian_female/young_lightskinned_female_diffuse.png", (0.90, 0.78, 0.71)), 0.55),
@@ -535,7 +597,16 @@ if __name__ == "__main__":
         "skin": (picture(f"{assets}/skins/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png", (0.78, 0.68, 0.61)), 0.6),
         "toigo_wool_pants": (cloth((66, 54, 43)), 0.95), "wdg_mycenaean_tunic": (cloth((92, 84, 62)), 0.95), "shirt": (cloth((158, 148, 126)), 0.95), "shoes03": leather, "belt": leather,
         "short02": (hair(f"{assets}/hair/short02/short02_diffuse.png", (74, 54, 38)), 0.8), "eyebrow001": (cloth((58, 40, 26)), 0.8),
-        "low-poly": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.3)}, farmer)
+        "low-poly": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.3)}, farmer, ANIMATIONS + ["Sitting_Idle_Loop"], hands="table")
+
+    ochre, dark_wool, linen = (floury((120, 84, 42)), 0.95), (floury((50, 43, 42)), 0.95), (cloth((186, 172, 144)), 0.95)
+    strap, grey_hair = (cloth((58, 38, 28), 0.15), 0.6), (strands((128, 120, 109)), 0.85)
+    dark_hair = (strands((60, 51, 45)), 0.8)
+    if "baxmann" in names: create(os.path.join(here, "baxmann.glb"), np.load(f"{people}/baxmann.npz"), library, clothes, {
+        "skin": (picture(f"{assets}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", (0.80, 0.68, 0.60)), 0.6),
+        "hair": dark_hair, "hair_below": dark_hair, "hair_grey": grey_hair, "beard": grey_hair, "moustache": (strands((74, 64, 57)), 0.85), "eyebrows": (cloth((46, 37, 32)), 0.85),
+        "eyes": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.25), "doublet": ochre, "doublet_skirt": ochre, "vest": dark_wool, "vest_skirt": dark_wool,
+        "shirt": linen, "collar": linen, "cuff_l": linen, "cuff_r": linen, "belt": strap, "clasps": strap, "pouch_cord": strap, "pouch": (cloth((98, 56, 36), 0.25), 0.55), "buckle": brass, "shoes": leather}, baxmann, hands="hips")
 
     def maid(parts, bones):
         eyebrows(parts)

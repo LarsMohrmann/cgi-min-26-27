@@ -84,6 +84,28 @@ public class VillagerTests
         }
     }
 
+    // The hands of Baxmann lie on his hips, also while he breathes
+    [Fact]
+    public void HandsStayAtTheHips()
+    {
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "baxmann.glb"));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Idle_Loop"]);
+        int Bone(string name) => Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == name);
+        foreach (string name in new[] { "hand_l", "hand_r", "index_03_l", "index_03_r" })
+        {
+            Vector3 rest = model.Skeleton!.Bones[Bone(name)].ToBone.Inverted().Row3.Xyz;
+            var places = new List<Vector3>();
+            for (int i = 0; i < 200; i++)
+            {
+                animator.Update(1 / 30f);
+                Matrix4 toHips = animator.Matrices[Bone("pelvis")].Inverted();
+                places.Add((new Vector4(rest, 1) * animator.Matrices[Bone(name)] * toHips).Xyz);
+            }
+            Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"{name} moves {(place - places[0]).Length * 100:F2} cm"));
+        }
+    }
+
     [Fact]
     public void NobodyStandsInAWall()
     {
@@ -145,5 +167,8 @@ public class VillagerTests
         Assert.Equal(30, LookAt(new(1.5f, 1.7f, 2.6f)), 2.0f);
         Assert.Equal(46, LookAt(new(3, 1.7f, 0.8f)), 2.0f);                 // not further
         Assert.Equal(alone, LookAt(new(0.5f, 1.7f, -3)), 2.0f);             // behind her
+        LookAt(new(0, 1.7f, 3));
+        gaze.IsAllowed = false;
+        Assert.Equal(alone, LookAt(new(0, 1.7f, 3)), 2.0f);                 // she does not want to
     }
 }

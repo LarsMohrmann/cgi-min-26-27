@@ -21,7 +21,9 @@ PEOPLE = {
     "priest": (dict(gender=1.0, age=0.82, muscle=0.45, weight=0.55, height=0.52, proportions=0.5),
                ["clothes/toigo_fisherman_sweater", "clothes/shoes03", "eyebrows/eyebrow001", "eyes/low-poly"]),
     "agnes": (dict(gender=0.0, age=0.54, muscle=0.48, weight=0.56, height=0.48, proportions=0.6, cupsize=0.64, firmness=0.65),
-              ["clothes/shoes03", "eyebrows/eyebrow001", "eyelashes/eyelashes01", "eyes/low-poly"])
+              ["clothes/shoes03", "eyebrows/eyebrow001", "eyelashes/eyelashes01", "eyes/low-poly"]),
+    "baxmann": (dict(gender=1.0, age=0.82, muscle=0.60, weight=0.76, height=0.54, proportions=0.45),
+                ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow009", "eyes/low-poly"])
 }
 # Changes of the face: folder/target of MPFB, from 0 to 1. "l-" also changes the right side
 FACES = {
@@ -30,9 +32,14 @@ FACES = {
               "eyes/l-eye-scale-incr": 0.35, "eyes/l-eye-corner2-up": 0.20, "eyebrows/eyebrows-angle-up": 0.15,
               "mouth/mouth-lowerlip-volume-incr": 0.65, "mouth/mouth-upperlip-volume-incr": 0.60, "mouth/mouth-upperlip-height-incr": 0.25, "mouth/mouth-lowerlip-height-incr": 0.20, "mouth/mouth-scale-horiz-incr": 0.15,
               "mouth/mouth-angles-up": 0.35, "expression/units/caucasian/mouth-corner-puller": 0.45,
-              "breast/breast-dist-decr": 0.50, "torso/measure-napetowaist-dist-incr": 0.45}
+              "breast/breast-dist-decr": 0.50, "torso/measure-napetowaist-dist-incr": 0.45},
+    "baxmann": {"head/head-square": 0.45, "head/head-rectangular": 0.25, "head/head-fat-incr": 0.25, "chin/chin-width-incr": 0.35, "chin/chin-jaw-drop-incr": 0.20,
+                "cheek/l-cheek-bones-incr": 0.30, "cheek/l-cheek-trans-down": 0.20, "nose/nose-scale-horiz-incr": 0.35, "nose/nose-hump-incr": 0.45, "nose/nose-point-width-incr": 0.40,
+                "nose/nose-scale-vert-incr": 0.20, "eyebrows/eyebrows-angle-down": 0.55, "eyebrows/eyebrows-trans-down": 0.50, "eyebrows/eyebrows-trans-forward": 0.30,
+                "eyes/l-eye-height2-decr": 0.40, "eyes/l-eye-bag-incr": 0.50, "mouth/mouth-angles-down": 0.55, "mouth/mouth-upperlip-volume-decr": 0.30, "mouth/mouth-laugh-lines-in": 0.40,
+                "neck/neck-double-incr": 0.25, "neck/neck-scale-horiz-incr": 0.35, "stomach/stomach-pregnant-incr": 0.55, "stomach/stomach-tone-decr": 0.40}
 }
-SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female"}
+SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female", "baxmann": "old_caucasian_male"}
 KINDS = {"clothes": "Clothes", "hair": "Hair", "eyebrows": "Eyebrows", "eyelashes": "Eyelashes", "eyes": "Eyes"}
 
 
@@ -56,7 +63,7 @@ def create(name, assets, folder):
         kind, asset = thing.split("/")
         parts[asset] = HumanService.add_mhclo_asset(glob.glob(os.path.join(assets, kind, asset, "*.mhclo"))[0], human, asset_type=KINDS[kind], subdiv_levels=0)
         parts[asset].name = asset
-    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py
+    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py, baxmann.py
     person = bpy.data.collections.new("Person")
     bpy.context.scene.collection.children.link(person)
     for thing in [t for t in bpy.data.objects if t.type == "MESH"]:

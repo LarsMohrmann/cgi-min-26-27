@@ -12,7 +12,8 @@ namespace Village;
 // the plan, 0 = north, clockwise. Who sits: the position is the middle of the seat
 internal sealed record Villager(string Name, string Model, string Animation, Vector2 Position, float Angle)
 {
-    public bool LooksAtHero { get; init; }  // turns the head, see Gaze
+    public bool LooksAtHero { get; init; }  // turns the head, see Gaze; Villagers.LookAtHero changes it during the game
+    public TimeOfDay[]? Times { get; init; }    // only then they are here, null = always
     public bool Sits => Animation.StartsWith("Sitting");
     public Vector2[]? Way { get; init; }    // places on the plan where they walk again and again, in a circle
 }
@@ -88,6 +89,7 @@ internal sealed class Gaze
     private Vector2 _turn, _speed;                              // x = to the side, y = up, in addition to the animation
     private Quaternion _rotation = Quaternion.Identity;
 
+    public bool IsAllowed { get; set; } = true;                 // depends on the story, e.g. not while somebody is angry
     public bool IsLooking { get; private set; }
 
     public Gaze(Animator animator, Skeleton skeleton)
@@ -106,7 +108,7 @@ internal sealed class Gaze
     {
         Vector3 eyes = Vector3.TransformPosition(_joint + new Vector3(0, 0.08f, 0), _animator.Matrices[_head]);
         Vector2 way = Angles(hero - eyes), animated = Angles(Vector3.Transform(Direction, _rotation.Inverted()));
-        IsLooking = (hero - eyes).Length < (IsLooking ? Far : Near) && MathF.Abs(way.X) < (IsLooking ? Patience + 0.15f : Patience);
+        IsLooking = IsAllowed && (hero - eyes).Length < (IsLooking ? Far : Near) && MathF.Abs(way.X) < (IsLooking ? Patience + 0.15f : Patience);
         Vector2 goal = IsLooking ? new Vector2(Math.Clamp(way.X, -MaxYaw, MaxYaw), Math.Clamp(way.Y, -MaxDown, MaxUp)) - animated : Vector2.Zero;
 
         // like a spring that does not swing: begins and ends softly
@@ -132,20 +134,24 @@ internal sealed class Villagers : IDisposable
     private const float BodyRadius = 0.3f;
     private const float StandingPace = 0.5f;    // the animations are made for a game with fights, here nobody is in a hurry
 
-    private sealed record Person(GltfResources Model, string Animation, Animator Animator, SceneNode Node, Stroll? Stroll, Gaze? Gaze);
+    private sealed record Person(GltfResources Model, string Animation, Animator Animator, SceneNode Node, Stroll? Stroll, Gaze Gaze, TimeOfDay[]? Times)
+    {
+        public bool IsHere { get; set; } = true;
+    }
 
     // In a room most of the light of the sky is missing: occlusion in the green channel, see GBufferMaterial.MaskMap
     private readonly Texture _roomLight = Texture.FromColor(0, 40, 0, 40);
     private readonly Dictionary<(string Name, bool IsInside), GltfResources> _models = new();
     private readonly List<Person> _people = new();
+    private readonly Scene _scene;
     private readonly Terrain _terrain;
 
     // Nobody can walk through them
-    public IEnumerable<Obstacle> Obstacles => _people.Select(person => new Obstacle(person.Node.Position.Xz, BodyRadius));
+    public IEnumerable<Obstacle> Obstacles => _people.Where(person => person.IsHere).Select(person => new Obstacle(person.Node.Position.Xz, BodyRadius));
 
     public Villagers(Scene scene, Terrain terrain)
     {
-        _terrain = terrain;
+        (_scene, _terrain) = (scene, terrain);
         foreach (Villager villager in Layout.Villagers)
         {
             Vector2 place = Layout.ToWorld(villager.Position);
@@ -164,7 +170,7 @@ internal sealed class Villagers : IDisposable
             float angle = MathHelper.DegreesToRadians(villager.Angle);
             Stand(node, place, new Vector2(MathF.Sin(angle), -MathF.Cos(angle)));
             _people.Add(new Person(model, villager.Animation, animator, node, villager.Way is null ? null : new Stroll(Layout.ToWorld(villager.Way)),
-                villager.LooksAtHero ? new Gaze(animator, model.Skeleton!) : null));
+                new Gaze(animator, model.Skeleton!) { IsAllowed = villager.LooksAtHero }, villager.Times));
         }
     }
 
@@ -172,6 +178,21 @@ internal sealed class Villagers : IDisposable
     {
         node.Position = new Vector3(place.X, MathF.Max(_terrain.Height(place), Buildings.FloorAt(place) ?? 0), place.Y);
         node.Rotation = Quaternion.FromAxisAngle(Vector3.UnitY, MathF.Atan2(direction.X, direction.Y));     // figures look along +z
+    }
+
+    // Does somebody turn the head to the hero who comes close? name: as in Layout.Villagers
+    public void LookAtHero(string name, bool isAllowed) => _people.Single(person => person.Node.Name == name).Gaze.IsAllowed = isAllowed;
+
+    // Who is in the village at this time?
+    public void Show(TimeOfDay time)
+    {
+        foreach (Person person in _people)
+        {
+            bool isHere = person.Times?.Contains(time) ?? true;
+            if (isHere && !person.IsHere) _scene.Add(person.Node);
+            if (!isHere && person.IsHere) _scene.Root.RemoveChild(person.Node);
+            person.IsHere = isHere;
+        }
     }
 
     // hero: where the eyes of the hero are
@@ -187,13 +208,13 @@ internal sealed class Villagers : IDisposable
             bool isWalking = person.Stroll is { IsWaiting: false };
             person.Animator.Play(person.Model.Animations[isWalking ? "Walk_Loop" : person.Animation]);
             person.Animator.Update(deltaTime * (isWalking ? Stroll.Pace : StandingPace));
-            person.Gaze?.Update(deltaTime, Vector3.TransformPosition(hero, person.Node.LocalMatrix.Inverted()));
+            person.Gaze.Update(deltaTime, Vector3.TransformPosition(hero, person.Node.LocalMatrix.Inverted()));
         }
     }
 
     // Those who walk take their brush strokes with them. Like MovingDoors: place, middle and half of the size
     public IEnumerable<(Matrix4 Place, Vector3 Middle, Vector3 Half)> Walking() =>
-        _people.Where(person => person.Stroll is not null).Select(person => (person.Node.LocalMatrix, new Vector3(0, 0.95f, 0), new Vector3(0.45f, 1, 0.6f)));
+        _people.Where(person => person.IsHere && person.Stroll is not null).Select(person => (person.Node.LocalMatrix, new Vector3(0, 0.95f, 0), new Vector3(0.45f, 1, 0.6f)));
 
     public void Dispose()
     {
