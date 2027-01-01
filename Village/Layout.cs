@@ -133,6 +133,8 @@ internal static class Layout
         new("Elsbeth", "elsbeth.glb", "Idle_Loop", new(10.68f, -24.73f), 139) { LooksAtHero = true },
         // the farmer leans on his hoe, between his meadow and the way
         new("Heinrich", "heinrich.glb", "Idle_Loop", new(-34.6f, -60.6f), 185) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon, TimeOfDay.Evening] },
+        // his wife, a few steps away from him: her arms are crossed, and she is in a bad mood
+        new("Farmer's wife", "farmwife.glb", "Idle_Loop", new(-37.3f, -63.9f), 165) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon] },
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square

@@ -84,11 +84,12 @@ public class VillagerTests
         }
     }
 
-    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, also while they breathe and sway
+    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, and the arms of the farmer's wife are crossed, also while they breathe and sway
     [Theory]
-    [InlineData("baxmann.glb", "Idle_Loop")]
-    [InlineData("blindman_sitting.glb", "Sitting_Idle_Loop")]
-    public void HandsStayWhereTheyLie(string figure, string animation)
+    [InlineData("baxmann.glb", "Idle_Loop", "pelvis")]
+    [InlineData("blindman_sitting.glb", "Sitting_Idle_Loop", "pelvis")]
+    [InlineData("farmwife.glb", "Idle_Loop", "spine_03")]
+    public void HandsStayWhereTheyLie(string figure, string animation, string body)
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
         var animator = new Animator(model.Skeleton!);
@@ -101,8 +102,8 @@ public class VillagerTests
             for (int i = 0; i < 200; i++)
             {
                 animator.Update(1 / 30f);
-                Matrix4 toHips = animator.Matrices[Bone("pelvis")].Inverted();
-                places.Add((new Vector4(rest, 1) * animator.Matrices[Bone(name)] * toHips).Xyz);
+                Matrix4 toBody = animator.Matrices[Bone(body)].Inverted();
+                places.Add((new Vector4(rest, 1) * animator.Matrices[Bone(name)] * toBody).Xyz);
             }
             Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"{name} moves {(place - places[0]).Length * 100:F2} cm"));
         }

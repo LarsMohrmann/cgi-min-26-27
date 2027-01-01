@@ -186,6 +186,30 @@ def knot(at, below, color):
     joined("band_ends", ends, color, swing=1)
 
 
+def find_waist(head, bones, lower):
+    """Where the body is narrowest, and so far below it: height of the waist, its middle from front to back, height of the bust"""
+    points = head.place(head.inside)
+    torso = points[np.abs(points[:, 0]) < 0.24]
+    levels = np.arange(bones["pelvis"].head_local.z + 0.05, bones["spine_03"].head_local.z, 0.01)
+    narrow = min(levels, key=lambda z: np.abs(torso[np.abs(torso[:, 2] - z) < 0.02, 0]).max())
+    waist = narrow - lower
+    belly = torso[(np.abs(torso[:, 2] - waist) < 0.015) & (np.abs(torso[:, 0]) < 0.05), 1]
+    chest = torso[(torso[:, 2] > narrow + 0.08) & (torso[:, 2] < bones["neck_01"].head_local.z - 0.05)]
+    return waist, (belly.min() + belly.max()) / 2, chest[chest[:, 1].argmin(), 2]
+
+
+def press(band, things, waist, waist_y):
+    """The band presses everything below it against the body"""
+    firm = surface(band)
+    for thing in things:
+        for v in thing.data.vertices:
+            if abs(v.co.z - waist) > 0.030 or abs(v.co.x) > 0.25: continue
+            middle = Vector((0, waist_y, v.co.z))
+            out = (v.co - middle).normalized()
+            hit = firm.ray_cast(middle + out * 0.5, -out, 0.5)[0]
+            if hit: v.co = middle + out * min((v.co - middle).length, (hit - middle).length - 0.007)
+
+
 def dress(parts, rig, assets):
     bones, body = rig.data.bones, parts["skin"]
     red, cream, linen = (0.085, 0.018, 0.022), (0.55, 0.48, 0.36), (0.42, 0.34, 0.235)
@@ -203,16 +227,7 @@ def dress(parts, rig, assets):
     raise_brows(parts["eyebrow001"], skin, 0.0050, 0.0005, 0.72)
     neck, y = bones["neck_01"].head_local, bones["pelvis"].head_local.y
     arm = (bones["hand_l"].head_local - bones["lowerarm_l"].head_local).length
-
-    points = head.place(head.inside)            # the waist is where the body is narrowest
-    torso = points[np.abs(points[:, 0]) < 0.24]
-    levels = np.arange(bones["pelvis"].head_local.z + 0.05, bones["spine_03"].head_local.z, 0.01)
-    narrow = min(levels, key=lambda z: np.abs(torso[np.abs(torso[:, 2] - z) < 0.02, 0]).max())
-    waist = narrow - 0.030
-    belly = torso[(np.abs(torso[:, 2] - waist) < 0.015) & (np.abs(torso[:, 0]) < 0.05), 1]
-    waist_y = (belly.min() + belly.max()) / 2
-    chest = torso[(torso[:, 2] > narrow + 0.08) & (torso[:, 2] < neck.z - 0.05)]
-    bust = chest[chest[:, 1].argmin(), 2]
+    waist, waist_y, bust = find_waist(head, bones, 0.030)
     print("HEAD waist", waist, "bust", bust, "neck", neck, "top", head.top, "shoulder", bones["upperarm_l"].head_local, "arm", arm)
     line = Neckline(neck, bust + 0.080, neck.z - 0.055, 0.102)
     front = Front(skin, waist - 0.05, neck.z - 0.02, bust)
@@ -245,15 +260,7 @@ def dress(parts, rig, assets):
     around = surface(bodice, long_skirt, width=0.22)
     band = ring("apron_band", around, Vector((0, waist_y, waist)), Vector((0, 0, 1)), [(-0.030, -0.010), (-0.029, 0.006), (-0.014, 0.012), (-0.004, 0.009), (0.008, 0.012), (0.022, 0.010), (0.028, 0.005), (0.028, -0.010)], linen, 96, smooth=30)
     for v in band.data.vertices: v.co.z += 0.004 * math.sin(math.atan2(v.co.x, -v.co.y) * 3 + 1) + 0.0015 * noise.noise(v.co * 40)
-    # the band presses everything below it against the body
-    firm = surface(band)
-    for thing in (bodice, long_skirt, cloth):
-        for v in thing.data.vertices:
-            if abs(v.co.z - waist) > 0.030 or abs(v.co.x) > 0.25: continue
-            middle = Vector((0, waist_y, v.co.z))
-            out = (v.co - middle).normalized()
-            hit = firm.ray_cast(middle + out * 0.5, -out, 0.5)[0]
-            if hit: v.co = middle + out * min((v.co - middle).length, (hit - middle).length - 0.007)
+    press(band, (bodice, long_skirt, cloth), waist, waist_y)
     at = surface(band).ray_cast(Vector((0.085, -1, waist)), Vector((0, 1, 0)))[0]
     knot(at, surface(cloth, long_skirt), linen)
     for side in "lr":
