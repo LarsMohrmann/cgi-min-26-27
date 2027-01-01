@@ -131,7 +131,9 @@ public class VillageTests
             walker.Place(Layout.ToWorld(building.Position + new Vector2(20, 12)), -Vector3.UnitZ);
             WalkTo(walker, building.Position, 15);
             Vector2 local = Obstacle.Turn(walker.Position - building.WorldPosition, -building.Radians);
-            Assert.True(MathF.Abs(local.X) > building.Size.X / 2 || MathF.Abs(local.Y) > building.Size.Y / 2, $"inside of {building.Name}");
+            // one can go below the roof of a stall, but not through its table
+            Vector2 size = building.Kind == BuildingKind.Stall ? building.Size - new Vector2(0.6f, 1.6f) : building.Size;
+            Assert.True(MathF.Abs(local.X) > size.X / 2 || MathF.Abs(local.Y) > size.Y / 2, $"inside of {building.Name}");
         }
     }
 

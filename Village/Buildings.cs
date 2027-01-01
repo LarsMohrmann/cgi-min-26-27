@@ -83,9 +83,14 @@ internal sealed class Buildings
                 shapes.Box(new(0, 0.5f, 0), new(size.X - 0.6f, 1, size.Y - 1.6f));
                 shapes.Material = Trim.Beam;
                 foreach (float x in new[] { -1f, 1f })
-                    foreach (float z in new[] { -1f, 1f }) shapes.Box(new(x * (size.X / 2 - 0.2f), wall / 2 - 0.5f, z * (size.Y / 2 - 0.2f)), new(0.16f, wall + 1, 0.16f));
+                    foreach (float z in new[] { -1f, 1f })
+                    {
+                        var post = new Vector2(x * (size.X / 2 - 0.2f), z * (size.Y / 2 - 0.2f));
+                        shapes.Box(new(post.X, wall / 2 - 0.5f, post.Y), new(0.16f, wall + 1, 0.16f));
+                        AddObstacle(building, post, new(0.16f));
+                    }
                 shapes.GableRoof(size, wall, 0.9f, 0.2f, Trim.Plaster, null);
-                AddObstacle(building, Vector2.Zero, size);
+                AddObstacle(building, Vector2.Zero, size - new Vector2(0.6f, 1.6f));
                 AddPart(building, shapes.Finish());
                 break;
 

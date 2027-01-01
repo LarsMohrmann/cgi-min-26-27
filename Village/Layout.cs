@@ -127,6 +127,8 @@ internal static class Layout
         new("Man with the blindfold", "blindman_sitting.glb", "Sitting_Idle_Loop", new(62.99f, 30.88f), 188),
         // the first one whom the hero meets, between the jetty and the crates
         new("Guard", "guard.glb", "Idle_Loop", new(56.1f, 42.2f), 160) { LooksAtHero = true },
+        // in front of his stall: his left arm lies on the heap of cloth, see Goods.FoldedCloth
+        new("Merchant", "merchant.glb", "Idle_Loop", new(69.66f, -5.88f), 162) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon, TimeOfDay.Evening] },
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square

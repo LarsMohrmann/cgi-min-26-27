@@ -27,14 +27,19 @@ internal sealed class Goods
             for (int row = 0; row < 2; row++)
                 for (int i = 0; i < 6; i++)
                 {
-                    Building building = stalls[stall];
+                    if (stall == 1 && row == 0 && i == 1) continue;       // FoldedCloth
                     _isFew = (i + row) % 3 == 1;
-                    _place = Matrix4.CreateRotationY(Random(-0.06f, 0.06f)) * Matrix4.CreateTranslation((i - 2.5f) * PlaceWidth, TableHeight, row == 0 ? 0.64f : -0.64f)
-                        * Matrix4.CreateRotationY(building.Radians) * Matrix4.CreateTranslation(building.WorldPosition.X, Buildings.GroundHeight, building.WorldPosition.Y);
+                    _place = Matrix4.CreateRotationY(Random(-0.06f, 0.06f)) * OnTable(stalls[stall], (i - 2.5f) * PlaceWidth, row == 0 ? 0.64f : -0.64f);
                     // the second row begins at another place, so that not the same things lie behind each other
                     (stall % 2 == 0 ? food : house)[(i + 2 * row) % 6]();
                 }
+        _isFew = true;
+        _place = OnTable(stalls[1], -1.5f * PlaceWidth, 0.64f);
+        FoldedCloth();
     }
+
+    private static Matrix4 OnTable(Building stall, float x, float z) => Matrix4.CreateTranslation(x, TableHeight, z) * Matrix4.CreateRotationY(stall.Radians)
+        * Matrix4.CreateTranslation(stall.WorldPosition.X, Buildings.GroundHeight, stall.WorldPosition.Y);
 
     private float Random(float from, float to) => from + (to - from) * _random.NextSingle();
 
@@ -112,6 +117,27 @@ internal sealed class Goods
             float half = Random(0.5f, 0.6f);
             cloth.Rings(Vector3.Zero, [(0, half), (0.13f, half), (0.13f, -half), (0, -half)], 10);
         }
+    }
+
+    // The best cloth of the merchant, who leans on the lower heap (see Layout.Villagers, LEAN_WRIST in humans.py)
+    private void FoldedCloth()
+    {
+        const float thickness = 0.052f;
+        (float half, float height)[] fold = [(0.20f, 0), (0.225f, 0.006f), (0.235f, 0.018f), (0.235f, 0.034f), (0.225f, 0.046f), (0.20f, 0.051f)];
+        Vector3 purple = new(0.26f, 0.13f, 0.27f), teal = new(0.16f, 0.32f, 0.34f), blue = new(0.20f, 0.29f, 0.42f), moss = new(0.30f, 0.38f, 0.17f), ochre = new(0.72f, 0.50f, 0.15f), rust = new(0.50f, 0.13f, 0.09f);
+        void Heap(float x, Vector3[] colors)
+        {
+            for (int i = 0; i < colors.Length; i++)
+            {
+                var at = new Vector3(x + Random(-0.01f, 0.01f), i * thickness, 0.55f + Random(-0.008f, 0.008f));
+                Get(colors[i], at, 0, MathF.PI / 2 + Random(-0.02f, 0.02f)).Slab(fold, 0.66f + Random(-0.02f, 0.02f));
+            }
+        }
+        Heap(0, [moss, purple, ochre, rust]);
+        Heap(0.72f, [rust, Linen, teal, moss, purple, ochre, blue]);
+        // a striped one hangs down from the table
+        Get(rust, new(0.72f, -0.22f, 0.735f)).Box(Vector3.Zero, new(0.56f, 0.46f, 0.03f));
+        foreach (float x in new[] { -0.20f, -0.16f, 0.16f, 0.20f }) Get(Linen, new(0.72f + x, -0.22f, 0.737f)).Box(Vector3.Zero, new(0.018f, 0.462f, 0.031f));
     }
 
     private void Pots()

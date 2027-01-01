@@ -108,14 +108,16 @@ public class VillagerTests
         }
     }
 
-    // The spear of the guard stands on the ground, and his right hand is around it
-    [Fact]
-    public void GuardHoldsHisSpear()
+    // The spear stands on the ground and the cloth lies on the table, while the body breathes and sways
+    [Theory]
+    [InlineData("guard.glb", "hand_r")]       // his spear
+    [InlineData("merchant.glb", "hand_l")]    // a heap of cloth
+    public void HandsStayAtThingsThatDoNotMove(string figure, string name)
     {
-        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "guard.glb"));
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
         var animator = new Animator(model.Skeleton!);
         animator.Play(model.Animations["Idle_Loop"]);
-        int hand = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "hand_r"), root = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "root");
+        int hand = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == name), root = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "root");
         Vector3 rest = model.Skeleton!.Bones[hand].ToBone.Inverted().Row3.Xyz;
         var places = new List<Vector3>();
         for (int i = 0; i < 200; i++)
@@ -124,6 +126,31 @@ public class VillagerTests
             places.Add((new Vector4(rest, 1) * animator.Matrices[hand] * animator.Matrices[root].Inverted()).Xyz);
         }
         Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"the hand moves {(place - places[0]).Length * 100:F2} cm"));
+    }
+
+    [Fact]
+    public void MerchantLeansOnHisCloth()
+    {
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "merchant.glb"));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Idle_Loop"]);
+        animator.Update(0.01f);
+        Villager merchant = Layout.Villagers.Single(villager => villager.Name == "Merchant");
+        Vector2 position = Layout.ToWorld(merchant.Position);
+        Matrix4 place = Matrix4.CreateRotationY(MathHelper.DegreesToRadians(180 - merchant.Angle)) * Matrix4.CreateTranslation(position.X, new Terrain(new River()).Height(position), position.Y);
+        Building stall = Layout.Buildings.Last(building => building.Kind == BuildingKind.Stall);
+        Matrix4 toStall = (Matrix4.CreateRotationY(stall.Radians) * Matrix4.CreateTranslation(stall.WorldPosition.X, Buildings.GroundHeight, stall.WorldPosition.Y)).Inverted();
+        Vector3 Bone(string name)
+        {
+            int bone = Array.FindIndex(model.Skeleton!.Bones, b => b.Name == name);
+            return Vector3.TransformPosition(model.Skeleton!.Bones[bone].ToBone.Inverted().Row3.Xyz, animator.Matrices[bone] * place * toStall);
+        }
+        Vector3 elbow = Bone("lowerarm_l"), hand = Bone("hand_l");
+        // the heap is 21 cm high and ends 1.425 m in front of the middle of the stall: the forearm lies on it, the hand hangs over its edge
+        Assert.InRange(hand.Y, 1.20f, 1.23f);
+        Assert.InRange(elbow.Y, 1.23f, 1.27f);
+        Assert.InRange(elbow.Z, 1.0f, 1.40f);
+        Assert.InRange(hand.Z, 1.40f, 1.60f);
     }
 
     [Fact]

@@ -8,9 +8,10 @@ from agnes import joined, loop, tube
 from baker import Head, finish_body, grid, hairs, new_thing, paint, ring, surface, turn_outside
 
 
-def garment(name, body, skin, head, bones, bottom, distance, color, openings, sleeves, thickness=0.004):
+def garment(name, body, skin, head, bones, bottom, distance, color, openings, sleeves, thickness=0.004, free=0.040):
     """The skin moved outwards and pulled tight like cloth. It keeps the bones of the skin, so it moves like the body.
-    openings: (height, half width) of the open front, from the bottom to the top"""
+    openings: (height, half width) of the open front, from the bottom to the top.
+    free: how much of the lower arm the sleeves leave free"""
     neck = bones["neck_01"].head_local
     shape = bmesh.new()
     shape.from_mesh(body.data)
@@ -20,7 +21,7 @@ def garment(name, body, skin, head, bones, bottom, distance, color, openings, sl
         side = "l" if v.co.x > 0 else "r"
         elbow, hand = bones["lowerarm_" + side].head_local, bones["hand_" + side].head_local
         if abs(v.co.x) < shoulder + 0.06: return True
-        return sleeves and (v.co - elbow).dot((hand - elbow).normalized()) < (hand - elbow).length - 0.012
+        return sleeves and (v.co - elbow).dot((hand - elbow).normalized()) < (hand - elbow).length - free + 0.028
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not belongs(v)], context="VERTS")
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not v.link_faces], context="VERTS")
     bmesh.ops.subdivide_edges(shape, edges=shape.edges[:], cuts=1, use_grid_fill=True, smooth=1.0)
@@ -48,7 +49,7 @@ def garment(name, body, skin, head, bones, bottom, distance, color, openings, sl
     for side, sign in (("l", 1), ("r", -1)):
         elbow, hand = bones["lowerarm_" + side].head_local, bones["hand_" + side].head_local
         direction = (hand - elbow).normalized()
-        if sleeves: cut(hand - direction * 0.040, direction, [f for f in shape.faces if f.calc_center_median().x * sign > 0.27], True)
+        if sleeves: cut(hand - direction * free, direction, [f for f in shape.faces if f.calc_center_median().x * sign > 0.27], True)
         else: cut(Vector((sign * (shoulder + 0.014), 0, neck.z - 0.06)), Vector((sign, 0, 0.22)).normalized(), [f for f in shape.faces if f.calc_center_median().x * sign > 0.1], True)
     cut(Vector((0, 0, bottom)), Vector((0, 0, -1)), shape.faces[:], True)
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not v.link_faces], context="VERTS")
