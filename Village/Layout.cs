@@ -131,6 +131,8 @@ internal static class Layout
         new("Merchant", "merchant.glb", "Idle_Loop", new(69.66f, -5.88f), 162) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon, TimeOfDay.Evening] },
         // the daughter of the baker: her right arm lies on the end of the counter, see Bakery.Shop
         new("Elsbeth", "elsbeth.glb", "Idle_Loop", new(10.68f, -24.73f), 139) { LooksAtHero = true },
+        // the farmer leans on his hoe, between his meadow and the way
+        new("Heinrich", "heinrich.glb", "Idle_Loop", new(-34.6f, -60.6f), 185) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon, TimeOfDay.Evening] },
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square

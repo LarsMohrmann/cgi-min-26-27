@@ -12,9 +12,9 @@ public class VillagerTests
     private static GltfModel Load(string name) => GltfModel.Load(Path.Combine(Repository.Root, "Village", "Assets", name));
 
     // Where the vertices are, calculated as in gbuffer.vert.glsl
-    private static IEnumerable<Vector3> Bend(GltfModel model, Animator animator)
+    private static IEnumerable<Vector3> Bend(GltfModel model, Animator animator, string? only = null)
     {
-        foreach (GltfPart part in model.Parts)
+        foreach (GltfPart part in model.Parts.Where(part => only is null || part.Name == only))
             for (int i = 0; i < part.Mesh.Vertices.Length; i++)
             {
                 BoneWeights bones = part.Bones![i];
@@ -113,6 +113,7 @@ public class VillagerTests
     [InlineData("guard.glb", "hand_r")]       // his spear
     [InlineData("merchant.glb", "hand_l")]    // a heap of cloth
     [InlineData("elsbeth.glb", "hand_r")]     // the counter of the bakery
+    [InlineData("heinrich.glb", "hand_l")]    // the top of his hoe
     public void HandsStayAtThingsThatDoNotMove(string figure, string name)
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
@@ -159,6 +160,29 @@ public class VillagerTests
         Assert.InRange(elbow.X, 2.5f, 2.85f);
         Assert.InRange(hand.X, 2.84f, 2.95f);
         Assert.InRange(hand.Z, 5.2f, 6.0f);
+    }
+
+    [Fact]
+    public void HeinrichLeansOnHisHoe()
+    {
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "heinrich.glb"));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Idle_Loop"]);
+        animator.Update(0.01f);
+        Vector3 Bone(string name)
+        {
+            int bone = Array.FindIndex(model.Skeleton!.Bones, b => b.Name == name);
+            return Vector3.TransformPosition(model.Skeleton!.Bones[bone].ToBone.Inverted().Row3.Xyz, animator.Matrices[bone]);
+        }
+        Vector3[] wood = Bend(model, animator, "hoe").ToArray();
+        Vector3 top = wood.MaxBy(p => p.Y), elbow = Bone("lowerarm_l"), hand = Bone("hand_l");
+        Assert.InRange(wood.Min(p => p.Y), -0.02f, 0.02f);          // stands on the ground
+        // the forearm lies across its top: the distance to the middle of the arm is about the thickness of it
+        float t = Math.Clamp(Vector3.Dot(top - elbow, hand - elbow) / (hand - elbow).LengthSquared, 0, 1);
+        Vector3 above = Vector3.Lerp(elbow, hand, t) - top;
+        Assert.InRange(t, 0.4f, 0.95f);
+        Assert.InRange(above.Y, 0.015f, 0.05f);
+        Assert.InRange(above.Xz.Length, 0, 0.03f);
     }
 
     [Fact]

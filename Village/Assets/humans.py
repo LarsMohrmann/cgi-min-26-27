@@ -447,6 +447,7 @@ RELAXED = {**RELAXED, "Sitting_Idle_Loop": {"spine": 0.5, **FINGERS}}
 
 # Who leans on something: with which arm, where the wrist is, how high the elbow. The merchant on his heap of cloth, Elsbeth on the counter
 ON_CLOTH, ON_COUNTER = ("l", (0.375, 1.255, 0.200), 1.285), ("r", (-0.262, 1.128, 0.190), 1.150)
+ON_HOE = ("l", (0.165, 1.335, 0.300), 1.330)            # Heinrich on the top of his hoe, see heinrich.py
 # and how far the body bends to this side (degrees)
 LEAN = {"spine_01": 2.5, "spine_02": 2.5, "spine_03": 2.0, "neck_01": -3, "Head": -2}
 
@@ -655,12 +656,12 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
     movements = {a["name"]: movement(a, bones, library, clothes, own_pose, hands) for a in library.json["animations"] if a["name"] in animations}
     parts = {name: {key: person[f"{name}/{key}"] for key in ("positions", "normals", "uvs", "weights", "triangles")} for name in person["parts"]}
     skin = parts["skin"]
-    covers = np.concatenate([np.full((1, 3), 99.0)] + [parts[name]["positions"] for name in parts if name.startswith(("toigo", "wdg", "shirt", "trousers", "robe", "doublet", "gambeson"))])
+    covers = np.concatenate([np.full((1, 3), 99.0)] + [parts[name]["positions"] for name in parts if name.startswith(("toigo", "wdg", "shirt", "trousers", "robe", "doublet", "gambeson", "tunic"))])
     for name in person["swing"]: parts[name] = swing(parts[name], dict(zip(person["bones"], person["heads"])), list(person["bones"]))
     amount = np.where(np.abs(skin["positions"][:, :1]) < 0.28, 1, 0.4)      # wrists are thin
     extras(parts, dict(zip(person["bones"], person["heads"])))
     parts["skin"] = {**parts["skin"], "positions": skin["positions"] + (tuck_in(skin["positions"], unit(skin["normals"]), covers) - skin["positions"]) * amount}
-    for name in {"spear", "spear_head"} & set(parts):       # they stand on the ground, although the animation turns the root
+    for name in {"spear", "spear_head", "hoe", "hoe_blade"} & set(parts):       # they stand on the ground, although the animation turns the root
         root = bones.names.index("root")
         back = np.linalg.inv(pose(bones, movements["Idle_Loop"])[root]) @ pose(bones)[root]
         parts[name] = {**parts[name], "positions": parts[name]["positions"] @ back[:3, :3] + back[3, :3], "normals": parts[name]["normals"] @ back[:3, :3]}
@@ -708,7 +709,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
 
 if __name__ == "__main__":
     pack, people, assets = Pack(sys.argv[1]), sys.argv[2], sys.argv[3]
-    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant", "elsbeth"]
+    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant", "elsbeth", "heinrich"]
     here = os.path.dirname(os.path.abspath(__file__))
     library, clothes = Model(pack.files["UAL1_Standard.glb"]), Model(pack.files["Male_Peasant.gltf"])
     brows = Image.open(f"{assets}/eyebrows/eyebrow001/eyebrow001.png")
@@ -868,6 +869,25 @@ if __name__ == "__main__":
             "eyebrows": (cloth((124, 90, 58)), 0.85), "eyelashes": (cloth((34, 24, 18)), 0.85), "eyes": (muted(picture(f"{assets}/eyes/materials/green_eye.png", size=256)), 0.25),
             "bodice": (flour_in_front(wine), 0.95), "skirt": (cloth(wine, 0.08), 0.95), "chemise": cream, "cuff_l": cream, "cuff_r": cream, "lacing_gap": (cloth((52, 22, 24)), 0.95), "lacing": cord, "eyelets": brass,
             "apron": apron, "apron_band": apron, "knot": apron, "band_ends": apron, "shoes": leather}, elsbeth, ["Idle_Loop"], hands="lean", hips=(0.185, 0.050, 0.155), lean=ON_COUNTER)
+
+    def heinrich(parts, bones):
+        parts["eyebrows"] = without_holes(finer(finer(finer(parts["eyebrows"]))), Image.open(f"{assets}/eyebrows/eyebrow009/eyebrow009.png"), 30)
+        places = parts["skin"]["positions"]
+        is_arm = np.abs(places[:, 0]) > bones["lowerarm_l"][0] - 0.06
+        is_top = (places[:, 1] > bones["neck_01"][1] - 0.20) & (np.abs(places[:, 0]) < 0.10) & (places[:, 2] > bones["neck_01"][2] - 0.10)
+        parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][(is_arm | is_top)[parts["skin"]["triangles"]].all(axis=1)]}
+        parts["trousers"] = cut(parts["trousers"], (0, -1, 0), -0.80)
+        parts["shoes"] = cut(parts["shoes"], (0, -1, 0), -0.14)
+    if "heinrich" in names:
+        person = shorter_hands(np.load(f"{people}/heinrich.npz"), 0.92)
+        look = picture(f"{assets}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", (0.84, 0.68, 0.60))
+        brown_wool, coarse, iron = (cloth((92, 68, 51), 0.10), 0.95), (cloth((168, 152, 122), 0.09), 0.95), (cloth((84, 76, 70), 0.25), 0.55)
+        grizzled, silver, whiskers = (strands((102, 92, 78)), 0.9), (strands((150, 138, 118)), 0.85), (strands((116, 99, 80)), 0.85)
+        create(os.path.join(here, "heinrich.glb"), person, library, clothes, {
+            "skin": (weathered(look, person, 0.60, 0.0), 0.6), "hair_below": grizzled, "hair": grizzled, "hair_light": silver, "beard_below": grizzled, "beard": grizzled, "beard_light": silver, "moustache": whiskers, "whiskers": whiskers,
+            "eyebrows": (cloth((96, 78, 60)), 0.85), "eyes": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.25), "tunic": brown_wool, "tunic_skirt": brown_wool, "shirt": coarse, "shirt_skirt": coarse, "collar": coarse,
+            "roll_l": coarse, "roll_r": coarse, "bow": (cloth((150, 132, 100)), 0.95), "belt": (cloth((88, 54, 36), 0.2), 0.75), "belt_end": (cloth((88, 54, 36), 0.2), 0.75), "buckle": iron, "shoes": leather,
+            "hoe": (cloth((146, 106, 66), 0.2), 0.75), "hoe_blade": iron}, heinrich, ["Idle_Loop"], hands="lean", hips=(0.235, 0.060, 0.135), lean=ON_HOE)
 
     def maid(parts, bones):
         eyebrows(parts)
