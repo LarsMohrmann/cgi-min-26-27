@@ -91,10 +91,10 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
   negative = the other way. The pattern consists of long soft streaks, because small waves would flicker below brush strokes.
 - **Ground** (`Terrain.cs`): almost flat in the village, hills from the edge of the forest on, and directly at the other bank.
   The market square rises by half a meter to its middle. Calculated once for a grid of 2 x 2 meters; drawing and walking use the same points.
-- **People** (`Villager.cs`, `Layout.Villagers`): baker, priest, Agnes, the merchant Baxmann at the mill, the man with the blindfold at the gate, the guard at the jetty, the cloth merchant at his stall, farmers and maids. The engine bends the figures in the vertex shader (`Engine/Animation`).
+- **People** (`Villager.cs`, `Layout.Villagers`): baker, priest, Agnes, the merchant Baxmann at the mill, the man with the blindfold at the gate, the guard at the jetty, the cloth merchant at his stall, Elsbeth in the bakery, farmers and maids. The engine bends the figures in the vertex shader (`Engine/Animation`).
   Everything they are made of is CC0:
   - Bodies, skins and faces come from [MakeHuman](http://www.makehumancommunity.org) (MPFB in Blender). `Assets/makehuman.py` creates a person as a `.blend` file,
-    `baker.py`, `priest.py`, `agnes.py`, `baxmann.py`, `blindman.py`, `guard.py` and `merchant.py` make their clothes. Then one can work on the file by hand, and `makehuman.py` exports it.
+    `baker.py`, `priest.py`, `agnes.py`, `baxmann.py`, `blindman.py`, `guard.py`, `merchant.py` and `elsbeth.py` make their clothes. Then one can work on the file by hand, and `makehuman.py` exports it.
   - `Assets/humans.py` gives them cloth, leather and hair, a skeleton and the animations of [Quaternius](https://quaternius.com), and writes the `.glb` files.
   - Who sits (`agnes_sitting.glb`, `blindman_sitting.glb`) needs another skirt: `Assets/sitting.py` lets it fall over the legs, and a cloak from the shoulders, with a small simulation of cloth.
     `Assets/pose.py` makes a file for Blender in which one can set the pose by hand.

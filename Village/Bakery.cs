@@ -70,7 +70,7 @@ internal sealed class Bakery : Interior
             for (int i = 0; i < 8; i++) Loaf(new(-2.05f + i % 4 * 0.42f, top, i < 4 ? 0.17f : -0.17f), i % 2 == 0);
             Basket(new(-0.1f, top, 0), 0.3f, 9);
             for (int i = 0; i < 3; i++) Pretzel(Paint(Crust, new(0.55f + i * 0.34f, top + 0.03f, 0.06f), Random(-0.3f, 0.3f)), Matrix4.CreateScale(0.42f) * Matrix4.CreateRotationX(-MathF.PI / 2));
-            Scales(new(1.95f, top, 0));
+            Scales(new(1.75f, top, 0));       // the end of the counter is free: there Elsbeth leans on it
         });
         // behind the counter
         Turned(0.3f, ShopWall, 0, () => BreadShelf(4.6f));

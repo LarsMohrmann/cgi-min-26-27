@@ -112,6 +112,7 @@ public class VillagerTests
     [Theory]
     [InlineData("guard.glb", "hand_r")]       // his spear
     [InlineData("merchant.glb", "hand_l")]    // a heap of cloth
+    [InlineData("elsbeth.glb", "hand_r")]     // the counter of the bakery
     public void HandsStayAtThingsThatDoNotMove(string figure, string name)
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
@@ -128,24 +129,42 @@ public class VillagerTests
         Assert.All(places, place => Assert.True((place - places[0]).Length < 0.002f, $"the hand moves {(place - places[0]).Length * 100:F2} cm"));
     }
 
-    [Fact]
-    public void MerchantLeansOnHisCloth()
+    // Where the elbow and the hand of a villager are, seen from a building. floor: of a villager who is inside
+    private static (Vector3 Elbow, Vector3 Hand) Arm(string name, string side, Building building, float? floor = null)
     {
-        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", "merchant.glb"));
+        Villager villager = Layout.Villagers.Single(v => v.Name == name);
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", villager.Model));
         var animator = new Animator(model.Skeleton!);
         animator.Play(model.Animations["Idle_Loop"]);
         animator.Update(0.01f);
-        Villager merchant = Layout.Villagers.Single(villager => villager.Name == "Merchant");
-        Vector2 position = Layout.ToWorld(merchant.Position);
-        Matrix4 place = Matrix4.CreateRotationY(MathHelper.DegreesToRadians(180 - merchant.Angle)) * Matrix4.CreateTranslation(position.X, new Terrain(new River()).Height(position), position.Y);
-        Building stall = Layout.Buildings.Last(building => building.Kind == BuildingKind.Stall);
-        Matrix4 toStall = (Matrix4.CreateRotationY(stall.Radians) * Matrix4.CreateTranslation(stall.WorldPosition.X, Buildings.GroundHeight, stall.WorldPosition.Y)).Inverted();
-        Vector3 Bone(string name)
+        Vector2 position = Layout.ToWorld(villager.Position);
+        Matrix4 place = Matrix4.CreateRotationY(MathHelper.DegreesToRadians(180 - villager.Angle)) * Matrix4.CreateTranslation(position.X, floor is null ? new Terrain(new River()).Height(position) : Buildings.GroundHeight + floor.Value, position.Y);
+        Matrix4 toBuilding = (Matrix4.CreateRotationY(building.Radians) * Matrix4.CreateTranslation(building.WorldPosition.X, Buildings.GroundHeight, building.WorldPosition.Y)).Inverted();
+        Vector3 Bone(string start)
         {
-            int bone = Array.FindIndex(model.Skeleton!.Bones, b => b.Name == name);
-            return Vector3.TransformPosition(model.Skeleton!.Bones[bone].ToBone.Inverted().Row3.Xyz, animator.Matrices[bone] * place * toStall);
+            int bone = Array.FindIndex(model.Skeleton!.Bones, b => b.Name == start + side);
+            return Vector3.TransformPosition(model.Skeleton!.Bones[bone].ToBone.Inverted().Row3.Xyz, animator.Matrices[bone] * place * toBuilding);
         }
-        Vector3 elbow = Bone("lowerarm_l"), hand = Bone("hand_l");
+        return (Bone("lowerarm_"), Bone("hand_"));
+    }
+
+    [Fact]
+    public void ElsbethLeansOnTheCounter()
+    {
+        (Vector3 elbow, Vector3 hand) = Arm("Elsbeth", "r", Layout.Buildings.Single(building => building.Inside == Inside.Bakery), OpenHouse.Floor);
+        // the counter is 1.09 m high and ends at x = 2.875: the forearm lies on it, the hand is at its edge
+        const float top = OpenHouse.Floor + 1.09f;
+        Assert.InRange(hand.Y, top + 0.02f, top + 0.06f);
+        Assert.InRange(elbow.Y, top + 0.03f, top + 0.10f);
+        Assert.InRange(elbow.X, 2.5f, 2.85f);
+        Assert.InRange(hand.X, 2.84f, 2.95f);
+        Assert.InRange(hand.Z, 5.2f, 6.0f);
+    }
+
+    [Fact]
+    public void MerchantLeansOnHisCloth()
+    {
+        (Vector3 elbow, Vector3 hand) = Arm("Merchant", "l", Layout.Buildings.Last(building => building.Kind == BuildingKind.Stall));
         // the heap is 21 cm high and ends 1.425 m in front of the middle of the stall: the forearm lies on it, the hand hangs over its edge
         Assert.InRange(hand.Y, 1.20f, 1.23f);
         Assert.InRange(elbow.Y, 1.23f, 1.27f);

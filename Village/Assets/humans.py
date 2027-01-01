@@ -285,6 +285,44 @@ def floury(color, size=512):
     return Image.fromarray(np.uint8(np.asarray(cloth(color, size=size)) * (1 - amount[..., None]) + np.array((205, 196, 180)) * amount[..., None]))
 
 
+def flour_in_front(color, size=1024):
+    """A bodice, see uvs of Elsbeth: flour only in front, above the waist"""
+    random = np.random.default_rng(6)
+    y, x = np.mgrid[0:size, 0:size] / size
+    fine = np.asarray(Image.fromarray(np.uint8(random.uniform(0, 255, (size // 3, size // 3)))).resize((size, size), Image.BICUBIC)) / 255.0
+    wide = np.asarray(Image.fromarray(np.uint8(random.uniform(0, 255, (80, 80)))).resize((size, size), Image.BICUBIC)) / 255.0
+    near = np.exp(-((x - 0.262) / 0.035) ** 2 - ((1 - y - 0.37) / 0.050) ** 2)
+    amount = np.clip(near * 1.5 * np.clip(wide * 1.8 - 0.5, 0, 1) * np.clip(fine * 2.2 - 0.7, 0, 1), 0, 0.75)[..., None]
+    return Image.fromarray(np.uint8(np.asarray(cloth(color, 0.10, size)) * (1 - amount) + np.array((214, 204, 190)) * amount))
+
+
+def muted(image, color=(1.05, 1.0, 0.74), amount=0.6):
+    """Less colorful: partly only light and dark, in this color"""
+    pixels = np.asarray(image).astype(float)
+    return Image.fromarray(np.uint8(np.clip(pixels * (1 - amount) + pixels.mean(axis=2, keepdims=True) * np.array(color) * amount, 0, 255)))
+
+
+def freckled(image, person, count=150):
+    """Freckles on the nose and the cheeks, measured from the eyes"""
+    random, size = np.random.default_rng(3), image.size[0]
+    places, uvs = person["skin/positions"], person["skin/uvs"]
+    eyes = person["eyes/positions"]
+    eye = eyes[eyes[:, 0] > 0].mean(axis=0)
+    corners = person["skin/triangles"]
+    middle = places[corners].mean(axis=1)
+    amount = np.exp(-(middle[:, 0] / 0.040) ** 4 - ((middle[:, 1] - eye[1] + 0.024) / 0.013) ** 2) * (middle[:, 2] > eye[2] - 0.020)
+    area = np.linalg.norm(np.cross(places[corners[:, 1]] - places[corners[:, 0]], places[corners[:, 2]] - places[corners[:, 0]]), axis=1)
+    pixels = np.asarray(image).astype(float)
+    y, x = np.mgrid[0:size, 0:size]
+    for i in random.choice(len(corners), count, p=amount * area / (amount * area).sum()):
+        u, v = random.dirichlet((1, 1, 1)) @ uvs[corners[i]]
+        u, v, wide = u * size, (1 - v) * size, random.uniform(0.6, 1.2)
+        part = np.s_[max(0, int(v) - 4):int(v) + 5, max(0, int(u) - 4):int(u) + 5]
+        spot = np.exp(-((x[part] - u) ** 2 + (y[part] - v) ** 2) / wide ** 2)[..., None] * random.uniform(0.3, 0.8)
+        pixels[part] *= 1 - spot * np.array((0.20, 0.34, 0.42))
+    return Image.fromarray(np.uint8(np.clip(pixels, 0, 255)))
+
+
 def bald(image):
     """The skins of MakeHuman have stubble on the head: paint over it with the color of the skin"""
     pixels = np.asarray(image).astype(float)
@@ -407,8 +445,9 @@ SPEAR_HEIGHT = 1.08        # of the hand
 RELAXED = {**RELAXED, "Sitting_Idle_Loop": {"spine": 0.5, **FINGERS}}
 
 
-# Who leans on the heap of cloth: where his left wrist is, how high the elbow, and how far he bends to this side (degrees)
-LEAN_WRIST, LEAN_ELBOW = np.array([0.375, 1.255, 0.200]), 1.285
+# Who leans on something: with which arm, where the wrist is, how high the elbow. The merchant on his heap of cloth, Elsbeth on the counter
+ON_CLOTH, ON_COUNTER = ("l", (0.375, 1.255, 0.200), 1.285), ("r", (-0.262, 1.128, 0.190), 1.150)
+# and how far the body bends to this side (degrees)
 LEAN = {"spine_01": 2.5, "spine_02": 2.5, "spine_03": 2.0, "neck_01": -3, "Head": -2}
 
 
@@ -447,7 +486,7 @@ def movement(animation, bones, library, clothes, own_pose=None, hands=None):
         else:
             for side in "lr": lay_hand(bones, tracks, side, "table" if hands == "table" else "lap")
     elif hands in ("hips", "spear", "lean") and animation["name"] == "Idle_Loop":
-        for name, degrees in (LEAN if hands == "lean" else {}).items(): tracks[name, "rotation"] = (tracks[name, "rotation"][0], multiply(tilt(bones, name, degrees), tracks[name, "rotation"][1]))
+        for name, degrees in (LEAN if hands == "lean" else {}).items(): tracks[name, "rotation"] = (tracks[name, "rotation"][0], multiply(tilt(bones, name, degrees if bones.lean[0] == "l" else -degrees), tracks[name, "rotation"][1]))
         hold_hands(bones, tracks, hands)
     return tracks
 
@@ -475,7 +514,7 @@ def hold_hands(bones, tracks, where):
         moment = {key: (keys, at(track, i)) for key, track in tracks.items()}
         for name, kind in tracks:           # the fingers hold still
             if name.startswith(HAND): moment[name, kind] = (keys, tracks[name, kind][1][:1])
-        for side in "lr": lay_hand(bones, moment, side, where if where in ("hold", "hips") or (where, side) in (("spear", "r"), ("lean", "l")) else "hips", start)
+        for side in "lr": lay_hand(bones, moment, side, where if where in ("hold", "hips") or (where, side) in (("spear", "r"), ("lean", bones.lean[0])) else "hips", start)
         if where == "spear": close_hand(bones, moment, "r")
         moments.append(moment)
     for key in tracks:
@@ -512,7 +551,7 @@ def close_hand(bones, tracks, side):
 
 def lay_hand(bones, tracks, side, where, start=None):
     """lap: the left hand lies on the right one. table: its edge is 0.38 m in front of the seat. hips: who stands puts the hands on the belt;
-    spear: only the right hand, the left one is at the hips. lean: the left forearm lies on something beside him, the right hand is at the hips. hold: they stay where they were at the beginning, see hold_hands. start: the pose at the beginning"""
+    spear: only the right hand, the left one is at the hips. lean: one forearm lies on something beside the body, the other hand is at the hips. hold: they stay where they were at the beginning, see hold_hands. start: the pose at the beginning"""
     inward = -1 if side == "l" else 1
     chain = [bones.names.index(name + side) for name in ("upperarm_", "lowerarm_", "hand_")]
     places = pose(bones, tracks)
@@ -545,7 +584,7 @@ def lay_hand(bones, tracks, side, where, start=None):
         if palm[0] * inward < 0: palm = -palm
         wrist, up, aside = point - flat * 0.080 - palm * 0.032, -palm, np.array([-inward * 0.6, -0.8, -0.3])
     if where == "lean":
-        wrist, flat, up = LEAN_WRIST, np.array([-0.45, -0.75, 0.55]), np.array([0.10, 0.55, 0.80])       # the hand hangs down
+        wrist, flat, up = np.array(bones.lean[1]), np.array([inward * 0.45, -0.75, 0.55]), np.array([-inward * 0.10, 0.55, 0.80])       # the hand hangs down
     # the elbow: from the lengths of both parts of the arm; it points back and to the side
     shoulder, elbow, hand = places[chain, 3, :3]
     upper, lower, way = np.linalg.norm(elbow - shoulder), np.linalg.norm(hand - elbow), wrist - shoulder
@@ -554,9 +593,9 @@ def lay_hand(bones, tracks, side, where, start=None):
     if where == "lean":             # of all possible places the one with this height that is further outside
         reach, a = np.sqrt(max(upper ** 2 - along ** 2, 0)), unit(np.cross(way, (0, 0, 1.0)))
         b = np.cross(unit(way), a)
-        height = np.clip((LEAN_ELBOW - shoulder[1] - unit(way)[1] * along) / (reach * np.hypot(a[1], b[1])), -1, 1)
+        height = np.clip((bones.lean[2] - shoulder[1] - unit(way)[1] * along) / (reach * np.hypot(a[1], b[1])), -1, 1)
         both_ways = [np.arctan2(b[1], a[1]) + sign * np.arccos(height) for sign in (1, -1)]
-        aside = max((a * np.cos(angle) + b * np.sin(angle) for angle in both_ways), key=lambda v: v[0])
+        aside = max((a * np.cos(angle) + b * np.sin(angle) for angle in both_ways), key=lambda v: -inward * v[0])
     aside = unit(aside - unit(way) * (aside @ unit(way)))
     new_elbow = shoulder + unit(way) * along + aside * np.sqrt(max(upper ** 2 - along ** 2, 0))
     fingers = at("middle_01_") - hand
@@ -604,11 +643,11 @@ def pose(bones, tracks=None):
     return np.array(places)
 
 
-def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None, hands=None, seat_front=0.20, hips=HIPS):
+def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIONS, own_pose=None, hands=None, seat_front=0.20, hips=HIPS, lean=ON_CLOTH):
     """surfaces: for every part the picture and the roughness; extras: further parts, made out of the meshes of the person.
     Who only sits gets a skirt that lies over the legs; own_pose: made with pose.py; hands: where they are, see lay_hand"""
     bones = Bones(person, clothes)
-    bones.library, bones.hips = library, hips
+    bones.library, bones.hips, bones.lean = library, hips, lean
     if "spear" in person["parts"]:          # where the hand holds it, and its direction
         wood = person["spear/positions"]
         low, high = [wood[np.abs(wood[:, 1] - height) < 0.08].mean(axis=0) for height in (0.6, 1.4)]
@@ -669,7 +708,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
 
 if __name__ == "__main__":
     pack, people, assets = Pack(sys.argv[1]), sys.argv[2], sys.argv[3]
-    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant"]
+    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant", "elsbeth"]
     here = os.path.dirname(os.path.abspath(__file__))
     library, clothes = Model(pack.files["UAL1_Standard.glb"]), Model(pack.files["Male_Peasant.gltf"])
     brows = Image.open(f"{assets}/eyebrows/eyebrow001/eyebrow001.png")
@@ -806,6 +845,29 @@ if __name__ == "__main__":
             "gown": teal, "gown_skirt": teal, "border": border, "border_skirt": border, "cap": red_wool, "shirt": linen, "collar": linen, "cuff_l": linen, "cuff_r": linen, "trousers": (cloth((62, 40, 52)), 0.95),
             "belt": strap, "belt_end": strap, "pouch": pouch, "pouch_flap": strap, "pouch_top": strap, "pouch_strap": strap, "pouch_stud": brass, "buckle": brass, "buttons": pouch, "shoes": leather},
             merchant, ["Idle_Loop"], hands="lean", hips=(0.222, 0.060, 0.125))
+
+    def elsbeth(parts, bones):
+        parts["eyebrows"] = without_holes(finer(finer(parts["eyebrows"])), brows, 35)
+        parts["eyelashes"] = without_holes(finer(finer(parts["eyelashes"])), Image.open(f"{assets}/eyelashes/eyelashes01/eyelashes01.png"), 110)
+        places, elbow, hand = parts["skin"]["positions"], bones["lowerarm_l"], bones["hand_l"]
+        is_arm = np.abs(places[:, 0]) > elbow[0] + (hand - elbow)[0] * 0.15
+        is_top = (places[:, 1] > parts["chemise"]["positions"][:, 1].min()) & ~is_covered(places, unit(parts["skin"]["normals"]), parts["bodice"]["positions"])
+        is_visible = is_arm | (is_top & (np.abs(places[:, 0]) < 0.17)) | (places[:, 1] < bones["calf_l"][1] - 0.25)
+        parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][is_visible[parts["skin"]["triangles"]].any(axis=1)]}
+        # the picture lies flat on the bodice: its left half in front, its right half at the back
+        bodice = parts["bodice"]
+        x, y = bodice["positions"][:, 0], bodice["positions"][:, 1]
+        parts["bodice"] = {**bodice, "uvs": np.c_[(x + 0.5) / 2 + 0.5 * (bodice["normals"][:, 2] < 0), (y - 0.75)]}
+    if "elsbeth" in names:
+        person = shorter_hands(np.load(f"{people}/elsbeth.npz"), 0.88)
+        look = picture(f"{assets}/skins/young_caucasian_female/young_lightskinned_female_diffuse.png", (0.93, 0.80, 0.70))
+        wine, apron, cream = (98, 38, 42), (floury((166, 148, 120)), 0.95), (cloth((196, 182, 152), 0.07), 0.95)
+        blond, cord = (strands((176, 132, 78)), 0.65), (cloth((92, 62, 42), 0.1), 0.8)
+        create(os.path.join(here, "elsbeth.glb"), person, library, clothes, {
+            "skin": (freckled(look, person), 0.55), "hair": blond, "hair_below": blond, "hair_around": (strands((188, 144, 88)), 0.65), "braid": (strands((188, 144, 88)), 0.65), "strands": blond, "braid_band": cord,
+            "eyebrows": (cloth((124, 90, 58)), 0.85), "eyelashes": (cloth((34, 24, 18)), 0.85), "eyes": (muted(picture(f"{assets}/eyes/materials/green_eye.png", size=256)), 0.25),
+            "bodice": (flour_in_front(wine), 0.95), "skirt": (cloth(wine, 0.08), 0.95), "chemise": cream, "cuff_l": cream, "cuff_r": cream, "lacing_gap": (cloth((52, 22, 24)), 0.95), "lacing": cord, "eyelets": brass,
+            "apron": apron, "apron_band": apron, "knot": apron, "band_ends": apron, "shoes": leather}, elsbeth, ["Idle_Loop"], hands="lean", hips=(0.185, 0.050, 0.155), lean=ON_COUNTER)
 
     def maid(parts, bones):
         eyebrows(parts)

@@ -52,9 +52,10 @@ class Front:
         return np.interp(x, self.xs, self.y[k] * (1 - r + k) + self.y[k + 1] * (r - k))
 
 
-def shell(name, body, skin, head, bones, waist, distance, neckline, color, front, sleeves=True):
+def shell(name, body, skin, head, bones, waist, distance, neckline, color, front, sleeves=True, free=0.035):
     """Tight clothes: the skin moved outwards, then pulled tight like cloth, so that it does not go into every hollow.
-    It keeps the bones of the skin, so it moves exactly like the body."""
+    It keeps the bones of the skin, so it moves exactly like the body.
+    free: how much of the lower arm the sleeves leave free"""
     shape = bmesh.new()
     shape.from_mesh(body.data)
     shape.verts.ensure_lookup_table()
@@ -63,7 +64,7 @@ def shell(name, body, skin, head, bones, waist, distance, neckline, color, front
         side = "l" if v.co.x > 0 else "r"
         elbow, hand = bones["lowerarm_" + side].head_local, bones["hand_" + side].head_local
         if abs(v.co.x) < 0.24: return True
-        return sleeves and (v.co - elbow).dot((hand - elbow).normalized()) < (hand - elbow).length - 0.012
+        return sleeves and (v.co - elbow).dot((hand - elbow).normalized()) < (hand - elbow).length - free + 0.023
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not belongs(v)], context="VERTS")
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not v.link_faces], context="VERTS")
     bmesh.ops.subdivide_edges(shape, edges=shape.edges[:], cuts=1, use_grid_fill=True, smooth=1.0)
@@ -102,7 +103,7 @@ def shell(name, body, skin, head, bones, waist, distance, neckline, color, front
         for side in "lr":
             elbow, hand = bones["lowerarm_" + side].head_local, bones["hand_" + side].head_local
             direction = (hand - elbow).normalized()
-            cut(hand - direction * 0.035, direction, [f for f in shape.faces if abs(f.calc_center_median().x) > 0.27 and (f.calc_center_median().x > 0) == (elbow.x > 0)], True)
+            cut(hand - direction * free, direction, [f for f in shape.faces if abs(f.calc_center_median().x) > 0.27 and (f.calc_center_median().x > 0) == (elbow.x > 0)], True)
     cut(Vector((0, 0, waist - 0.015)), Vector((0, 0, -1)), shape.faces[:], True)
     bmesh.ops.delete(shape, geom=[v for v in shape.verts if not v.link_faces], context="VERTS")
     uvs = shape.loops.layers.uv.active
@@ -143,29 +144,34 @@ def close_sleeves(dress, skin, bones):
         v.co = v.co.lerp(near + normal * 0.011, amount)
 
 
-def skirt(below, y, waist, color):
-    """Gathered at the waist: many folds that become wider towards the ground"""
+def skirt(below, y, waist, color, wide_below=(0.345, 0.325), waist_y=None):
+    """Gathered at the waist: many folds that become wider towards the ground.
+    waist_y: the middle of the waist, if the skirt is tight there. It is further in front than y, the middle of the hips"""
     rows, columns, bottom = 56, 144, 0.045
     vertices, uvs, last = [], [], np.zeros(columns)
     angles = np.linspace(0, 2 * math.pi, columns, endpoint=False)
     for r in range(rows):
         t = (r / (rows - 1)) ** 1.25
         z = waist + 0.012 - (waist + 0.012 - bottom) * t
-        middle = Vector((0, y, z))
+        y_here, share = y, 0.36 + 0.64 * t ** 0.62
+        if waist_y is not None:
+            down = min(1, max(0, waist - z) / 0.25)
+            y_here, share = waist_y + (y - waist_y) * down * down * (3 - 2 * down), 0.25 + 0.75 * t ** 0.75
+        middle = Vector((0, y_here, z))
         distance = np.zeros(columns)
         for c, angle in enumerate(angles):
             out = Vector((math.sin(angle), -math.cos(angle), 0))
             hit = below.ray_cast(middle + out * 0.6, -out, 0.6)[0]
             if hit: distance[c] = (hit - middle).length
         for _ in range(8): distance = np.maximum(distance, (np.roll(distance, 1) + np.roll(distance, -1)) / 2)
-        wide = 1 / np.sqrt((np.sin(angles) / 0.345) ** 2 + (np.cos(angles) / 0.325) ** 2)
-        last = np.maximum(np.maximum(distance, last), wide * (0.36 + 0.64 * t ** 0.62) if r else 0)
+        wide = 1 / np.sqrt((np.sin(angles) / wide_below[0]) ** 2 + (np.cos(angles) / wide_below[1]) ** 2)
+        last = np.maximum(np.maximum(distance, last), wide * share if r else 0)
         for c, angle in enumerate(angles):
             around = Vector((math.sin(angle), math.cos(angle), 0))
             wave = angle * 22 + 2.0 * noise.noise(around * 2.5 + Vector((0, 0, z * 0.7)))
             fold = (0.004 + 0.022 * t ** 0.6) * (1 + math.sin(wave)) * (0.75 + 0.5 * noise.noise(around * 4 + Vector((0, 0, 5))))
             far = last[c] + 0.004 + fold
-            vertices.append((math.sin(angle) * far, y - math.cos(angle) * far, z))
+            vertices.append((math.sin(angle) * far, y_here - math.cos(angle) * far, z))
             uvs.append((c / columns * 4, z * 2))
     return turn_outside(new_thing("skirt", vertices, grid(rows, columns, True), uvs, color, swing=1), Vector((0, y, 0.6)))
 
