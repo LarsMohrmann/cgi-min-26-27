@@ -84,12 +84,13 @@ public class VillagerTests
         }
     }
 
-    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, and the arms of the farmer's wife are crossed, the boy holds a stick, also while they breathe and sway
+    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, and the arms of the farmer's wife are crossed, the boy holds a stick, the innkeeper his keys, also while they breathe and sway
     [Theory]
     [InlineData("baxmann.glb", "Idle_Loop", "pelvis")]
     [InlineData("blindman_sitting.glb", "Sitting_Idle_Loop", "pelvis")]
     [InlineData("farmwife.glb", "Idle_Loop", "spine_03")]
     [InlineData("boy_sitting.glb", "Sitting_Idle_Loop", "pelvis")]
+    [InlineData("innkeeper.glb", "Idle_Loop", "root")]
     public void HandsStayWhereTheyLie(string figure, string animation, string body)
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
@@ -209,6 +210,16 @@ public class VillagerTests
         Vector2 forward = Vector3.TransformNormal(Vector3.UnitZ, place).Xz * 0.02f;
         foreach (string name in new[] { "shoes", "trousers" })
             Assert.All(Part(name), p => Assert.True(p.Y > (Buildings.StepAt(p.Xz + forward) ?? 0) - 0.02f, $"{name} is in a step: {Vector3.TransformPosition(p, place.Inverted())}"));
+    }
+
+    [Fact]
+    public void TheHandOfTheInnkeeperLiesOnHisCounter()
+    {
+        (_, Vector3 hand) = Arm("Innkeeper", "l", Layout.Buildings.Single(building => building.Inside == Inside.Inn), OpenHouse.Floor);
+        // the counter is 1.09 m high, its top reaches from x = 3.7 to 4.5 and ends at z = 1.025
+        Assert.InRange(hand.Y - OpenHouse.Floor, 1.11f, 1.15f);
+        Assert.InRange(hand.X, 3.8f, 4.35f);
+        Assert.InRange(hand.Z, 0.5f, 0.97f);
     }
 
     [Fact]

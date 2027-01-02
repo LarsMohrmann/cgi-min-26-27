@@ -36,7 +36,9 @@ PEOPLE = {
     "farmwife": (dict(gender=0.0, age=0.77, muscle=0.64, weight=0.94, height=0.56, proportions=0.42, cupsize=0.62, firmness=0.45),
                  ["clothes/shoes03", "eyebrows/eyebrow001", "eyelashes/eyelashes01", "eyes/low-poly"]),
     "boy": (dict(gender=1.0, age=0.165, muscle=0.48, weight=0.50, height=0.50, proportions=0.5),
-            ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow001", "eyes/low-poly"])
+            ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow001", "eyes/low-poly"]),
+    "innkeeper": (dict(gender=1.0, age=0.74, muscle=0.58, weight=0.92, height=0.52, proportions=0.45),
+                  ["clothes/toigo_wool_pants", "clothes/shoes03", "eyebrows/eyebrow009", "eyes/low-poly"])
 }
 # Changes of the face: folder/target of MPFB, from 0 to 1. "l-" also changes the right side
 FACES = {
@@ -88,9 +90,15 @@ FACES = {
                  "neck/neck-double-incr": 0.30, "neck/neck-scale-horiz-incr": 0.25, "torso/torso-scale-horiz-incr": 0.30},
     # bored: the eyes half shut, the brows a little up in the middle
     "boy": {"cheek/l-cheek-volume-incr": 0.20, "nose/nose-point-up": 0.15, "expression/units/caucasian/eye-left-closure": 0.25, "expression/units/caucasian/eye-right-closure": 0.25,
-            "eyebrows/eyebrows-angle-up": 0.20, "mouth/mouth-angles-down": 0.30, "mouth/mouth-lowerlip-volume-incr": 0.30}
+            "eyebrows/eyebrows-angle-up": 0.20, "mouth/mouth-angles-down": 0.30, "mouth/mouth-lowerlip-volume-incr": 0.30},
+    # round and friendly: he smiles, one corner of the mouth a little more
+    "innkeeper": {"head/head-round": 0.55, "head/head-square": 0.25, "head/head-fat-incr": 0.60, "cheek/l-cheek-volume-incr": 0.65, "cheek/l-cheek-bones-incr": 0.25, "cheek/l-cheek-trans-up": 0.35, "chin/chin-width-incr": 0.25,
+                  "nose/nose-scale-horiz-incr": 0.35, "nose/nose-point-width-incr": 0.60, "nose/nose-scale-vert-decr": 0.10,
+                  "expression/units/caucasian/mouth-corner-puller": 1.0, "mouth/mouth-angles-up": 0.50, "mouth/mouth-scale-horiz-incr": 0.50, "mouth/mouth-laugh-lines-in": 0.45, "mouth/mouth-upperlip-volume-decr": 0.35,
+                  "expression/units/caucasian/eye-left-slit": 0.20, "expression/units/caucasian/eye-right-slit": 0.20, "eyes/l-eye-bag-incr": 0.45, "eyes/l-eye-scale-incr": 0.15, "eyebrows/eyebrows-trans-up": 0.35, "expression/units/caucasian/eyebrows-left-up": 0.30,
+                  "neck/neck-double-incr": 0.50, "neck/neck-scale-horiz-incr": 0.45, "stomach/stomach-pregnant-incr": 1.0, "stomach/stomach-tone-decr": 0.60, "torso/torso-scale-horiz-incr": 0.25}
 }
-SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female", "baxmann": "old_caucasian_male", "blindman": "old_caucasian_male", "guard": "middleage_caucasian_male", "merchant": "old_caucasian_male", "elsbeth": "young_caucasian_female", "heinrich": "old_caucasian_male", "farmwife": "old_caucasian_female", "boy": "young_caucasian_male"}
+SKINS = {"farmer": "middleage_caucasian_male", "maid": "young_caucasian_female", "baker": "old_caucasian_male", "priest": "old_caucasian_male", "agnes": "young_caucasian_female", "baxmann": "old_caucasian_male", "blindman": "old_caucasian_male", "guard": "middleage_caucasian_male", "merchant": "old_caucasian_male", "elsbeth": "young_caucasian_female", "heinrich": "old_caucasian_male", "farmwife": "old_caucasian_female", "boy": "young_caucasian_male", "innkeeper": "middleage_caucasian_male"}
 KINDS = {"clothes": "Clothes", "hair": "Hair", "eyebrows": "Eyebrows", "eyelashes": "Eyelashes", "eyes": "Eyes"}
 
 
@@ -114,7 +122,7 @@ def create(name, assets, folder):
         kind, asset = thing.split("/")
         parts[asset] = HumanService.add_mhclo_asset(glob.glob(os.path.join(assets, kind, asset, "*.mhclo"))[0], human, asset_type=KINDS[kind], subdiv_levels=0)
         parts[asset].name = asset
-    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py, baxmann.py, blindman.py, guard.py, merchant.py, elsbeth.py, heinrich.py, farmwife.py, boy.py
+    if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py")): __import__(name).dress(parts, rig, assets)      # baker.py, priest.py, agnes.py, baxmann.py, blindman.py, guard.py, merchant.py, elsbeth.py, heinrich.py, farmwife.py, boy.py, innkeeper.py
     person = bpy.data.collections.new("Person")
     bpy.context.scene.collection.children.link(person)
     for thing in [t for t in bpy.data.objects if t.type == "MESH"]:
