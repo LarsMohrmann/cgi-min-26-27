@@ -35,6 +35,7 @@ internal sealed class Tavern : Interior
         foreach ((float x, float z) in new[] { (-4.6f, 1.3f), (-4.6f, 5.3f), (4.6f, 1.9f), (4.6f, 5.6f) }) Table(x, z);
         // two lanterns below the beams
         foreach (float x in new[] { -2.6f, 2.6f }) Lamp(new(x, 1.93f, 2.5f), 1, 0.9f);
+        Lamp(new(2.6f, 1.93f, -0.85f), 1, 1.2f);          // in front of the counter
     }
 
     // Ceiling, beams and posts

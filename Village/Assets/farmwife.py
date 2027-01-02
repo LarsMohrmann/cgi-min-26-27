@@ -154,7 +154,7 @@ def scarf(around, neck, color):
     joined("scarf_ends", pieces, color, bone="head")
 
 
-def hair(around, skin, color, light):
+def hair(around, skin, color, light, thick=1.0):
     """Parted in the middle and combed back below the scarf; some strands came loose"""
     random, pieces = np.random.default_rng(14), {False: [], True: []}
     for sign in (1, -1):
@@ -183,8 +183,22 @@ def hair(around, skin, color, light):
             near, normal, _, _ = skin.find_nearest(p)
             if (p - near).dot(normal) < 0.006: p = near + normal * 0.006
             points.append(p)
-        loose.append(tube(smooth(points, 3), [0.0016 * (1 - 0.7 * s) for s in np.linspace(0, 1, 16)], [0.0012 * (1 - 0.7 * s) for s in np.linspace(0, 1, 16)], [Vector((sign * 0.7, -0.7, 0))] * 16, around=4, start=random.random()))
+        loose.append(tube(smooth(points, 3), [0.0016 * thick * (1 - 0.7 * s) for s in np.linspace(0, 1, 16)], [0.0012 * thick * (1 - 0.7 * s) for s in np.linspace(0, 1, 16)], [Vector((sign * 0.7, -0.7, 0))] * 16, around=4, start=random.random()))
     joined("strands", loose, color, bone="head")
+
+
+def hair_below(head, body, color):
+    """Short hair close to the head, with a soft line at the forehead, without corners"""
+    amount = np.array([0.01 if v.index in head.scalp and v.index not in head.ears else -0.01 for v in body.data.vertices])
+    a, b = np.array([edge.vertices for edge in body.data.edges]).T
+    for _ in range(3):
+        total, count = amount * 2, np.full(len(amount), 2.0)
+        for i, k in ((a, b), (b, a)):
+            np.add.at(total, i, amount[k])
+            np.add.at(count, i, 1)
+        amount = total / count
+    def is_hair(p, index): return -0.01 if index in head.ears or index not in head.inside else amount[index] + 0.002
+    hairs("hair_below", body, is_hair, lambda p: 0.006, color)
 
 
 def dress(parts, rig, assets):
@@ -234,15 +248,6 @@ def dress(parts, rig, assets):
     shawl(surface(body, bodice), neck + Vector((0, 0.008, 0.006)), body, bones, brown)
 
     around = Around(head, skin)
-    amount = np.array([0.01 if v.index in head.scalp and v.index not in head.ears else -0.01 for v in body.data.vertices])
-    a, b = np.array([edge.vertices for edge in body.data.edges]).T
-    for _ in range(3):          # a soft line at the forehead, without corners
-        total, count = amount * 2, np.full(len(amount), 2.0)
-        for i, k in ((a, b), (b, a)):
-            np.add.at(total, i, amount[k])
-            np.add.at(count, i, 1)
-        amount = total / count
-    def is_hair(p, index): return -0.01 if index in head.ears or index not in head.inside else amount[index] + 0.002
-    hairs("hair_below", body, is_hair, lambda p: 0.006, grey)
+    hair_below(head, body, grey)
     hair(around, skin, grey, light)
     scarf(around, neck, linen)

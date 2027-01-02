@@ -139,6 +139,8 @@ internal static class Layout
         new("Boy", "boy_sitting.glb", "Sitting_Idle_Loop", new(-3.576f, -2.800f), 136) { LooksAtHero = true, Times = [TimeOfDay.Day, TimeOfDay.Afternoon] },
         // the keys of the rooms in one hand, the other one on the free end of his counter, see Inn.Taproom
         new("Innkeeper", "innkeeper.glb", "Idle_Loop", new(-20.704f, 25.53f), 103) { LooksAtHero = true },
+        // at the free end of her counter, she comes out of the kitchen with a jug, see Tavern
+        new("Barmaid", "barmaid.glb", "Idle_Loop", new(25.782f, -35.53f), 159) { LooksAtHero = true },
         // in the evening he is a guest of the tavern
         new("Farmer 2 in the tavern", "farmer2.glb", "Sitting_Idle_Loop", new(31.02f, -29.82f), 159) { Times = [TimeOfDay.Evening, TimeOfDay.Night] },
         // once around the middle of the market square

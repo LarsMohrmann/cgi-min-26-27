@@ -468,16 +468,16 @@ def red_cheeks(look, person, red):
     return painted(look, {"uvs": person["skin/uvs"]}, amount * red, (1.08, 0.72, 0.68))
 
 
-def dirty(color, size=1024):
+def dirty(color, size=1024, count=46, dirt=(96, 68, 42), seed=9):
     """An apron that has seen a stable: brown spots, most of them in front above the knees"""
-    random = np.random.default_rng(9)
+    random = np.random.default_rng(seed)
     y, x = np.mgrid[0:size, 0:size] / size
     amount = np.zeros((size, size))
-    for _ in range(46):
+    for _ in range(count):
         u, v, wide = random.normal(0.75, 0.14) % 1, random.uniform(0, 1), random.uniform(0.008, 0.060)
         rough = np.asarray(Image.fromarray(np.uint8(random.uniform(0, 255, (48, 48)))).resize((size, size), Image.BICUBIC)) / 255.0
         amount = np.maximum(amount, np.clip(1.3 - np.hypot((x - u) / wide, (y - v) / wide / 0.7) - 0.9 * rough, 0, 1) * random.uniform(0.45, 0.85))
-    return Image.fromarray(np.uint8(np.asarray(cloth(color, 0.07, size)) * (1 - amount[..., None]) + np.array((96, 68, 42)) * amount[..., None]))
+    return Image.fromarray(np.uint8(np.asarray(cloth(color, 0.07, size)) * (1 - amount[..., None]) + np.array(dirt) * amount[..., None]))
 
 
 def weathered(look, person, red, stubble):
@@ -579,6 +579,8 @@ CROSSED = {"l": ((0.030, 1.135, 0.235), 1.110), "r": ((-0.005, 1.175, 0.300), 1.
 # and how far the body bends to this side (degrees)
 # The innkeeper: the wrist of the left hand on the counter, where the right hand holds the ring of the keys, and the direction of the ring through the fist
 PALM, KEYS = (0.500, 1.128, 0.120), (np.array([-0.145, 1.245, 0.365]), unit(np.array([0.90, 0.0, -0.44])))
+# The right arm of the barmaid around her jug: the wrist, seen from the middle of the jug, where the elbow points, the directions of the hand and of its back
+JUG_ARM = np.array([[-0.128, -0.077, 0.023], [-0.87, -0.05, -0.50], [0.56, -0.57, 0.60], [-0.56, -0.12, 0.82]])
 LEAN = {"spine_01": 2.5, "spine_02": 2.5, "spine_03": 2.0, "neck_01": -3, "Head": -2}
 
 
@@ -617,7 +619,7 @@ def movement(animation, bones, library, clothes, own_pose=None, hands=None):
         else:
             for side in "lr" if hands != "step" else "": lay_hand(bones, tracks, side, "table" if hands == "table" else "lap")
             if hands == "step": sit_on_step(bones, tracks)
-    elif hands in ("hips", "spear", "lean", "crossed", "keeper") and animation["name"] == "Idle_Loop":
+    elif hands in ("hips", "spear", "lean", "crossed", "keeper", "jug") and animation["name"] == "Idle_Loop":
         for name, degrees in (LEAN if hands == "lean" else {}).items(): tracks[name, "rotation"] = (tracks[name, "rotation"][0], multiply(tilt(bones, name, degrees if bones.lean[0] == "l" else -degrees), tracks[name, "rotation"][1]))
         hold_hands(bones, tracks, hands)
     return tracks
@@ -648,9 +650,9 @@ def hold_hands(bones, tracks, where):
             if name.startswith(HAND): moment[name, kind] = (keys, tracks[name, kind][1][:1])
             if (where == "crossed" or (where == "keeper" and name.endswith("_l"))) and name.startswith(HAND[1:]) and kind == "rotation":         # almost straight
                 moment[name, kind] = (keys, mix(quaternion(bones.locals[bones.names.index(name)][:3, :3]), tracks[name, kind][1][:1], 0.25))
-        for side in "lr":
+        for side in "lr" if where != "jug" else "r":            # the left arm of the barmaid hangs down and moves with the animation
             if where == "keeper": own = "palm" if side == "l" else "keys"
-            else: own = where if where in ("hold", "hips", "crossed") or (where, side) in (("spear", "r"), ("lean", bones.lean[0])) else "hips"
+            else: own = where if where in ("hold", "hips", "crossed", "jug") or (where, side) in (("spear", "r"), ("lean", bones.lean[0])) else "hips"
             lay_hand(bones, moment, side, own, start)
         if where in ("spear", "keeper"): close_hand(bones, moment, "r")
         moments.append(moment)
@@ -755,7 +757,7 @@ def close_hand(bones, tracks, side):
 
 def lay_hand(bones, tracks, side, where, start=None):
     """lap: the left hand lies on the right one. table: its edge is 0.38 m in front of the seat. hips: who stands puts the hands on the belt;
-    spear: only the right hand, the left one is at the hips. palm: the left hand lies flat on a counter; keys: the right one holds them up. knee: the forearm lies on the thigh, the hand hangs over the knee. lean: one forearm lies on something beside the body, the other hand is at the hips. crossed: in front of the chest. hold: they stay where they were at the beginning, see hold_hands. start: the pose at the beginning"""
+    spear: only the right hand, the left one is at the hips. palm: the left hand lies flat on a counter; keys: the right one holds them up. knee: the forearm lies on the thigh, the hand hangs over the knee. lean: one forearm lies on something beside the body, the other hand is at the hips. crossed: in front of the chest. jug: the right arm is around a jug. hold: they stay where they were at the beginning, see hold_hands. start: the pose at the beginning"""
     inward = -1 if side == "l" else 1
     chain = [bones.names.index(name + side) for name in ("upperarm_", "lowerarm_", "hand_")]
     places = pose(bones, tracks)
@@ -795,6 +797,10 @@ def lay_hand(bones, tracks, side, where, start=None):
         flat = unit(flat - pole * (flat @ pole))
         up = np.cross(flat, pole) * np.sign(np.cross(flat, pole)[1])
         wrist, aside = point - flat * 0.080 + up * 0.030, np.array([-inward * 0.75, -0.65, -0.3])
+    if where == "jug":              # the forearm goes around it, the hand holds it from below and in front; it hangs on the hips like the jug itself
+        middle = (np.array([*bones.jug, 1]) @ np.linalg.inv(bones.places[hips]) @ start[hips])[:3]
+        (wrist, aside, flat, up) = middle + JUG_ARM[0], *JUG_ARM[1:]
+        wrist, aside, flat, up = wrist @ turned + moved[3, :3], aside @ turned, flat @ turned, up @ turned
     if where == "knee":
         wrist, up = at("calf_") + np.array([inward * 0.010, 0.098, -0.020]), np.array([-inward * 0.45, 0.80, 0.35])
         aside, flat = np.array([-inward * 0.9, -0.3, -0.5]), np.array([inward * 0.45, -0.55, 0.70])
@@ -870,6 +876,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
         wood = person["spear/positions"]
         low, high = [wood[np.abs(wood[:, 1] - height) < 0.08].mean(axis=0) for height in (0.6, 1.4)]
         bones.spear = low + (high - low) * (SPEAR_HEIGHT - low[1]) / (high[1] - low[1]), unit(high - low)
+    if "jug" in person["parts"]: bones.jug = (person["jug/positions"].min(axis=0) + person["jug/positions"].max(axis=0)) / 2
     movements = {a["name"]: movement(a, bones, library, clothes, own_pose, hands) for a in library.json["animations"] if a["name"] in animations}
     parts = {name: {key: person[f"{name}/{key}"] for key in ("positions", "normals", "uvs", "weights", "triangles")} for name in person["parts"]}
     skin = parts["skin"]
@@ -935,7 +942,7 @@ def create(path, person, library, clothes, surfaces, extras, animations=ANIMATIO
 
 if __name__ == "__main__":
     pack, people, assets = Pack(sys.argv[1]), sys.argv[2], sys.argv[3]
-    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant", "elsbeth", "heinrich", "farmwife", "boy", "innkeeper"]
+    names = sys.argv[4:] or ["farmer", "maid", "baker", "priest", "agnes", "baxmann", "blindman", "guard", "merchant", "elsbeth", "heinrich", "farmwife", "boy", "innkeeper", "barmaid"]
     here = os.path.dirname(os.path.abspath(__file__))
     library, clothes = Model(pack.files["UAL1_Standard.glb"]), Model(pack.files["Male_Peasant.gltf"])
     brows = Image.open(f"{assets}/eyebrows/eyebrow001/eyebrow001.png")
@@ -1174,6 +1181,25 @@ if __name__ == "__main__":
             "eyes": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.25), "doublet": rust, "doublet_skirt": rust, "gown": green, "gown_skirt": green, "border": braid, "border_skirt": braid, "shirt": cream, "collar": cream,
             "cuff_l": cream, "cuff_r": cream, "trousers": (cloth((56, 48, 42)), 0.95), "belt": strap, "belt_end": strap, "buckle": brass, "buttons": brass, "studs": brass, "studs_skirt": brass, "shoes": leather, "key_ring": iron, "keys": iron},
             innkeeper, ["Idle_Loop"], hands="keeper")
+
+    def barmaid(parts, bones):
+        parts["eyebrows"] = without_holes(finer(finer(parts["eyebrows"])), brows, 30)
+        del parts["eyelashes"]
+        places, elbow, hand = parts["skin"]["positions"], bones["lowerarm_l"], bones["hand_l"]
+        is_arm = np.abs(places[:, 0]) > elbow[0] + (hand - elbow)[0] * 0.05
+        is_top = (places[:, 1] > parts["chemise"]["positions"][:, 1].min()) & ~is_covered(places, unit(parts["skin"]["normals"]), parts["bodice"]["positions"])
+        is_visible = is_arm | (is_top & (np.abs(places[:, 0]) < 0.12)) | (places[:, 1] < bones["calf_l"][1] - 0.25)
+        parts["skin"] = {**parts["skin"], "triangles": parts["skin"]["triangles"][is_visible[parts["skin"]["triangles"]].any(axis=1)]}
+    if "barmaid" in names:
+        person = shorter_hands(np.load(f"{people}/barmaid.npz"), 0.90)
+        look = picture(f"{assets}/skins/middleage_caucasian_female/middleage_lightskinned_female_diffuse.png", (0.90, 0.78, 0.70))
+        wine, coarse, kerchief = (cloth((92, 40, 43), 0.12), 0.95), (cloth((160, 143, 112), 0.08), 0.95), (cloth((170, 156, 128), 0.08), 0.95)
+        black, clay, iron = (strands((60, 48, 40)), 0.8), (cloth((140, 84, 52), 0.14), 0.6), (cloth((74, 64, 56), 0.2), 0.45)
+        create(os.path.join(here, "barmaid.glb"), person, library, clothes, {
+            "skin": (red_cheeks(look, person, 0.40), 0.6), "hair": black, "hair_light": (strands((96, 84, 74)), 0.85), "hair_below": black, "strands": black, "eyebrows": (cloth((66, 52, 42)), 0.85),
+            "eyes": (picture(f"{assets}/eyes/materials/brown_eye.png", size=256), 0.25), "bodice": wine, "skirt": wine, "roll_l": wine, "roll_r": wine, "chemise": coarse, "cuff_l": coarse, "cuff_r": coarse, "lacing": strap,
+            "apron": (dirty((158, 140, 108), count=11, dirt=(150, 104, 54), seed=4), 0.95), "apron_band": coarse, "belt": strap, "buckle": brass, "pouch": (cloth((70, 46, 34), 0.25), 0.55), "pouch_cord": strap, "key": iron, "key_strap": leather,
+            "towel": coarse, "towel_stripes": (cloth((140, 74, 62), 0.10), 0.95), "scarf": kerchief, "scarf_ends": kerchief, "jug": clay, "jug_handle": clay, "jug_glaze": (cloth((96, 48, 30), 0.10), 0.25), "shoes": leather}, barmaid, ["Idle_Loop"], hands="jug")
 
     def maid(parts, bones):
         eyebrows(parts)

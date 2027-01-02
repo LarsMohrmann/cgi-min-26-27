@@ -113,16 +113,17 @@ public class VillagerTests
 
     // The spear stands on the ground and the cloth lies on the table, while the body breathes and sways
     [Theory]
+    [InlineData("barmaid.glb", "hand_r", "pelvis")]      // the jug on her hip
     [InlineData("guard.glb", "hand_r")]       // his spear
     [InlineData("merchant.glb", "hand_l")]    // a heap of cloth
     [InlineData("elsbeth.glb", "hand_r")]     // the counter of the bakery
     [InlineData("heinrich.glb", "hand_l")]    // the top of his hoe
-    public void HandsStayAtThingsThatDoNotMove(string figure, string name)
+    public void HandsStayAtThingsThatDoNotMove(string figure, string name, string holder = "root")
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
         var animator = new Animator(model.Skeleton!);
         animator.Play(model.Animations["Idle_Loop"]);
-        int hand = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == name), root = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == "root");
+        int hand = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == name), root = Array.FindIndex(model.Skeleton!.Bones, bone => bone.Name == holder);
         Vector3 rest = model.Skeleton!.Bones[hand].ToBone.Inverted().Row3.Xyz;
         var places = new List<Vector3>();
         for (int i = 0; i < 200; i++)
