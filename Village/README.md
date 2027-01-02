@@ -60,6 +60,7 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
 - **Barrels, crates, firewood, benches, carts** (`Things.cs`): most of them are placed by the houses themselves, the others are in `Layout.Things`.
   Where something else stands, nothing is added. All together are one mesh.
 - **Side entrance of the church** (`TimberHouse.SideSteps`): two steps that one can climb, `Buildings.FloorAt` knows their height. The door is a dummy.
+- **Steps of the main portal** (`TimberHouse.PortalSteps`): three steps in front of the big door, which stays closed. The boy sits on the uppermost one.
 - **Things in any color** (`Paints.cs`): flour sacks, stones, hay and goods use the plaster of the trim sheet, painted. Every color is one mesh.
 - **Goods on the market** (`Goods.cs`): many by day, few in the evening, none at night and in the storm (`VillageMoods.Goods`).
 - **Graveyard** (`Graveyard.cs`): rows of random stones and crosses with a path from the gate to a large cross.
@@ -91,10 +92,10 @@ For screenshots without a window: `--screenshot FILE`, with `--place 0..6` (0 = 
   negative = the other way. The pattern consists of long soft streaks, because small waves would flicker below brush strokes.
 - **Ground** (`Terrain.cs`): almost flat in the village, hills from the edge of the forest on, and directly at the other bank.
   The market square rises by half a meter to its middle. Calculated once for a grid of 2 x 2 meters; drawing and walking use the same points.
-- **People** (`Villager.cs`, `Layout.Villagers`): baker, priest, Agnes, the merchant Baxmann at the mill, the man with the blindfold at the gate, the guard at the jetty, the cloth merchant at his stall, Elsbeth in the bakery, the farmer Heinrich with his hoe at the meadow and his wife, farmers and maids. The engine bends the figures in the vertex shader (`Engine/Animation`).
+- **People** (`Villager.cs`, `Layout.Villagers`): baker, priest, Agnes, the merchant Baxmann at the mill, the man with the blindfold at the gate, the guard at the jetty, the cloth merchant at his stall, Elsbeth in the bakery, the farmer Heinrich with his hoe at the meadow and his wife, the boy on the steps of the church, farmers and maids. The engine bends the figures in the vertex shader (`Engine/Animation`).
   Everything they are made of is CC0:
   - Bodies, skins and faces come from [MakeHuman](http://www.makehumancommunity.org) (MPFB in Blender). `Assets/makehuman.py` creates a person as a `.blend` file,
-    `baker.py`, `priest.py`, `agnes.py`, `baxmann.py`, `blindman.py`, `guard.py`, `merchant.py`, `elsbeth.py`, `heinrich.py` and `farmwife.py` make their clothes. Then one can work on the file by hand, and `makehuman.py` exports it.
+    `baker.py`, `priest.py`, `agnes.py`, `baxmann.py`, `blindman.py`, `guard.py`, `merchant.py`, `elsbeth.py`, `heinrich.py`, `farmwife.py` and `boy.py` make their clothes. Then one can work on the file by hand, and `makehuman.py` exports it.
   - `Assets/humans.py` gives them cloth, leather and hair, a skeleton and the animations of [Quaternius](https://quaternius.com), and writes the `.glb` files.
   - Who sits (`agnes_sitting.glb`, `blindman_sitting.glb`) needs another skirt: `Assets/sitting.py` lets it fall over the legs, and a cloak from the shoulders, with a small simulation of cloth.
     `Assets/pose.py` makes a file for Blender in which one can set the pose by hand.

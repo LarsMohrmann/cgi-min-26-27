@@ -155,7 +155,7 @@ internal sealed class Villagers : IDisposable
         foreach (Villager villager in Layout.Villagers)
         {
             Vector2 place = Layout.ToWorld(villager.Position);
-            bool isInside = Buildings.FloorAt(place) is not null;
+            bool isInside = Buildings.FloorAt(place) is not null && Buildings.StepAt(place) is null;
             if (!_models.TryGetValue((villager.Model, isInside), out GltfResources? model))
             {
                 _models[(villager.Model, isInside)] = model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", villager.Model)).Upload();

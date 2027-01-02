@@ -116,7 +116,7 @@ def tails(name, below, y, waist, bottom, half_open, wide, folds, distance, color
     return turn_outside(new_thing(name, vertices, grid(rows, columns, closed), uvs, color, thickness=0 if closed else 0.004, swing=1), Vector((0, y, 0.6)))
 
 
-def collar(skin, neck, color):
+def collar(skin, neck, color, high=0.050):
     """The collar of the shirt stands up around the neck and is open in front"""
     axis = Vector((0, -0.50, 1)).normalized()
     side = Vector((1, 0, 0))
@@ -128,7 +128,7 @@ def collar(skin, neck, color):
     vertices, uvs, far = [], [], np.zeros((rows, columns))
     for r in range(rows):
         for c, angle in enumerate(angles):
-            start = middle + axis * (-0.014 + 0.050 * r / (rows - 1))
+            start = middle + axis * (-0.014 + high * r / (rows - 1))
             out = side * math.sin(angle) + front * math.cos(angle)
             hit = skin.ray_cast(start + out * 0.16, -out, 0.16)[0]
             far[r, c] = (hit - start).length if hit else 0.06
@@ -138,7 +138,7 @@ def collar(skin, neck, color):
         for c, angle in enumerate(angles):
             out = side * math.sin(angle) + front * math.cos(angle)
             at_end = max(0, 1 - min(c, columns - 1 - c) / 9)
-            height = -0.014 + 0.050 * t * (1 + 0.15 * at_end) + 0.002 * noise.noise((angle * 3, t, 0))
+            height = -0.014 + high * t * (1 + 0.15 * at_end) + 0.002 * noise.noise((angle * 3, t, 0))
             wide = min(far[r, c], far[0, c]) + 0.007 + 0.010 * t ** 1.5 + 0.014 * at_end * t + 0.002 * math.sin(angle * 9)
             vertices.append(middle + axis * height + out * wide)
             uvs.append((c / columns * 2, t * 0.2))

@@ -362,13 +362,20 @@ internal sealed class TimberHouse
 
     // The side entrance is in the western long wall, in the bay between two buttresses where the plan has its small rectangle
     public const float SideDoorAt = 0.25f;          // of the length of the wall, measured from its middle
-    private const float StepHeight = 0.2f;
+    private const float StepHeight = 0.2f, PortalStepHeight = 0.18f;
 
     // Two steps, the lower one first: center and size in the coordinates of the church. One can walk on them (Buildings.FloorAt).
     public static readonly (Vector3 Center, Vector3 Size)[] SideSteps = new[] { (Out: 2.2f, Wide: 3.5f), (Out: 1.3f, Wide: 2.7f) }.Select((step, i) =>
     {
         float top = (i + 1) * StepHeight, bottom = -0.6f;
         return (new Vector3(-(Church.Size.X + step.Out) / 2, (top + bottom) / 2, SideDoorAt * Church.Size.Y), new Vector3(step.Out, top - bottom, step.Wide));
+    }).ToArray();
+
+    // Three steps in front of the main portal, the lower one first. The uppermost one is deep: there the boy sits at its edge
+    public static readonly (Vector3 Center, Vector3 Size)[] PortalSteps = new[] { (Out: 1.7f, Wide: 4.6f), (Out: 1.45f, Wide: 4.1f), (Out: 1.2f, Wide: 3.6f) }.Select((step, i) =>
+    {
+        float top = (i + 1) * PortalStepHeight, bottom = -0.6f;
+        return (new Vector3(0, (top + bottom) / 2, (Church.Size.Y + step.Out) / 2), new Vector3(step.Wide, top - bottom, step.Out));
     }).ToArray();
 
     private void BuildChurch()
@@ -382,7 +389,7 @@ internal sealed class TimberHouse
             for (int i = 0; i < bays; i++)
             {
                 float x = -side.Length / 2 + (i + 0.5f) * bay;
-                if (IsFront(side) && i == bays / 2) Portal(side, x);
+                if (IsFront(side) && i == bays / 2) PointedWindow(side, x, 0, 2.9f, 2.6f, Trim.Plank);
                 else if (side.Normal.X < 0 && MathF.Abs(x - SideDoorAt * side.Length) < 0.1f) PointedWindow(side, x, 2 * StepHeight, 2.5f, 1.7f, Trim.Plank);
                 else if (IsAtTower(side.At(x, 0))) continue;
                 else PointedWindow(side, x, 2.6f, wall - 2.6f, 1.3f, Trim.Glass);
@@ -401,7 +408,7 @@ internal sealed class TimberHouse
             _shapes.Box(center, buttress);
         }
         _shapes.Material = Trim.Stone;
-        foreach ((Vector3 center, Vector3 step) in SideSteps) _shapes.Box(center, step);
+        foreach ((Vector3 center, Vector3 step) in SideSteps.Concat(PortalSteps)) _shapes.Box(center, step);
         float height = MathF.Min(size.X, size.Y) * 0.6f;
         _shapes.GableRoof(size, wall, height, 0.4f, _building.Roof, Trim.Stone);
     }
@@ -453,13 +460,6 @@ internal sealed class TimberHouse
         (Vector2, Vector2)[] frame = [(left, leftTop), (right, rightTop), (leftTop, tip), (rightTop, tip), (left, right), (new(x, bottom), tip)];
         foreach ((Vector2 from, Vector2 to) in isDoor ? frame[..4] : frame)
             _shapes.Beam(side.At(from.X, from.Y), side.At(to.X, to.Y), side.Normal, from.X == x ? 0.14f : 0.3f, 0.14f);
-    }
-
-    private void Portal(Side side, float x)
-    {
-        PointedWindow(side, x, 0, 2.9f, 2.6f, Trim.Plank);
-        _shapes.Material = Trim.Stone;
-        _shapes.Beam(side.At(x - 2, 0.1f), side.At(x + 2, 0.1f), side.Normal, 0.2f, 0.9f);
     }
 
     public static MeshData CreateTower(Building building)

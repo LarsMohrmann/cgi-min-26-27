@@ -41,12 +41,30 @@ def end_sleeves(shirt, bones):
     shape.free()
 
 
-def loose(tunic, waist, neck, shoulder):
+def clean_edges(tunic, bones, waist, deep):
+    shape = bmesh.new()         # the cuts leave tiny triangles, which would stick out of the thick cloth
+    shape.from_mesh(tunic.data)
+    bmesh.ops.remove_doubles(shape, verts=shape.verts[:], dist=0.004)
+    deform = shape.verts.layers.deform.active
+    arms = [tunic.vertex_groups["upperarm_" + side].index for side in "lr"]
+    def on_arm(f): return sum(v[deform].get(arm, 0) for v in f.verts for arm in arms) / len(f.verts) > 0.40
+    bmesh.ops.delete(shape, geom=[f for f in shape.faces if f.calc_center_median().z < bones["upperarm_l"].head_local.z - 0.06 and on_arm(f)], context="FACES")       # nothing of it below the arm
+    edge = [v for v in shape.verts if v.is_boundary and v.co.z > waist + 0.05]
+    for _ in range(25):         # a hemmed edge, not a torn one
+        places = [sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / max(1, sum(e.is_boundary for e in v.link_edges)) for v in edge]
+        for v, p in zip(edge, places):
+            if p.length > 0 and not (abs(v.co.x) < 0.012 and v.co.z < deep + 0.02): v.co = v.co.lerp(p, 0.5)
+    bmesh.ops.smooth_vert(shape, verts=[v for v in shape.verts if not v.is_boundary and any(e.other_vert(v).is_boundary for e in v.link_edges)], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    shape.to_mesh(tunic.data)
+    shape.free()
+
+
+def loose(tunic, waist, neck, shoulder, amount=1.0):
     """Heavy wool: hangs over the belt, folds run down from the chest, and it stands off at the shoulders"""
     normals = [v.normal.copy() for v in tunic.data.vertices]
     for v, normal in zip(tunic.data.vertices, normals):
         above = v.co.z - waist
-        over = 0.022 * math.sin(math.pi * min(1, max(0, above) / 0.17) ** 0.55)
+        over = amount * 0.022 * math.sin(math.pi * min(1, max(0, above) / 0.17) ** 0.55)
         angle = math.atan2(v.co.x, -v.co.y)
         fold = 0.0045 * math.sin(angle * 11 + 3 * noise.noise(v.co * 4)) * min(1, max(0, above) / 0.03) * max(0, 1 - above / 0.28)
         v.co += Vector((normal.x, normal.y, 0)) * (over + fold) + normal * 0.0025 * noise.noise(v.co * 11)
@@ -217,21 +235,7 @@ def dress(parts, rig, assets):
     solid.thickness, solid.offset = 0.003, 1
     collar(skin, neck, linen)
     tunic = garment("tunic", body, skin, head, bones, waist - 0.010, 0.020, wool, [(deep, 0.0), (neck.z, 0.082), (collar_height, 0.100)], False, 0)
-    shape = bmesh.new()         # the cuts leave tiny triangles, which would stick out of the thick cloth
-    shape.from_mesh(tunic.data)
-    bmesh.ops.remove_doubles(shape, verts=shape.verts[:], dist=0.004)
-    deform = shape.verts.layers.deform.active
-    arms = [tunic.vertex_groups["upperarm_" + side].index for side in "lr"]
-    def on_arm(f): return sum(v[deform].get(arm, 0) for v in f.verts for arm in arms) / len(f.verts) > 0.40
-    bmesh.ops.delete(shape, geom=[f for f in shape.faces if f.calc_center_median().z < bones["upperarm_l"].head_local.z - 0.06 and on_arm(f)], context="FACES")       # nothing of it below the arm
-    edge = [v for v in shape.verts if v.is_boundary and v.co.z > waist + 0.05]
-    for _ in range(25):         # a hemmed edge, not a torn one
-        places = [sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / max(1, sum(e.is_boundary for e in v.link_edges)) for v in edge]
-        for v, p in zip(edge, places):
-            if p.length > 0 and not (abs(v.co.x) < 0.012 and v.co.z < deep + 0.02): v.co = v.co.lerp(p, 0.5)
-    bmesh.ops.smooth_vert(shape, verts=[v for v in shape.verts if not v.is_boundary and any(e.other_vert(v).is_boundary for e in v.link_edges)], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    shape.to_mesh(tunic.data)
-    shape.free()
+    clean_edges(tunic, bones, waist, deep)
     loose(tunic, waist, neck, shoulder)
     stays_on_shoulder(tunic)
     solid = tunic.modifiers.new("Thickness", "SOLIDIFY")

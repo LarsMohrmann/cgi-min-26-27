@@ -74,7 +74,10 @@ internal sealed class Greenery
                 bool isAtDoor = side.Normal.X < 0 && MathF.Abs(x - door) < 3;
                 if (isAtDoor) toMiddle = MathF.Sign(x - door);
                 Climb(church, side, x + toMiddle, toMiddle == 0 ? 2 : 1.1f, Random(3.5f, 8.2f), 0.18f);
-                if (_random.NextSingle() < 0.6f) Shrub(ToWorld(church, side.At(isAtDoor ? x + toMiddle * Random(0.8f, 1.2f) : x + Random(-1, 1), 0, 1)));
+                if (_random.NextSingle() >= 0.6f) continue;
+                float shrub = isAtDoor ? x + toMiddle * Random(0.8f, 1.2f) : x + Random(-1, 1);
+                if (side.Normal.Z > 0 && MathF.Abs(shrub) < 3.1f) shrub = MathF.CopySign(3.1f, shrub);          // next to the steps of the main portal
+                Shrub(ToWorld(church, side.At(shrub, 0, 1)));
             }
         }
     }

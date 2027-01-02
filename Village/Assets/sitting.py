@@ -25,9 +25,9 @@ def push_out(points, a, b, radius_a, radius_b):
     return points + outside / distance * np.maximum(radius_a + (radius_b - radius_a) * t - distance, 0)
 
 
-def drape(rest, triangles, fixed, body, seat_front=SEAT_FRONT):
+def drape(rest, triangles, fixed, body, seat_front=SEAT_FRONT, thick=1):
     """rest: the skirt while she stands. fixed: which points hang at the belt. body(t): where these points are, and all bones by their names;
-    t = 0: stands, 1: sits. Returns the skirt while she sits"""
+    t = 0: stands, 1: sits. thick: of the legs, with wide trousers more than 1. Returns the skirt while she sits"""
     first, number = weld(rest)
     start, faces = rest[first], number[triangles]
     edges = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
@@ -60,7 +60,7 @@ def drape(rest, triangles, fixed, body, seat_front=SEAT_FRONT):
             now = now - way * (np.maximum(size - reach, 0) / (size + 1e-9))[:, None]
             for side in "lr":
                 for start_bone, end_bone, radius_a, radius_b in LEGS:
-                    now = push_out(now, bones[start_bone.format(side)], bones[end_bone.format(side)], radius_a, radius_b)
+                    now = push_out(now, bones[start_bone.format(side)], bones[end_bone.format(side)], radius_a * thick, radius_b * thick)
             now = push_out(now, bones["thigh_l"], bones["thigh_r"], 0.105, 0.105)
             now = push_out(now, bones["thigh_l"] * 0.75 + bones["thigh_r"] * 0.25 + (0, 0.05, -0.02), bones["thigh_l"] * 0.25 + bones["thigh_r"] * 0.75 + (0, 0.05, -0.02), 0.105, 0.105)
             # the bench: a point in it goes to its top or to its front, whatever is closer

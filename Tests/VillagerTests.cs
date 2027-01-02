@@ -84,11 +84,12 @@ public class VillagerTests
         }
     }
 
-    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, and the arms of the farmer's wife are crossed, also while they breathe and sway
+    // The hands of Baxmann lie on his hips, those of the blind man on his thighs, and the arms of the farmer's wife are crossed, the boy holds a stick, also while they breathe and sway
     [Theory]
     [InlineData("baxmann.glb", "Idle_Loop", "pelvis")]
     [InlineData("blindman_sitting.glb", "Sitting_Idle_Loop", "pelvis")]
     [InlineData("farmwife.glb", "Idle_Loop", "spine_03")]
+    [InlineData("boy_sitting.glb", "Sitting_Idle_Loop", "pelvis")]
     public void HandsStayWhereTheyLie(string figure, string animation, string body)
     {
         GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", figure));
@@ -187,6 +188,30 @@ public class VillagerTests
     }
 
     [Fact]
+    public void TheBoySitsOnTheStepsOfTheChurch()
+    {
+        Villager boy = Layout.Villagers.Single(v => v.Name == "Boy");
+        GltfModel model = GltfModel.Load(Path.Combine(AppContext.BaseDirectory, "Assets", boy.Model));
+        var animator = new Animator(model.Skeleton!);
+        animator.Play(model.Animations["Sitting_Idle_Loop"]);
+        animator.Update(0.01f);
+        Vector2 position = Layout.ToWorld(boy.Position);
+        float seat = Buildings.StepAt(position)!.Value;
+        Matrix4 place = Matrix4.CreateRotationY(MathHelper.DegreesToRadians(180 - boy.Angle)) * Matrix4.CreateTranslation(position.X, seat, position.Y);
+        Vector3[] Part(string name) => Bend(model, animator, name).Select(p => Vector3.TransformPosition(p, place)).ToArray();
+
+        Assert.Equal(Buildings.GroundHeight + 0.54f, seat, 0.001f);                 // the uppermost step
+        Vector3 lowest = Part("shoes").MinBy(p => p.Y), end = Part("stick").MinBy(p => p.Y);
+        Assert.InRange(lowest.Y - (seat - 0.36f), -0.02f, 0.02f);                   // the feet are two steps lower
+        Assert.InRange(end.Y - (seat - 0.36f), -0.01f, 0.02f);                      // and so is the end of his stick
+        Assert.Equal(seat - 0.36f, Buildings.StepAt(lowest.Xz)!.Value, 0.001f);
+        // his legs are in front of the steps: only the wide trousers touch an edge, less than 2 cm
+        Vector2 forward = Vector3.TransformNormal(Vector3.UnitZ, place).Xz * 0.02f;
+        foreach (string name in new[] { "shoes", "trousers" })
+            Assert.All(Part(name), p => Assert.True(p.Y > (Buildings.StepAt(p.Xz + forward) ?? 0) - 0.02f, $"{name} is in a step: {Vector3.TransformPosition(p, place.Inverted())}"));
+    }
+
+    [Fact]
     public void MerchantLeansOnHisCloth()
     {
         (Vector3 elbow, Vector3 hand) = Arm("Merchant", "l", Layout.Buildings.Last(building => building.Kind == BuildingKind.Stall));
@@ -205,7 +230,7 @@ public class VillagerTests
         foreach (Villager villager in Layout.Villagers)
         {
             bool isFree = !buildings.Obstacles.Any(obstacle => obstacle.Touches(Layout.ToWorld(villager.Position), villager.Sits ? 0.05f : 0.3f));
-            Assert.Equal(!villager.Sits, isFree);       // who sits needs a bench
+            Assert.Equal(!villager.Sits || Buildings.StepAt(Layout.ToWorld(villager.Position)) is not null, isFree);       // who sits needs a bench or a step
             if (villager.Way is null) continue;
             var stroll = new Stroll(Layout.ToWorld(villager.Way));
             for (float walked = 0; walked < stroll.Length; walked += 0.1f * Stroll.Speed)

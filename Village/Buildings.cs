@@ -58,8 +58,13 @@ internal sealed class Buildings
         if (IsInside(Layout.Barn, Vector2.Zero, Layout.Barn.Size, p)) return GroundHeight + BarnFloor;
         foreach (Building building in Layout.Buildings)
             if (building.Inside != Inside.None && IsInside(building, Vector2.Zero, building.Size, p)) return GroundHeight + OpenHouse.FloorOf(building);
-        // the highest step below the feet
-        foreach ((Vector3 center, Vector3 size) in TimberHouse.SideSteps.Reverse())
+        return StepAt(p);
+    }
+
+    // The steps in front of both entrances of the church: the highest one below the feet
+    public static float? StepAt(Vector2 p)
+    {
+        foreach ((Vector3 center, Vector3 size) in TimberHouse.SideSteps.Concat(TimberHouse.PortalSteps).Reverse())
             if (IsInside(TimberHouse.Church, center.Xz, size.Xz, p)) return GroundHeight + center.Y + size.Y / 2;
         return null;
     }
